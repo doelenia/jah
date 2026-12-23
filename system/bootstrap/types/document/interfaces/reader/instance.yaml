@@ -1,0 +1,7 @@
+id: interface.reader
+type: interface
+name: Reader
+description: "Markdown rendered for reading: the default for Jah's documents, and the reading view beside the writer for pages."
+shows: [type.document, type.page]
+renderer: reader
+status: active

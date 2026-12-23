@@ -27,3 +27,10 @@ fields:
     optional: true
     storage: workflows/
     description: "Optional workflow scaffolds for this type."
+  interfaces:
+    type: type.directory
+    content_type: interface
+    cardinality: one
+    optional: true
+    storage: interfaces/
+    description: "Optional default interfaces for this type (users/<principal>/types/interface/README.md)."

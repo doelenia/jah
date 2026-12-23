@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-23
+
+### Added
+
+- Interface v1, J3: starter types interface and page with five starter interfaces, Now/pages/interfaces folders and activity/ seeded for new principals; init_jah.py keeps existing files in seeded folders; type docs updated
+
+
 ## [0.8.3] - 2026-12-23
 
 ### Added

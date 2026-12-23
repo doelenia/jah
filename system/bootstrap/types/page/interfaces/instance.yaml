@@ -1,0 +1,9 @@
+id: directory.interfaces.page
+type: directory
+name: Page Interfaces
+description: "Default interfaces for type.page."
+role: container
+content_type: interface
+instances: "<name>/instance.yaml"
+protocol: types/interface/README.md
+requires_approval: true

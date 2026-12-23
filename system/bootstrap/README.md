@@ -8,8 +8,9 @@ Copy-once starter kit for new principals. Contains **data scaffolds only** — n
 |------|---------|
 | `SETUP.md` | Bootstrap procedure |
 | `registry.seed.yaml` | Starter registry |
-| `principal.seed/` | Principal instance template |
-| `types/` | Starter type definitions |
+| `principal.seed/` | Principal instance template, and `activity/README.md` |
+| `personal.seed/` | Personal instance template; `rules/`, `now/`, `pages/`, `interfaces/` scaffolds |
+| `types/` | Starter type definitions; `base`, `document`, `page`, `directory` and `session` carry the starter interfaces |
 | `knowledge-base/` | Knowledge index scaffold (topics, index) |
 
 ## Init

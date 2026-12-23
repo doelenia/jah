@@ -1,0 +1,9 @@
+id: directory.interfaces.base
+type: directory
+name: Base Interfaces
+description: "Default interfaces for type.base."
+role: container
+content_type: interface
+instances: "<name>/instance.yaml"
+protocol: types/interface/README.md
+requires_approval: true

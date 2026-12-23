@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.3** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.4** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -44,6 +44,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.4 (2026-12-23)
+- Interface v1, J3: starter types interface and page with five starter interfaces, Now/pages/interfaces folders and activity/ seeded for new principals; init_jah.py keeps existing files in seeded folders; type docs updated
+
 ### 0.8.3 (2026-12-23)
 - Interface v1, J2: shared names (activity, addresses, pages, interfaces, permissions engines; daemon app, bus, auth; chat runner contract), JAH_ROOT and JAH_NOW, the test fixture and runner; stubs answer not built yet
 
@@ -58,12 +61,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 - Suggestion versus warning: an ordinary intention mismatch is done and noted; a hard-to-undo or low-confidence mismatch waits once
 - Decision bullets are injected verbatim into the Cursor rule, CLAUDE.md, compiled context, and resolve-rules
 - A provider refusal is reported as a provider block and is not retried; a clear request that names a standing contract is the approval
-
-### 0.7.3 (2026-10-11)
-- Connector route map: users/<id>/connectors/routes.yaml records every route per service and host (repo MCP, user MCP, host connector, native CLI, direct API, browser) with preferred_on, discover, and auth hints
-- Availability rule: agents check the route map and try the preferred route for their host before reporting a service unavailable; a host auth notice about one MCP server name is not the service
-- New engine command check-connectors: validates the route map and flags drift against .mcp.json, .cursor/mcp.json, ~/.cursor/mcp.json; compiled context renders a Connector Routes table
-- Versioning: patch by default; minor/major only on the principal's explicit instruction (bump_release.py requires --principal-approved)
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

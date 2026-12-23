@@ -1,0 +1,19 @@
+id: personal.main
+type: personal
+name: Personal
+fields:
+  now:
+    id: directory.now.personal
+    type: directory
+    content_type: page
+    storage: now/
+  pages:
+    id: directory.pages.personal
+    type: directory
+    content_type: page
+    storage: pages/
+  interfaces:
+    id: directory.interfaces.personal
+    type: directory
+    content_type: interface
+    storage: interfaces/

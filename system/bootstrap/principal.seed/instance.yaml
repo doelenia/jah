@@ -17,3 +17,5 @@ fields:
     storage: projects/
   knowledge_base:
     storage: knowledge-base/
+  activity:
+    storage: activity/

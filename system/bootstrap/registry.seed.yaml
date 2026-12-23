@@ -14,6 +14,14 @@ types:
     id: type.document
     path: types/document
     extends: base
+  interface:
+    id: type.interface
+    path: types/interface
+    extends: base
+  page:
+    id: type.page
+    path: types/page
+    extends: base
   context:
     id: type.context
     path: types/context
