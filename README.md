@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.5** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.6** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -44,6 +44,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.6 (2026-12-23)
+- Interface v1, step 0 integration: api.md matches auth.py (loopback Host check, Sec-Fetch-Site rule, own-origin rule, web app served only to the UI cookie)
+
 ### 0.8.5 (2026-12-23)
 - Interface v1, J4: the web package and the writer (Tiptap 3 block editor with callouts that hold blocks, nested lists, checklists, links, images), page markdown that round-trips byte for byte, and slots for every renderer
 
@@ -55,9 +58,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.2 (2026-12-23)
 - Interface v1, J1: the interface protocol (system/agent/interface.md) and the daemon API (system/interface/api.md), marked being built
-
-### 0.8.1 (2026-10-19)
-- Feedback is diagnose-and-propose: one Decision bullet on the agent adapters; make the change only when the turn asks for it or the fix is too small to confirm
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

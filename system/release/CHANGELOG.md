@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-23
+
+### Added
+
+- Interface v1, step 0 integration: api.md matches auth.py (loopback Host check, Sec-Fetch-Site rule, own-origin rule, web app served only to the UI cookie)
+
+
 ## [0.8.5] - 2026-12-23
 
 ### Added

@@ -20,7 +20,9 @@ The daemon (`jah serve`) is one local process. It watches the principal's declar
 
 ## Credentials
 
-Every `/api/…` route and `/ws` need one of two credentials. `GET /open` and the web app's static files need none.
+Every request needs one of two credentials, the web app's own files included. Only `GET /open` needs none.
+
+**Every request** must name a loopback host (`127.0.0.1`, `localhost`, `::1`) in its `Host` header, or it answers 403. This turns away DNS rebinding.
 
 ### Agent
 
@@ -44,7 +46,8 @@ It can never accept, reject or answer an approval. Nothing else is open to it.
 - `serve.py` makes the key at start, opens that link in the principal's browser, and never writes the key to disk. `GET /open` with the key sets the cookie and redirects to `/` (302). The key works once; after it is used, `GET /open` with it answers 403.
 - The cookie also covers `<img>` (page images through `GET /api/file`) and `/ws`, where a browser cannot send a header.
 - The cookie's secret lives in the daemon's memory, so a restart ends it. `serve.py` opens a new link on every start.
-- **Origin.** A request with the UI credential that changes something (every `POST` and `PUT`), and every `/ws?role=ui` connection, must come from the daemon's own origin, `http://127.0.0.1:<port>`: its `Origin` header must say so, or it answers 403.
+- **Site.** A request with the UI credential that the browser marks as coming from another site (`Sec-Fetch-Site` other than `same-origin` or `none`) answers 403.
+- **Origin.** A request with the UI credential that changes something (any method but `GET`, `HEAD`, `OPTIONS`), and every `/ws?role=ui` connection, must come from the daemon's own origin: its `Origin` header equals `http://<Host>` (the host and port it was sent to), or, with no `Origin`, `Sec-Fetch-Site` is `same-origin`. Otherwise it answers 403.
 - `PRINCIPAL_OPS` (`accept`, `reject`, `answer`), `PUT /api/page` and the approval route need the UI credential.
 
 ### The limit
@@ -64,7 +67,7 @@ This stops Jah from answering its own requests through the bridge: an agent hold
 | `POST /api/sessions/{id}/approvals/{request_id}` | no | yes |
 | `/ws?role=ui` | no | yes |
 | `/ws?role=channel&host=claude-code` | yes | no |
-| the web app (`/`, its files) | — | — (static, no credential) |
+| the web app (`/`, its files) | no | yes (served only to the cookie, so `GET /open` comes first) |
 
 ## Requests and errors
 
