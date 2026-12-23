@@ -1,0 +1,423 @@
+/* The writer. Writing is serif at 18px, black; everything around it is mono
+   11px gray, and appears only where it can be used. */
+
+.jah-writer {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 40px 56px 160px;
+  font-family: var(--serif);
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+.writer-title {
+  margin: 0 0 20px;
+  font: 600 32px/1.25 var(--serif);
+  outline: none;
+  word-break: break-word;
+}
+
+.writer-title:empty::before {
+  content: attr(data-placeholder);
+  color: var(--t3);
+}
+
+.writer-surface {
+  position: relative;
+}
+
+.writer-content {
+  outline: none;
+  min-height: 40vh;
+  word-break: break-word;
+}
+
+/* Blocks */
+
+/* Resets carry no weight (`:where`), so the spacing below wins. */
+:where(.writer-content) p {
+  margin: 0;
+}
+
+.writer-content > * + *,
+.callout-body > * + *,
+.writer-content blockquote > * + * {
+  margin-top: 0.65em;
+}
+
+.writer-content h1,
+.writer-content h2,
+.writer-content h3,
+.writer-content h4,
+.writer-content h5,
+.writer-content h6 {
+  font-family: var(--serif);
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 1.1em 0 0;
+}
+
+.writer-content > h1:first-child,
+.writer-content > h2:first-child,
+.writer-content > h3:first-child {
+  margin-top: 0;
+}
+
+.writer-content h1 { font-size: 26px; }
+.writer-content h2 { font-size: 22px; }
+.writer-content h3 { font-size: 19px; }
+.writer-content h4,
+.writer-content h5,
+.writer-content h6 { font-size: 18px; }
+
+/* Outlines and checklists */
+
+:where(.writer-content) :where(ul, ol) {
+  margin: 0;
+  padding-left: 1.5em;
+}
+
+.writer-content li {
+  margin: 0.1em 0;
+}
+
+.writer-content li > .li-body > * + * {
+  margin-top: 0.1em;
+}
+
+.writer-content ul > li::marker {
+  color: var(--t3);
+}
+
+.writer-content ol > li::marker {
+  color: var(--t2);
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+/* A checklist item's box takes in its checkbox, so the drag handle sits left of it. */
+.writer-content li[data-checked] {
+  list-style: none;
+  position: relative;
+  margin-left: -1.5em;
+  padding-left: 1.5em;
+}
+
+.writer-content li > .li-check {
+  position: absolute;
+  left: 0.05em;
+  top: 0.34em;
+  display: inline-flex;
+  user-select: none;
+}
+
+.writer-content li > .li-check input {
+  appearance: none;
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--t2);
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-content: center;
+}
+
+.writer-content li > .li-check input:checked {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.writer-content li > .li-check input:checked::after {
+  content: '';
+  width: 7px;
+  height: 4px;
+  border-left: 1.5px solid var(--paper);
+  border-bottom: 1.5px solid var(--paper);
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.writer-content li[data-checked='true'] > .li-body > p:first-child {
+  text-decoration: line-through;
+  text-decoration-color: var(--t3);
+}
+
+/* Callout: a tinted box holding blocks, its icon outside the text. */
+
+.writer-content .callout {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px 12px 12px;
+  background: var(--tint);
+  border-radius: 4px;
+}
+
+.writer-content .callout-icon {
+  flex: none;
+  padding: 0 4px;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: 18px;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.writer-content .callout-icon:hover {
+  background: var(--hover);
+}
+
+.writer-content .callout-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.writer-content .callout-body > :first-child {
+  margin-top: 0;
+}
+
+.callout-picker {
+  position: absolute;
+  top: 38px;
+  left: 8px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 240px;
+  padding: 6px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.callout-picker button {
+  border: 0;
+  background: none;
+  font-size: 16px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.callout-picker button:hover {
+  background: var(--hover);
+}
+
+.callout-picker input {
+  font: 11px var(--mono);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 2px 4px;
+  width: 5em;
+}
+
+:where(.writer-content) blockquote {
+  margin: 0;
+  padding-left: 14px;
+  border-left: 2px solid var(--rule);
+}
+
+/* Inline */
+
+.writer-content a {
+  color: var(--link);
+  text-decoration: none;
+  cursor: text;
+}
+
+.writer-content a:hover {
+  text-decoration: underline;
+}
+
+.writer-content a[href^='jah:'] {
+  text-decoration: underline dotted;
+  text-decoration-color: rgba(47, 95, 179, 0.5);
+  text-underline-offset: 3px;
+}
+
+.writer-content code {
+  font-family: var(--mono);
+  font-size: 0.82em;
+  padding: 1px 4px;
+  background: var(--hover);
+  border-radius: 3px;
+}
+
+:where(.writer-content) pre {
+  margin: 0;
+  padding: 10px 12px;
+  font: 13px/1.5 var(--mono);
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 4px;
+  white-space: pre-wrap;
+}
+
+.writer-content pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.writer-content pre.raw-block {
+  background: none;
+  border: 1px dashed var(--rule);
+  color: var(--ink);
+}
+
+.writer-content hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: 1.2em 0;
+}
+
+.writer-content img.page-image {
+  max-width: 100%;
+  border-radius: 4px;
+  vertical-align: bottom;
+}
+
+.writer-content img.page-image.ProseMirror-selectednode {
+  outline: 2px solid var(--link);
+}
+
+/* Block ids show faintly on hover; something points at the block. */
+
+.writer-content p[data-block-id]:hover::after,
+.writer-content h1[data-block-id]:hover::after,
+.writer-content h2[data-block-id]:hover::after,
+.writer-content h3[data-block-id]:hover::after,
+.writer-content li[data-block-id]:hover > .li-body > p:first-child::after {
+  content: ' ^' attr(data-block-id);
+  font: 11px var(--mono);
+  color: var(--t3);
+}
+
+.writer-content li[data-block-id]:hover > .li-body > p:first-child::after {
+  content: ' ^' attr(data-block-id);
+}
+
+/* Placeholder */
+
+.writer-content .is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--t3);
+  pointer-events: none;
+}
+
+/* The [[ search */
+
+.link-search-query {
+  color: var(--link);
+}
+
+.link-search {
+  position: absolute;
+  z-index: 30;
+  min-width: 280px;
+  max-width: 420px;
+  max-height: 300px;
+  overflow: auto;
+  padding: 4px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+}
+
+.link-search-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link-search-item.is-active,
+.link-search-item:hover {
+  background: var(--hover);
+}
+
+.link-search-title {
+  font: 15px/1.35 var(--serif);
+  color: var(--ink);
+}
+
+.link-search-meta {
+  color: var(--t3);
+}
+
+.link-search-empty {
+  padding: 6px 8px;
+  color: var(--t3);
+}
+
+/* The drag handle and its menu */
+
+.drag-handle {
+  padding: 2px 3px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--t3);
+  letter-spacing: -2px;
+  cursor: grab;
+  user-select: none;
+}
+
+.drag-handle:hover {
+  background: var(--hover);
+  color: var(--t2);
+}
+
+.drag-handle[data-dragging='true'] {
+  cursor: grabbing;
+}
+
+.block-menu {
+  position: absolute;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 4px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+}
+
+.block-menu-item {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.block-menu-item:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.block-menu-item.is-danger:hover {
+  color: #a33;
+}
+
+.ProseMirror-dropcursor {
+  pointer-events: none;
+}
