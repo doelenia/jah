@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.10] - 2026-12-23
+
+### Added
+
+- Interface v1, J9: chat runners for Codex (codex app-server over JSON-RPC, approvals handed to the caller) and Claude Code (claude -p --resume, refusals reported), tested on recorded fakes; live tests skipped until the CLIs are installed
+
+
 ## [0.8.9] - 2026-12-23
 
 ### Added

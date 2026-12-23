@@ -1,0 +1,121 @@
+{
+ "note": "A new app-server after the last one died: the runner resumes the thread (thread/resume, with the folder it knows) before the next turn.",
+ "steps": [
+  {
+   "client": {
+    "method": "initialize",
+    "id": "$any",
+    "params": {
+     "clientInfo": {
+      "name": "jah"
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "userAgent": "codex_cli_rs/0.0.0 (fake)",
+     "codexHome": "/home/me/.codex",
+     "platformFamily": "unix",
+     "platformOs": "macos"
+    }
+   }
+  },
+  {
+   "client": {
+    "method": "initialized"
+   }
+  },
+  {
+   "client": {
+    "method": "thread/resume",
+    "id": "$any",
+    "params": {
+     "threadId": "thr_fake1",
+     "excludeTurns": true,
+     "cwd": "$any"
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "thread": {
+      "id": "thr_fake1",
+      "ephemeral": false
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "method": "turn/start",
+    "id": "$any",
+    "params": {
+     "threadId": "thr_fake1",
+     "input": [
+      {
+       "type": "text",
+       "text": "Try again."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "turn": {
+      "id": "turn_2",
+      "status": "inProgress",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "turn/started",
+    "params": {
+     "threadId": "thr_fake1",
+     "turn": {
+      "id": "turn_2",
+      "status": "inProgress",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/agentMessage/delta",
+    "params": {
+     "threadId": "thr_fake1",
+     "turnId": "turn_2",
+     "itemId": "item_msg2",
+     "delta": "Back."
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "turn/completed",
+    "params": {
+     "threadId": "thr_fake1",
+     "turn": {
+      "id": "turn_2",
+      "status": "completed",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  }
+ ]
+}

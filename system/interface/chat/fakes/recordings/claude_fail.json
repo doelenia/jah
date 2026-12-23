@@ -1,0 +1,69 @@
+{
+ "note": "Run 0: claude exits 1 with only a line on stderr. Run 1: a result with is_error true (a failed sign-in prints as the result).",
+ "runs": [
+  {
+   "steps": [
+    {
+     "stderr": "Error: Invalid API key · Please run /login"
+    },
+    {
+     "exit": 1
+    }
+   ]
+  },
+  {
+   "steps": [
+    {
+     "out": {
+      "type": "system",
+      "subtype": "init",
+      "uuid": "00000000-0000-4000-8000-000000000062",
+      "session_id": "$session_id",
+      "apiKeySource": "none",
+      "claude_code_version": "2.1.360",
+      "cwd": "$cwd",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read",
+       "Write"
+      ],
+      "mcp_servers": [],
+      "model": "claude-opus-5-5",
+      "permissionMode": "default",
+      "slash_commands": [],
+      "output_style": "default",
+      "skills": [],
+      "plugins": []
+     }
+    },
+    {
+     "out": {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000063",
+      "session_id": "$session_id",
+      "duration_ms": 1500,
+      "duration_api_ms": 1300,
+      "is_error": true,
+      "num_turns": 1,
+      "result": "Not logged in · Please run /login",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.0123,
+      "usage": {
+       "input_tokens": 120,
+       "output_tokens": 30,
+       "cache_creation_input_tokens": 0,
+       "cache_read_input_tokens": 0
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    },
+    {
+     "exit": 1
+    }
+   ]
+  }
+ ]
+}

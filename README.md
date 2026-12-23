@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.9** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.10** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -44,6 +44,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.10 (2026-12-23)
+- Interface v1, J9: chat runners for Codex (codex app-server over JSON-RPC, approvals handed to the caller) and Claude Code (claude -p --resume, refusals reported), tested on recorded fakes; live tests skipped until the CLIs are installed
+
 ### 0.8.9 (2026-12-23)
 - Interface v1, J5: activity engine (locked appends with <date>.<n> ids, content stripped on sensitive targets, current.yaml apply and rebuild, the host note within each cap) and the act, activity and rebuild-current commands
 
@@ -55,9 +58,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.6 (2026-12-23)
 - Interface v1, step 0 integration: api.md matches auth.py (loopback Host check, Sec-Fetch-Site rule, own-origin rule, web app served only to the UI cookie)
-
-### 0.8.5 (2026-12-23)
-- Interface v1, J4: the web package and the writer (Tiptap 3 block editor with callouts that hold blocks, nested lists, checklists, links, images), page markdown that round-trips byte for byte, and slots for every renderer
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

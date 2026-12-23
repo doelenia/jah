@@ -1,0 +1,284 @@
+{
+ "note": "Two approval requests: a command the principal allows, then a file change the principal declines. Nothing is answered until the test answers.",
+ "steps": [
+  {
+   "client": {
+    "method": "initialize",
+    "id": "$any",
+    "params": {
+     "clientInfo": {
+      "name": "jah"
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "userAgent": "codex_cli_rs/0.0.0 (fake)",
+     "codexHome": "/home/me/.codex",
+     "platformFamily": "unix",
+     "platformOs": "macos"
+    }
+   }
+  },
+  {
+   "client": {
+    "method": "initialized"
+   }
+  },
+  {
+   "client": {
+    "method": "thread/start",
+    "id": "$any",
+    "params": {
+     "cwd": "$any"
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "thread": {
+      "id": "thr_fake1",
+      "sessionId": "thr_fake1",
+      "preview": "",
+      "ephemeral": false,
+      "modelProvider": "openai",
+      "createdAt": 1766500000
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "thread/started",
+    "params": {
+     "thread": {
+      "id": "thr_fake1"
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "method": "turn/start",
+    "id": "$any",
+    "params": {
+     "threadId": "thr_fake1",
+     "input": [
+      {
+       "type": "text",
+       "text": "Run the tests and fix the typo."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "turn": {
+      "id": "turn_1",
+      "status": "inProgress",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "turn/started",
+    "params": {
+     "threadId": "thr_fake1",
+     "turn": {
+      "id": "turn_1",
+      "status": "inProgress",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/started",
+    "params": {
+     "item": {
+      "type": "commandExecution",
+      "id": "item_cmd",
+      "command": "pytest -q",
+      "cwd": "/work/demo",
+      "status": "inProgress",
+      "commandActions": []
+     },
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "startedAtMs": 1766500000000
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/commandExecution/requestApproval",
+    "id": 0,
+    "params": {
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "itemId": "item_cmd",
+     "startedAtMs": 1766500000000,
+     "reason": "Run the test suite",
+     "command": "pytest -q",
+     "cwd": "/work/demo"
+    }
+   }
+  },
+  {
+   "client": {
+    "id": 0,
+    "result": {
+     "decision": "accept"
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "serverRequest/resolved",
+    "params": {
+     "threadId": "thr_fake1",
+     "requestId": 0
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/completed",
+    "params": {
+     "item": {
+      "type": "commandExecution",
+      "id": "item_cmd",
+      "command": "pytest -q",
+      "cwd": "/work/demo",
+      "status": "completed",
+      "commandActions": [],
+      "aggregatedOutput": "3 passed\n",
+      "exitCode": 0,
+      "durationMs": 800
+     },
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "completedAtMs": 1766500000900
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/started",
+    "params": {
+     "item": {
+      "type": "fileChange",
+      "id": "item_patch",
+      "changes": [
+       {
+        "path": "notes.md",
+        "kind": {
+         "type": "update",
+         "move_path": null
+        },
+        "diff": "@@ -1 +1 @@\n-teh demo\n+the demo\n"
+       }
+      ],
+      "status": "inProgress"
+     },
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "startedAtMs": 1766500000000
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/fileChange/requestApproval",
+    "id": 1,
+    "params": {
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "itemId": "item_patch",
+     "startedAtMs": 1766500001000,
+     "reason": "Fix a typo"
+    }
+   }
+  },
+  {
+   "client": {
+    "id": 1,
+    "result": {
+     "decision": "decline"
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "serverRequest/resolved",
+    "params": {
+     "threadId": "thr_fake1",
+     "requestId": 1
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/completed",
+    "params": {
+     "item": {
+      "type": "fileChange",
+      "id": "item_patch",
+      "changes": [
+       {
+        "path": "notes.md",
+        "kind": {
+         "type": "update",
+         "move_path": null
+        },
+        "diff": "@@ -1 +1 @@\n-teh demo\n+the demo\n"
+       }
+      ],
+      "status": "declined"
+     },
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "completedAtMs": 1766500000900
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/agentMessage/delta",
+    "params": {
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "itemId": "item_msg1",
+     "delta": "The tests pass; notes.md is unchanged."
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "turn/completed",
+    "params": {
+     "threadId": "thr_fake1",
+     "turn": {
+      "id": "turn_1",
+      "status": "completed",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  }
+ ]
+}

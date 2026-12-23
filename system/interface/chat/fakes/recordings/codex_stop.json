@@ -1,0 +1,149 @@
+{
+ "note": "A long turn that the principal stops: turn/interrupt, then the turn ends interrupted.",
+ "steps": [
+  {
+   "client": {
+    "method": "initialize",
+    "id": "$any",
+    "params": {
+     "clientInfo": {
+      "name": "jah"
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "userAgent": "codex_cli_rs/0.0.0 (fake)",
+     "codexHome": "/home/me/.codex",
+     "platformFamily": "unix",
+     "platformOs": "macos"
+    }
+   }
+  },
+  {
+   "client": {
+    "method": "initialized"
+   }
+  },
+  {
+   "client": {
+    "method": "thread/start",
+    "id": "$any",
+    "params": {
+     "cwd": "$any"
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "thread": {
+      "id": "thr_fake1",
+      "sessionId": "thr_fake1",
+      "preview": "",
+      "ephemeral": false,
+      "modelProvider": "openai",
+      "createdAt": 1766500000
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "thread/started",
+    "params": {
+     "thread": {
+      "id": "thr_fake1"
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "method": "turn/start",
+    "id": "$any",
+    "params": {
+     "threadId": "thr_fake1",
+     "input": [
+      {
+       "type": "text",
+       "text": "Write a long essay."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "turn": {
+      "id": "turn_1",
+      "status": "inProgress",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "turn/started",
+    "params": {
+     "threadId": "thr_fake1",
+     "turn": {
+      "id": "turn_1",
+      "status": "inProgress",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/agentMessage/delta",
+    "params": {
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "itemId": "item_msg1",
+     "delta": "Once upon "
+    }
+   }
+  },
+  {
+   "client": {
+    "method": "turn/interrupt",
+    "id": "$any",
+    "params": {
+     "threadId": "thr_fake1",
+     "turnId": "turn_1"
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {}
+   }
+  },
+  {
+   "server": {
+    "method": "turn/completed",
+    "params": {
+     "threadId": "thr_fake1",
+     "turn": {
+      "id": "turn_1",
+      "status": "interrupted",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  }
+ ]
+}
