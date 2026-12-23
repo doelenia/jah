@@ -15,6 +15,9 @@ fields:
   release:
     storage: release/
     description: Versioning, changelog, and repo lifecycle scripts
+  tests:
+    storage: tests/
+    description: Shared test fixture and runner — system/tests/run.py runs every test_*.py under engines/ and interface/
   interface:
     optional: true
     storage: interface/

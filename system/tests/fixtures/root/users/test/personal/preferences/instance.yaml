@@ -1,0 +1,9 @@
+id: directory.preferences.personal
+type: directory
+name: Personal Preferences
+description: "Cross-project personal preferences."
+role: container
+content_type: preference
+instances: "<name>/instance.yaml"
+protocol: users/test/types/preference/README.md
+requires_approval: true

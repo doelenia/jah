@@ -1,0 +1,9 @@
+id: directory.projects.test
+type: directory
+name: Projects
+description: "Active project instances."
+role: container
+content_type: project
+instances: "<name>/instance.yaml"
+protocol: users/test/types/project/README.md
+requires_approval: true

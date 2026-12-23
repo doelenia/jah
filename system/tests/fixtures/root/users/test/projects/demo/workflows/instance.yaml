@@ -1,0 +1,10 @@
+id: directory.workflows.demo
+type: directory
+name: Demo Workflows
+description: "Repeatable procedures for the demo project."
+role: container
+content_type: workflow
+instances: "<name>/instance.yaml"
+protocol: users/test/types/workflow/README.md
+requires_approval: true
+catalog: index.md

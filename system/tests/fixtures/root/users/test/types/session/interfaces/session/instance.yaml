@@ -1,0 +1,8 @@
+id: interface.session
+type: interface
+name: Session
+description: "Opens on the side: goal, the principal's words, messages, trace, output, pending suggestions."
+shows: [type.session]
+renderer: session
+default: true
+status: active

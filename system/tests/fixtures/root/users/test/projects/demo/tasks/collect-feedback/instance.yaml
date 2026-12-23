@@ -1,0 +1,11 @@
+id: task.demo.collect_feedback
+type: task
+name: Collect feedback
+status: pending
+scope: project
+project: project.demo
+priority: medium
+fields:
+  description:
+    type: document
+    storage: description.md

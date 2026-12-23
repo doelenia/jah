@@ -9,6 +9,10 @@
 !.github/**
 !system/
 !system/**
+# Never tracked, even under system/.
+__pycache__/
+.DS_Store
+system/interface/.venv/
 !CLAUDE.md
 !.cursor/
 !.cursor/rules/

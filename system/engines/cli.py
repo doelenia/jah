@@ -25,6 +25,12 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "check-connectors": ("connectors.check", "main"),
     "archive-project": ("archive.project", "archive_main"),
     "unarchive-project": ("archive.project", "unarchive_main"),
+    "act": ("activity.cli", "act_main"),
+    "activity": ("activity.cli", "activity_main"),
+    "rebuild-current": ("activity.cli", "rebuild_main"),
+    "resolve-id": ("addresses.cli", "main"),
+    "resolve-interface": ("interfaces.cli", "resolve_main"),
+    "list-actions": ("interfaces.cli", "actions_main"),
 }
 
 
