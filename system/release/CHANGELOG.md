@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-23
+
+### Added
+
+- Interface v1, J4: the web package and the writer (Tiptap 3 block editor with callouts that hold blocks, nested lists, checklists, links, images), page markdown that round-trips byte for byte, and slots for every renderer
+
+
 ## [0.8.4] - 2026-12-23
 
 ### Added
