@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.8] - 2026-12-23
+
+### Added
+
+- Interface v1, J6: world engine (pages read, diffed and changed; ids from declared structure only; interface resolution and workflow buttons; requires_approval; watch roots), under 0.6 s on a 4-million-file principal
+
+
 ## [0.8.7] - 2026-12-23
 
 ### Added
