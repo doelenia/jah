@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-23
+
+### Added
+
+- Interface v1, step 0 integration: the test fixture links to its own demo project instead of Ausna
+
+
 ## [0.8.6] - 2026-12-23
 
 ### Added

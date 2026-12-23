@@ -18,6 +18,6 @@ about:
   - a trajectory, not a description ^k3f9
   - invites everyone's own story
 
-See [Ausna context](jah:context.ausna) and [the earlier draft](https://example.com/draft).
+See [Demo context](jah:context.demo) and [the earlier draft](https://example.com/draft).
 
 ![whiteboard after the call](files/2026-12/9f2c1a.png)

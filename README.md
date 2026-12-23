@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.6** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.7** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -44,6 +44,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.7 (2026-12-23)
+- Interface v1, step 0 integration: the test fixture links to its own demo project instead of Ausna
+
 ### 0.8.6 (2026-12-23)
 - Interface v1, step 0 integration: api.md matches auth.py (loopback Host check, Sec-Fetch-Site rule, own-origin rule, web app served only to the UI cookie)
 
@@ -55,9 +58,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.3 (2026-12-23)
 - Interface v1, J2: shared names (activity, addresses, pages, interfaces, permissions engines; daemon app, bus, auth; chat runner contract), JAH_ROOT and JAH_NOW, the test fixture and runner; stubs answer not built yet
-
-### 0.8.2 (2026-12-23)
-- Interface v1, J1: the interface protocol (system/agent/interface.md) and the daemon API (system/interface/api.md), marked being built
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).
