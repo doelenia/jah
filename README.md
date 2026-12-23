@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.8** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.9** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -44,6 +44,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.9 (2026-12-23)
+- Interface v1, J5: activity engine (locked appends with <date>.<n> ids, content stripped on sensitive targets, current.yaml apply and rebuild, the host note within each cap) and the act, activity and rebuild-current commands
+
 ### 0.8.8 (2026-12-23)
 - Interface v1, J6: world engine (pages read, diffed and changed; ids from declared structure only; interface resolution and workflow buttons; requires_approval; watch roots), under 0.6 s on a 4-million-file principal
 
@@ -55,9 +58,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.5 (2026-12-23)
 - Interface v1, J4: the web package and the writer (Tiptap 3 block editor with callouts that hold blocks, nested lists, checklists, links, images), page markdown that round-trips byte for byte, and slots for every renderer
-
-### 0.8.4 (2026-12-23)
-- Interface v1, J3: starter types interface and page with five starter interfaces, Now/pages/interfaces folders and activity/ seeded for new principals; init_jah.py keeps existing files in seeded folders; type docs updated
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

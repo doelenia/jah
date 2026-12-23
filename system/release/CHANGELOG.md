@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.9] - 2026-12-23
+
+### Added
+
+- Interface v1, J5: activity engine (locked appends with <date>.<n> ids, content stripped on sensitive targets, current.yaml apply and rebuild, the host note within each cap) and the act, activity and rebuild-current commands
+
+
 ## [0.8.8] - 2026-12-23
 
 ### Added
