@@ -16,4 +16,13 @@ export const renderers: Record<string, Renderer> = {
   session,
 }
 
+/**
+ * The renderer an interface's `renderer` field names. A path to the interface's
+ * own code, or any name not built in, opens in `fields`, which shows the path
+ * (dev plan Q13).
+ */
+export function resolveRenderer(name: string | undefined): Renderer {
+  return (name && Object.hasOwn(renderers, name) ? renderers[name] : undefined) ?? renderers.fields
+}
+
 export type * from './types'

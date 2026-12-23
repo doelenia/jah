@@ -1,0 +1,233 @@
+// Margin chips: Jah's open suggestions beside the block they touch, at most
+// three per view (`interface-v3.md` §7; `knowledge.design-ghost-interactive-chip`).
+// A chip is a ghost until hovered; a click opens the proposed change with
+// accept and reject. Only the principal's click answers a suggestion.
+
+import type { Act } from '../renderers/types'
+import { splitAddress } from '../util/address'
+
+export const MAX_CHIPS = 3
+
+/** The open suggestions a view shows: those whose `at` names its instance, in record order, at most three. */
+export function chipsFor(suggestions: Act[], view: { id: string | null; address: string }, max = MAX_CHIPS): Act[] {
+  const targets = new Set([view.id, splitAddress(view.address).target].filter(Boolean) as string[])
+  return suggestions.filter((s) => s.op === 'suggest' && typeof s.at === 'string' && targets.has(splitAddress(s.at).target)).slice(0, max)
+}
+
+/**
+ * The block a chip sits beside: the block of its `at`; for a field change that
+ * names blocks (an `about` placing `n7c1` in a project), the first block it adds;
+ * otherwise none (the chip sits at the top, beside the title).
+ */
+export function placementBlock(s: Act): string | null {
+  const at = splitAddress(String(s.at ?? ''))
+  if (at.block) return at.block
+  const act = (s.act ?? {}) as Record<string, unknown>
+  const ids = (v: unknown): string[] => {
+    if (typeof v === 'string') return /^[a-z0-9]{4}$/.test(v) ? [v] : []
+    if (Array.isArray(v)) return v.flatMap(ids)
+    if (v && typeof v === 'object') return Object.values(v).flatMap(ids)
+    return []
+  }
+  const before = new Set(ids(act.before))
+  return ids(act.after).find((id) => !before.has(id)) ?? null
+}
+
+function show(value: unknown): string | null {
+  if (value === undefined || value === null || value === '') return null
+  if (typeof value === 'string') return value
+  if (Array.isArray(value)) return value.map((v) => show(v) ?? '').join(', ')
+  if (typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>)
+      .map(([k, v]) => `${k}: ${show(v) ?? '—'}`)
+      .join('; ')
+  }
+  return String(value)
+}
+
+/** What a suggestion proposes, in words for the chip's card. */
+export function describeSuggestion(s: Act): { op: string; before: string | null; after: string | null; why: string | null } {
+  const act = (s.act ?? {}) as Record<string, unknown>
+  const at = splitAddress(String(act.at ?? s.at ?? ''))
+  const op = String(act.op ?? 'change')
+  return {
+    op: at.field ? `${op} · ${at.field}` : at.block ? `${op} · ^${at.block}` : op,
+    before: show(act.before),
+    after: show(act.after),
+    why: typeof s.why === 'string' ? s.why : null,
+  }
+}
+
+export type ChipLayerOptions = {
+  /** The margin column the chips are drawn in. */
+  margin: HTMLElement
+  /** Where the renderer draws, to find blocks by `data-block-id`. */
+  content: HTMLElement
+  onAccept(s: Act): Promise<void>
+  onReject(s: Act): Promise<void>
+}
+
+const GAP = 6
+
+export class ChipLayer {
+  private readonly opts: ChipLayerOptions
+  private chips = new Map<string, { s: Act; el: HTMLElement }>()
+  private observer: MutationObserver | null = null
+  private resize: ResizeObserver | null = null
+  private pending = false
+
+  constructor(opts: ChipLayerOptions) {
+    this.opts = opts
+    if (typeof MutationObserver !== 'undefined') {
+      this.observer = new MutationObserver(() => this.schedule())
+      this.observer.observe(opts.content, { childList: true, subtree: true, characterData: true })
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resize = new ResizeObserver(() => this.schedule())
+      this.resize.observe(opts.content)
+    }
+  }
+
+  /** The chips to show (already limited by `chipsFor`). */
+  set(suggestions: Act[]): void {
+    const keep = new Set(suggestions.slice(0, MAX_CHIPS).map((s) => s.id))
+    for (const [id, chip] of this.chips) {
+      if (!keep.has(id)) {
+        chip.el.remove()
+        this.chips.delete(id)
+      }
+    }
+    for (const s of suggestions.slice(0, MAX_CHIPS)) {
+      if (!this.chips.has(s.id)) {
+        const el = this.draw(s)
+        this.opts.margin.append(el)
+        this.chips.set(s.id, { s, el })
+      }
+    }
+    this.layout()
+  }
+
+  get count(): number {
+    return this.chips.size
+  }
+
+  /** Put each chip beside its block, pushing down any that would overlap. */
+  layout(): void {
+    const marginTop = this.opts.margin.getBoundingClientRect().top
+    // A chip with no block sits beside the title (or the first thing drawn).
+    const head = this.opts.content.querySelector<HTMLElement>('.writer-title, h1, h2, h3, p')
+    const wanted = [...this.chips.values()].map(({ s, el }) => {
+      const block = placementBlock(s)
+      const target = (block && /^[a-z0-9]{4}$/.test(block) ? this.opts.content.querySelector<HTMLElement>(`[data-block-id="${block}"]`) : null) ?? head
+      const top = target ? target.getBoundingClientRect().top - marginTop : 0
+      return { el, top: Math.max(0, top) }
+    })
+    wanted.sort((a, b) => a.top - b.top)
+    let floor = 0
+    for (const w of wanted) {
+      const top = Math.max(w.top, floor)
+      w.el.style.top = `${top}px`
+      floor = top + (w.el.offsetHeight || 22) + GAP
+    }
+  }
+
+  destroy(): void {
+    this.observer?.disconnect()
+    this.resize?.disconnect()
+    for (const { el } of this.chips.values()) el.remove()
+    this.chips.clear()
+  }
+
+  private schedule(): void {
+    if (this.pending) return
+    this.pending = true
+    setTimeout(() => {
+      this.pending = false
+      this.layout()
+    }, 30)
+  }
+
+  private draw(s: Act): HTMLElement {
+    const d = describeSuggestion(s)
+    const el = document.createElement('div')
+    el.className = 'chip jah-chrome'
+    el.dataset.ref = s.id
+
+    const label = document.createElement('button')
+    label.type = 'button'
+    label.className = 'chip-label'
+    label.setAttribute('aria-expanded', 'false')
+    label.title = `${d.op}${d.why ? ` — ${d.why}` : ''}`
+    const icon = document.createElement('span')
+    icon.className = 'chip-icon'
+    icon.textContent = '✦'
+    icon.setAttribute('aria-hidden', 'true')
+    const text = document.createElement('span')
+    text.className = 'chip-text'
+    text.textContent = d.why ?? d.op
+    label.append(icon, text)
+
+    const card = document.createElement('div')
+    card.className = 'chip-card'
+    card.hidden = true
+    const op = document.createElement('div')
+    op.className = 'chip-op'
+    op.textContent = d.op
+    card.append(op)
+    if (d.before) {
+      const before = document.createElement('del')
+      before.className = 'chip-before'
+      before.textContent = d.before
+      card.append(before)
+    }
+    if (d.after) {
+      const after = document.createElement('ins')
+      after.className = 'chip-after'
+      after.textContent = d.after
+      card.append(after)
+    }
+    const meta = document.createElement('div')
+    meta.className = 'chip-meta'
+    meta.textContent = [s.actor === 'jah' ? 'jah' : s.actor, s.via, s.session].filter(Boolean).join(' · ')
+    const error = document.createElement('div')
+    error.className = 'chip-error'
+    error.hidden = true
+    const actions = document.createElement('div')
+    actions.className = 'chip-actions'
+    const accept = document.createElement('button')
+    accept.type = 'button'
+    accept.className = 'btn btn-main'
+    accept.dataset.act = 'accept'
+    accept.textContent = 'accept'
+    const reject = document.createElement('button')
+    reject.type = 'button'
+    reject.className = 'btn btn-sub'
+    reject.dataset.act = 'reject'
+    reject.textContent = 'reject'
+    actions.append(accept, reject)
+    card.append(meta, actions, error)
+
+    label.addEventListener('click', () => {
+      card.hidden = !card.hidden
+      el.classList.toggle('is-open', !card.hidden)
+      label.setAttribute('aria-expanded', String(!card.hidden))
+      this.layout()
+    })
+    const answer = async (fn: (s: Act) => Promise<void>) => {
+      accept.disabled = reject.disabled = true
+      error.hidden = true
+      try {
+        await fn(s)
+      } catch (e) {
+        error.textContent = e instanceof Error ? e.message : String(e)
+        error.hidden = false
+        accept.disabled = reject.disabled = false
+      }
+    }
+    accept.addEventListener('click', () => void answer(this.opts.onAccept))
+    reject.addEventListener('click', () => void answer(this.opts.onReject))
+
+    el.append(label, card)
+    return el
+  }
+}

@@ -1,0 +1,557 @@
+// A pane (main or side): one instance in its interface. The header names the
+// alternatives (writer · reader) and holds the workflow buttons, quiet until
+// hovered; the margin holds the chips. The pane fetches the view, mounts the
+// renderer the interface names, saves a page's changes, follows changes on
+// disk, and tells its `Looking` what it shows and what is selected.
+
+import { ApiError, type ShellApi } from '../api/types'
+import { resolveRenderer } from '../renderers'
+import type { Act, InstanceView, InterfaceRef, MountedRenderer } from '../renderers/types'
+import { splitAddress, targetOf } from '../util/address'
+import { ChipLayer } from './chips'
+import { Looking } from './looking'
+import { PageSaver, type SaveState } from './saver'
+import { selectionAddress } from './selection'
+
+export type PaneName = 'main' | 'side'
+
+export type Action = InstanceView['actions'][number]
+
+/** What a pane needs from the shell. */
+export type PaneContext = {
+  api: ShellApi
+  device: string
+  via: string
+  now(): Date
+  iso(d: Date): string
+  idleMs?: number
+  /** Savers by page id, shared by both panes so a page open twice saves once. */
+  savers: Map<string, PageSaver>
+  /** The chips for a view (already at most three). */
+  chipsFor(view: InstanceView): Act[]
+  accept(s: Act): Promise<void>
+  reject(s: Act): Promise<void>
+  /** A workflow button was pressed. */
+  runAction(action: Action, view: InstanceView, pane: Pane): void
+  /** A `jah:` link was followed inside the pane. */
+  follow(address: string, block: string | null, pane: Pane): void
+  /** The pane now shows `address` (null: nothing). */
+  opened(pane: Pane, address: string | null): void
+  /** A new page was created on its first save. */
+  created(pane: Pane, id: string): void
+}
+
+export type OpenOptions = {
+  /** Write no `open` act (the screen restored, or Jah already wrote it). */
+  silent?: boolean
+  /** Scroll to this block once open. */
+  block?: string | null
+  /** Fetch again even when it is already open. */
+  force?: boolean
+}
+
+const NOW_ID = /^page\.now-(\d{4}-\d{2}-\d{2})$/
+
+export function isNowId(id: string): boolean {
+  return NOW_ID.test(id)
+}
+
+/** The file of a Now page that does not exist yet (`types/page/README.md`). */
+export function newNowMarkdown(id: string, created: string): string {
+  const date = NOW_ID.exec(id)?.[1] ?? id
+  return `---\nid: ${id}\ntype: page\ntitle: "${date}"\ncreated: ${created}\n---\n\n`
+}
+
+function labelOf(i: InterfaceRef): string {
+  return i.id.replace(/^interface\./, '')
+}
+
+function titleOf(view: InstanceView): string {
+  const f = view.fields ?? {}
+  const t = f.title ?? f.name
+  if (typeof t === 'string' && t.trim()) return t
+  if (t !== undefined && t !== null) return String(t)
+  return view.id ?? view.path ?? view.address
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag)
+  e.className = cls
+  if (text !== undefined) e.textContent = text
+  return e
+}
+
+export class Pane {
+  readonly name: PaneName
+  readonly el: HTMLElement
+  readonly looking: Looking
+  address: string | null = null
+  view: InstanceView | null = null
+
+  private readonly ctx: PaneContext
+  private readonly head: HTMLElement
+  private readonly titleEl: HTMLElement
+  private readonly altsEl: HTMLElement
+  private readonly stateEl: HTMLElement
+  private readonly actionsEl: HTMLElement
+  private readonly scroll: HTMLElement
+  private readonly content: HTMLElement
+  private readonly margin: HTMLElement
+  private readonly chips: ChipLayer
+  private mounted: MountedRenderer | null = null
+  private mountedWith: string | null = null
+  private saver: PageSaver | null = null
+  private isNew = false
+  private seq = 0
+  private lastBlock: Element | null = null
+  /** The interface chosen in the header, by target, for this visit of the app. */
+  private readonly chosen = new Map<string, string>()
+  private readonly offSelection: () => void
+
+  constructor(host: HTMLElement, name: PaneName, ctx: PaneContext) {
+    this.name = name
+    this.ctx = ctx
+    this.el = el('section', `pane pane-${name}`)
+    this.el.dataset.pane = name
+    this.head = el('header', 'pane-head jah-chrome')
+    this.titleEl = el('span', 'pane-title')
+    this.altsEl = el('nav', 'pane-alts')
+    this.altsEl.setAttribute('aria-label', 'views')
+    this.stateEl = el('span', 'pane-state')
+    this.actionsEl = el('div', 'pane-actions')
+    this.head.append(this.titleEl, this.altsEl, this.stateEl, el('span', 'pane-spacer'), this.actionsEl)
+    if (name === 'side') {
+      const close = el('button', 'btn-icon pane-close', '×')
+      close.type = 'button'
+      close.setAttribute('aria-label', 'close the side pane')
+      close.addEventListener('click', () => void this.close())
+      this.head.append(close)
+    }
+    this.scroll = el('div', 'pane-scroll')
+    const page = el('div', 'pane-page')
+    this.content = el('div', 'pane-content')
+    this.margin = el('aside', 'pane-margin')
+    this.margin.setAttribute('aria-label', 'suggestions')
+    page.append(this.content, this.margin)
+    this.scroll.append(page)
+    this.el.append(this.head, this.scroll)
+    host.append(this.el)
+
+    this.looking = new Looking({
+      act: (fields) => ctx.api.act(fields),
+      view: `${ctx.device}.${name}`,
+      via: ctx.via,
+      now: ctx.now,
+      iso: ctx.iso,
+    })
+    this.chips = new ChipLayer({ margin: this.margin, content: this.content, onAccept: (s) => ctx.accept(s), onReject: (s) => ctx.reject(s) })
+
+    // jah: links. The writer sends `jah:open` on ⌘-click; a plain link outside
+    // an editor (the reader) is followed on click.
+    this.content.addEventListener('jah:open', (e) => {
+      const d = (e as CustomEvent<{ id: string; block: string | null }>).detail
+      if (d?.id) ctx.follow(d.id, d.block ?? null, this)
+    })
+    this.content.addEventListener('click', (e) => {
+      if (e.defaultPrevented) return
+      const a = (e.target as Element | null)?.closest?.('a[href^="jah:"]')
+      if (!a || a.closest('[contenteditable="true"]')) return
+      e.preventDefault()
+      const { target, block } = splitAddress(a.getAttribute('href')!.slice(4))
+      ctx.follow(target, block, this)
+    })
+
+    const onSelection = () => this.selectionChanged()
+    document.addEventListener('selectionchange', onSelection)
+    this.offSelection = () => document.removeEventListener('selectionchange', onSelection)
+  }
+
+  /** The page's saver, when a page is open. */
+  get pageSaver(): PageSaver | null {
+    return this.saver
+  }
+
+  get isOpen(): boolean {
+    return this.address !== null
+  }
+
+  /** Show `address` in this pane. */
+  async open(address: string, opts: OpenOptions = {}): Promise<void> {
+    const target = targetOf(address)
+    if (!opts.force && this.address !== null && targetOf(this.address) === target && this.view) {
+      if (opts.block) this.scrollToBlock(opts.block)
+      return
+    }
+    const seq = ++this.seq
+    await this.leave()
+    this.address = address
+    this.el.classList.remove('is-empty')
+    this.el.classList.add('is-loading')
+    this.titleEl.textContent = target
+    this.ctx.opened(this, address)
+
+    let view: InstanceView
+    let hash: string | null = null
+    let isNew = false
+    try {
+      view = await this.ctx.api.instance(address)
+      if (view.type === 'type.page' && view.id) {
+        const page = await this.ctx.api.page(view.id)
+        view = { ...view, content: page.markdown, fields: page.frontmatter }
+        hash = page.hash
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404 && isNowId(target)) {
+        isNew = true
+        view = this.newNowView(target)
+      } else {
+        if (seq === this.seq) this.showError(e)
+        return
+      }
+    }
+    if (seq !== this.seq) return
+
+    this.isNew = isNew
+    if (view.type === 'type.page' && view.id) {
+      const saver = this.saverFor(view.id, hash)
+      if (saver.unsaved !== null) view = { ...view, content: saver.unsaved }
+      else if (hash) saver.setHash(hash)
+      this.saver = saver
+    } else {
+      this.saver = null
+    }
+    this.mount(view)
+    this.looking.show(target, { silent: opts.silent })
+    if (opts.block) this.scrollToBlock(opts.block)
+  }
+
+  /** The file or the instance changed elsewhere: draw it again, unless text is pending here. */
+  async reload(): Promise<void> {
+    if (!this.address || !this.view) return
+    const seq = this.seq
+    try {
+      let fresh = await this.ctx.api.instance(this.address)
+      if (fresh.type === 'type.page' && fresh.id) {
+        const saver = this.saver
+        await saver?.settled()
+        const page = await this.ctx.api.page(fresh.id)
+        if (seq !== this.seq) return
+        if (saver && page.hash === saver.hash && !this.isNew) {
+          // Our own write, or nothing new in the file: only the instance may have moved.
+          this.view = { ...fresh, content: this.view.content, fields: page.frontmatter }
+          this.drawHead()
+          return
+        }
+        if (saver && saver.unsaved !== null) {
+          saver.markConflict(page.hash)
+          this.drawState()
+          return
+        }
+        saver?.takeTheirs(page.hash)
+        this.isNew = false
+        fresh = { ...fresh, content: page.markdown, fields: page.frontmatter }
+      }
+      if (seq !== this.seq) return
+      this.view = fresh
+      if (this.mountedWith !== this.currentInterface(fresh).renderer) this.mount(fresh)
+      else {
+        this.mounted?.update(this.shown(fresh))
+        this.drawHead()
+        this.refreshChips()
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return
+      console.error('jah: reload failed', e)
+    }
+  }
+
+  /** Switch to another of the instance's interfaces. */
+  async choose(iface: InterfaceRef): Promise<void> {
+    if (!this.view) return
+    await this.saver?.flush()
+    this.chosen.set(targetOf(this.view.address), iface.id)
+    // A renderer gets the file as it is now, edits included.
+    const content = this.saver?.unsaved ?? this.view.content
+    this.mount({ ...this.view, content })
+  }
+
+  /** Stop showing anything (the side pane's ×): a `close` act, unless `silent`. */
+  async close(opts: { silent?: boolean } = {}): Promise<void> {
+    ++this.seq
+    await this.saver?.flush()
+    if (opts.silent) this.looking.dispose()
+    else this.looking.close()
+    this.unmount()
+    this.address = null
+    this.view = null
+    this.saver = null
+    this.el.classList.add('is-empty')
+    this.titleEl.textContent = ''
+    this.altsEl.replaceChildren()
+    this.actionsEl.replaceChildren()
+    this.stateEl.replaceChildren()
+    this.ctx.opened(this, null)
+  }
+
+  /** Show a form in place of an instance (the session start); its header names it. */
+  async showForm(title: string, form: HTMLElement): Promise<void> {
+    ++this.seq
+    await this.saver?.flush()
+    if (this.address) this.looking.close()
+    this.unmount()
+    this.address = null
+    this.view = null
+    this.saver = null
+    this.el.classList.remove('is-empty', 'is-loading')
+    this.titleEl.textContent = title
+    this.altsEl.replaceChildren()
+    this.actionsEl.replaceChildren()
+    this.stateEl.replaceChildren()
+    this.content.replaceChildren(form)
+    this.ctx.opened(this, null)
+  }
+
+  /** Save what is pending now. */
+  async flush(): Promise<void> {
+    await this.saver?.flush()
+  }
+
+  refreshChips(): void {
+    this.chips.set(this.view ? this.ctx.chipsFor(this.view) : [])
+  }
+
+  get chipCount(): number {
+    return this.chips.count
+  }
+
+  scrollToBlock(block: string): void {
+    if (!/^[a-z0-9]{4}$/.test(block)) return
+    const target = this.content.querySelector(`[data-block-id="${block}"]`)
+    target?.scrollIntoView?.({ block: 'center' })
+  }
+
+  destroy(): void {
+    this.offSelection()
+    this.looking.dispose()
+    this.chips.destroy()
+    this.unmount()
+    this.el.remove()
+  }
+
+  // --- inside
+
+  private async leave(): Promise<void> {
+    await this.saver?.flush()
+  }
+
+  private saverFor(id: string, hash: string | null): PageSaver {
+    let saver = this.ctx.savers.get(id)
+    if (!saver) {
+      saver = new PageSaver({
+        id,
+        hash,
+        save: (pid, markdown, base, view) => this.ctx.api.savePage(pid, markdown, base, view),
+        view: `${this.ctx.device}.${this.name}`,
+        idleMs: this.ctx.idleMs,
+        onState: (state, s) => this.saverState(state, s),
+      })
+      this.ctx.savers.set(id, saver)
+    }
+    return saver
+  }
+
+  private saverState(state: SaveState, s: PageSaver): void {
+    if (this.saver !== s) return
+    this.drawState()
+    if (state === 'saved' && this.isNew && s.exists) {
+      this.isNew = false
+      this.ctx.created(this, s.id)
+      void this.reload()
+    }
+  }
+
+  private newNowView(id: string): InstanceView {
+    const date = NOW_ID.exec(id)![1]
+    const created = this.ctx.iso(this.ctx.now()).replace(/:\d\d(?=[+-]\d\d:\d\d$|Z$)/, '')
+    const content = newNowMarkdown(id, created)
+    return {
+      address: id,
+      id,
+      type: 'type.page',
+      path: `personal/now/${date}.md`,
+      fields: { id, type: 'page', title: date, created },
+      content,
+      interface: { id: 'interface.writer', renderer: 'writer', alternatives: [] },
+      actions: [],
+    }
+  }
+
+  private interfaces(view: InstanceView): InterfaceRef[] {
+    const { alternatives, ...main } = view.interface
+    return [main, ...(alternatives ?? []).filter((a) => a.id !== main.id)]
+  }
+
+  private currentInterface(view: InstanceView): InterfaceRef {
+    const all = this.interfaces(view)
+    const id = this.chosen.get(targetOf(view.address))
+    return all.find((i) => i.id === id) ?? all[0]
+  }
+
+  /** The view as the renderer gets it: `interface` is the one chosen, the rest its alternatives. */
+  private shown(view: InstanceView): InstanceView {
+    const iface = this.currentInterface(view)
+    return { ...view, interface: { ...iface, alternatives: this.interfaces(view).filter((i) => i.id !== iface.id) } }
+  }
+
+  private mount(view: InstanceView): void {
+    this.unmount()
+    this.view = view
+    this.el.classList.remove('is-loading', 'is-error')
+    const shown = this.shown(view)
+    const renderer = resolveRenderer(shown.interface.renderer)
+    this.content.dataset.renderer = renderer.name
+    this.mountedWith = shown.interface.renderer
+    this.mounted = renderer.mount(this.content, {
+      view: shown,
+      api: this.ctx.api,
+      onChange: (content) => this.changed(content),
+    })
+    this.drawHead()
+    this.refreshChips()
+  }
+
+  private unmount(): void {
+    try {
+      this.mounted?.destroy()
+    } catch (e) {
+      console.error('jah: renderer destroy failed', e)
+    }
+    this.mounted = null
+    this.mountedWith = null
+    this.lastBlock = null
+    this.content.replaceChildren()
+    delete this.content.dataset.renderer
+  }
+
+  private changed(content: string): void {
+    if (!this.view) return
+    this.view = { ...this.view, content }
+    if (this.saver) this.saver.change(content)
+    else console.warn(`jah: no route saves a ${this.view.type}; the change stays in the page`)
+  }
+
+  private selectionChanged(): void {
+    if (!this.view) return
+    const sel = document.getSelection()
+    const inside = !!sel && sel.rangeCount > 0 && this.content.contains(sel.anchorNode)
+    if (!inside) {
+      // Focus left the pane: its selection is over.
+      if (sel && sel.rangeCount > 0 && !sel.isCollapsed) this.looking.select(null)
+      return
+    }
+    // Leaving a block sends its pending change (one act per block per pause).
+    const block = this.topBlock(sel!.anchorNode)
+    if (block !== this.lastBlock) {
+      if (this.lastBlock && this.saver?.unsaved !== null) void this.saver?.flush()
+      this.lastBlock = block
+    }
+    const target = this.view.id ?? targetOf(this.view.address)
+    this.looking.select(selectionAddress(this.content, sel, { target, content: this.view.type === 'type.page' ? this.view.content : undefined }))
+  }
+
+  private topBlock(node: Node | null): Element | null {
+    let e: Element | null = node instanceof Element ? node : node?.parentElement ?? null
+    const root = this.content.querySelector('.writer-content, [data-blocks]')
+    if (!root) return null
+    while (e && e.parentElement && e.parentElement !== root) e = e.parentElement
+    return e && e.parentElement === root ? e : null
+  }
+
+  private drawHead(): void {
+    const view = this.view
+    if (!view) return
+    this.titleEl.textContent = titleOf(view)
+    this.titleEl.title = view.address
+    this.drawAlternatives(view)
+    this.drawActions(view)
+    this.drawState()
+  }
+
+  private drawAlternatives(view: InstanceView): void {
+    this.altsEl.replaceChildren()
+    const all = this.interfaces(view)
+    if (all.length < 2) return
+    const currentId = this.currentInterface(view).id
+    all.forEach((iface, i) => {
+      if (i) this.altsEl.append(el('span', 'pane-sep', '·'))
+      const b = el('button', 'pane-alt', labelOf(iface))
+      b.type = 'button'
+      b.dataset.interface = iface.id
+      const on = iface.id === currentId
+      b.classList.toggle('is-current', on)
+      b.setAttribute('aria-pressed', String(on))
+      b.addEventListener('click', () => {
+        if (!on) void this.choose(iface)
+      })
+      this.altsEl.append(b)
+    })
+  }
+
+  private drawActions(view: InstanceView): void {
+    this.actionsEl.replaceChildren()
+    for (const action of view.actions ?? []) {
+      const b = el('button', 'btn btn-sub pane-action')
+      b.type = 'button'
+      b.dataset.action = action.id
+      b.title = `start a session: ${action.name}`
+      b.append(el('span', 'pane-action-icon', '▸'), document.createTextNode(action.name))
+      b.addEventListener('click', () => this.ctx.runAction(action, view, this))
+      this.actionsEl.append(b)
+    }
+  }
+
+  private drawState(): void {
+    this.stateEl.replaceChildren()
+    const s = this.saver
+    if (!s) return
+    this.stateEl.dataset.state = s.state
+    if (s.state === 'saving' || s.state === 'pending') this.stateEl.textContent = s.state === 'saving' ? 'saving' : ''
+    else if (s.state === 'error') {
+      const retry = el('button', 'btn btn-sub', 'not saved · retry')
+      retry.type = 'button'
+      retry.title = s.error ?? ''
+      retry.addEventListener('click', () => void s.flush())
+      this.stateEl.append(retry)
+    } else if (s.state === 'conflict') {
+      this.stateEl.append(el('span', 'pane-conflict', 'changed elsewhere'))
+      const mine = el('button', 'btn btn-sub', 'keep mine')
+      mine.type = 'button'
+      mine.dataset.resolve = 'mine'
+      mine.addEventListener('click', () => void s.keepMine())
+      const theirs = el('button', 'btn btn-sub', 'take theirs')
+      theirs.type = 'button'
+      theirs.dataset.resolve = 'theirs'
+      theirs.addEventListener('click', () => {
+        s.takeTheirs(s.theirs ?? s.hash ?? '')
+        // Force a fresh read: the saver's hash is now the file's, so reload would skip.
+        if (this.address) void this.open(this.address, { force: true, silent: true })
+      })
+      this.stateEl.append(mine, theirs)
+    }
+  }
+
+  private showError(e: unknown): void {
+    this.unmount()
+    this.view = null
+    this.saver = null
+    this.isNew = false
+    this.chips.set([])
+    this.el.classList.remove('is-loading')
+    this.el.classList.add('is-error')
+    const msg = e instanceof ApiError ? (e.status === 401 ? 'the daemon does not know this browser: open the link serve.py printed' : e.body.error) : String(e)
+    this.content.append(el('div', 'pane-error jah-chrome', msg))
+    this.altsEl.replaceChildren()
+    this.actionsEl.replaceChildren()
+    this.stateEl.replaceChildren()
+  }
+}

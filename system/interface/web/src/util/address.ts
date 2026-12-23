@@ -1,0 +1,30 @@
+// Addresses (`interface.md` §2): `target [#anchor] [:start-end]`, the anchor a
+// block (`^k3f9`) or a field (`about`).
+
+const RANGE = /:(\d+)-(\d+)$/
+
+export type AddressParts = { target: string; block: string | null; field: string | null; range: [number, number] | null }
+
+export function splitAddress(address: string): AddressParts {
+  let rest = address
+  let range: [number, number] | null = null
+  const m = RANGE.exec(rest)
+  if (m) {
+    range = [Number(m[1]), Number(m[2])]
+    rest = rest.slice(0, m.index)
+  }
+  const hash = rest.indexOf('#')
+  if (hash < 0) return { target: rest, block: null, field: null, range }
+  const anchor = rest.slice(hash + 1)
+  return {
+    target: rest.slice(0, hash),
+    block: anchor.startsWith('^') ? anchor.slice(1) : null,
+    field: anchor.startsWith('^') ? null : anchor,
+    range,
+  }
+}
+
+/** The target alone: what to open for an address. */
+export function targetOf(address: string): string {
+  return splitAddress(address).target
+}
