@@ -120,6 +120,8 @@ InstanceView = {address, id, type, path, fields, content?, interface: {id, rende
 | `fields` | the instance's fields: a page's frontmatter, otherwise its `instance.yaml` fields |
 | `content` | the text the instance holds, when it has one: a page's whole file (frontmatter included), a document's text |
 | `interface` | from `resolve_interface`: `id`, `renderer`, `options` when set, and `alternatives`, each `{id, renderer, options?}` |
+| `items` | for a directory only: its items, each `{address, id?, title?, type?, path?, fields?}`, from declared structure (pages from their frontmatter) |
+| `item_fields` | for a directory only: the content type's `type.yaml` `fields`, which the collection uses for columns |
 | `actions` | from `actions_for`: each workflow as `{id, name, inputs?}`, `inputs` as the workflow declares them |
 
 **`GET /api/page?id=`** → `{frontmatter, markdown, hash}`
@@ -137,9 +139,11 @@ InstanceView = {address, id, type, path, fields, content?, interface: {id, rende
 
 **`GET /api/search?q=`** → `[{id, title, type, path}]`, from `search_ids(q)`, at most 20. An optional `limit` changes the cap. The writer's `[[` and the reader's `jah:` links use it.
 
-**`GET /api/current`** → `current.yaml` as a JSON object (`interface.md` §5).
+**Saving.** Only pages are saved (`PUT /api/page`). In v1 a renderer's change to anything else is not saved: documents open read-only in the reader.
 
-**`GET /api/activity?since=`** → `[act, …]`: the acts after `since` (an act id, not included), oldest first, each as its record line. Without `since`, today's acts by `env.now()`.
+**`GET /api/current`** → `current.yaml` as a JSON object (`interface.md` §5), plus `device`: the daemon machine's short name (not stored in `current.yaml`), so the browser can name its device.
+
+**`GET /api/activity?since=`** → `[act, …]`: the acts after `since` (an act id, not included), oldest first, each as its record line. Without `since`, today's acts by `env.now()`. **`since` is a position, not a lookup:** it need not exist (`2026-12-21.999999` means "from 2026-12-22 on"), and an unknown `since` never answers 404.
 
 ### Writing
 
@@ -194,7 +198,7 @@ A session started here is a Jah session: a folder made by `new-session`, then `c
 | `target` | the address the session works on: the open instance, for a workflow button |
 | `prompt` | the first message |
 
-- The answer: `session_id` (`session.2026-12-22-002`) and `thread`, the host's thread or session id, which is also kept in the session's `host_thread`.
+- The answer: `session_id` and `thread`, the host's thread or session id, which is also kept in the session's `host_thread`. **`session_id` is the session's path from the principal root** (`projects/jah/sessions/2026-12-23-004`), because session ids repeat across projects (`interface.md` §2). In routes it is URL-encoded (`/api/sessions/projects%2Fjah%2Fsessions%2F2026-12-23-004`).
 - It writes a `start` act (`at` the session id, `target`).
 - No `project` and a target outside any project: 400. An unknown project or workflow: 404. A host that cannot start: 502.
 

@@ -61,7 +61,8 @@ page.issue-0-thoughts#^k3f9:14-58
 - **target:** an instance id when the thing has one (`page.issue-0-thoughts`, `context.ausna`, `session.2026-12-22-002`); otherwise a path from the principal root (`projects/jah/design/README.md`).
 - **block-id:** four characters `[a-z0-9]`, written at the end of the block's line in the file (`^k3f9`). A block earns an id only when something points at it: a link, an `about`, a suggestion.
 - **field-name:** a field of the instance (`#about`, `#title`).
-- **range:** character offsets, 0-based, end exclusive: within the block when a block is given, otherwise within the body.
+- **range:** character offsets, 0-based, end exclusive: within the block when a block is given, otherwise within the body. Offsets count Unicode code points, not UTF-16 units (they differ after an emoji such as 💡); the web client converts.
+- **Sessions are addressed by their path** from the principal root (`projects/jah/sessions/2026-12-23-004`), not by `session.<date>-<n>`: session ids repeat across projects (89 do on the principal's Jah), so an id is unique only inside its project. What Jah writes (the `session` field of an act, `session_id` in the API) is that path. A `session.<date>-<n>` address still resolves when it is unique, as in the test fixture; when it is not, the first declared wins (the index reports the duplicates).
 - A selection is an address. A suggestion points at an address. An act changes what an address holds.
 
 In code, `addresses/grammar.py`:
@@ -132,7 +133,7 @@ watch_roots(principal: str | None = None) -> list[Path]
 | | `accept` | `ref` | applies the suggested act |
 | | `reject` | `ref`, `why` (optional) | leaves it |
 
-- `move` and `delete` name both an instance op and a content op. The address tells them apart: an address with a block (`#^k3f9`) is content; any other is an instance. Their required fields are the same in both groups.
+- `move` and `delete` name both an instance op and a content op. The address tells them apart: an address with a block (`#^k3f9`) or a range (`:120-148`) is content; any other is an instance. A block without an id is addressed by its range in the body: from the new body for `insert`, `edit` and `move`, from the old body for `delete`. Their required fields are the same in both groups.
 - `accept` applies the suggested act as written. The resulting change is recorded on the `accept` line, not as a separate act: `ref` names the suggestion, and the suggestion's `act` is what was applied.
 - For `answer`, `ref` is the permission request's id as the chat host gave it.
 
@@ -148,9 +149,9 @@ An agent can never make `accept`, `reject` or `answer`. Only the principal's cli
 
 ### Content in acts
 
-- **Pages:** `before` and `after` carry the block's text.
+- **Pages:** `before` and `after` carry the block's text. When only a block's shape changed (a box ticked, a heading level), they carry its markdown instead (`- [ ] x` → `- [x] x`). Optional fields: `index`, `depth` and `md` on `insert`; `index` and `md` on `delete`; `depth_before` and `depth_after` on a `move` that changes depth. A changed page title is a `rename`; any other changed frontmatter key is an `edit` at `<page>#<key>`.
 - **Other files:** `diff` (unified, up to 20 KB) replaces `before` and `after`; above that, `summary` only (`"+12 −3 lines"`).
-- **Sensitive instances** (any instance with `sensitivity` set, `personal/profile.md`, anything under `personal/documents/`): the act records the address and the op only, never content. `append_act` strips `before`, `after` and `diff` from such acts, whoever sends them.
+- **Sensitive instances** (any instance with `sensitivity` set, `personal/profile.md`, anything under `personal/documents/`): the act records the address and the op only, never content. `append_act` strips `before`, `after` and `diff` from such acts, whoever sends them: from change ops and from the act a `suggest` proposes; a `message`'s text is kept. A target whose id the index does not know counts as not sensitive; an index that fails counts as sensitive, so nothing leaks.
 
 In code, `activity/model.py`:
 
@@ -237,6 +238,10 @@ render_note(host: str, cap_chars: int) -> tuple[str, str | None]   # the note, a
 ```
 
 `render_note` runs at every prompt, so it must be fast: it never builds the id index.
+
+- **Over the cap,** the oldest acts are cut first and one line names them and points to `jah_activity(since=…)`; the current view and selection are always kept. The id returned is the newest act, so `seen` moves past everything and the host always hears what just happened.
+- **A host with no `seen` mark** is told about today's acts; a hook that knows when its session started may pass `since`.
+- **The CLI** (`act`) allows only what `POST /api/act` allows: as `jah`, `AGENT_OPS`; as `principal`, the looking ops plus `pin` and `unpin`. `accept`, `reject` and `answer` need the daemon.
 
 ### Acting on chat
 

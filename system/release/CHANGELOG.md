@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.13] - 2026-12-23
+
+### Added
+
+- Interface v1, step 1 integration: sessions addressed by path, ranges in code points, range addresses are content, optional act fields, note cut rule, since as a position, device in /api/current, directory items in /api/instance, only pages saved in v1
+
+
 ## [0.8.12] - 2026-12-23
 
 ### Added
