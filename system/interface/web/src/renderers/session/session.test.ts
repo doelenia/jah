@@ -1,0 +1,284 @@
+// @vitest-environment happy-dom
+// The session panel: goal, streaming messages, approvals answered only by a
+// click, stop, and for Claude Code a refusal with "continue in Claude Code".
+
+import { afterEach, describe, expect, it } from 'vitest'
+import { createFakeApi } from '../fake-api'
+import { createWorldApi, type WorldApi } from '../fields/world'
+import { renderers } from '../index'
+import type { InstanceView, RendererApi, SessionEvent } from '../types'
+import { claudeResumeCommand, mountSession, session, type SessionHandle } from './index'
+
+const mounted: SessionHandle[] = []
+afterEach(() => {
+  while (mounted.length) mounted.pop()!.destroy()
+  document.body.replaceChildren()
+})
+
+const ID = 'session.2026-12-22-001'
+const thread = 'thr_demo_0001'
+const ev = (kind: SessionEvent['kind'], data: Record<string, unknown> = {}): SessionEvent => ({ kind, thread, data })
+const tick = () => new Promise((r) => setTimeout(r, 0))
+
+function open(api: RendererApi = createWorldApi(), view?: InstanceView) {
+  const v = view ?? (api as WorldApi).views?.[ID] ?? createWorldApi().views[ID]
+  const el = document.createElement('div')
+  document.body.append(el)
+  const handle = mountSession(el, { view: v, api, onChange: () => {} })
+  mounted.push(handle)
+  return { el, handle, root: handle.root }
+}
+
+describe('session', () => {
+  it('is registered under its name', () => {
+    expect(renderers.session).toBe(session)
+  })
+
+  it('shows the goal, what it is on, its workflow and its files', async () => {
+    const { root, handle } = open()
+    await handle.settled()
+    expect(root.querySelector('.session-goal')?.textContent).toBe('Expand the demo outline into steps')
+    expect(root.querySelector('.session-meta')?.textContent).toBe(`codex · idle · ${ID}`)
+    const on = [...root.querySelectorAll<HTMLAnchorElement>('.session-on a')].map((a) => [a.textContent, a.getAttribute('href')])
+    expect(on).toEqual([
+      ['Demo notes #^d1a2', 'jah:page.demo-notes#^d1a2'],
+      ['Expand page', 'jah:workflow.demo.expand_page'],
+    ])
+    const files = [...root.querySelectorAll<HTMLAnchorElement>('.session-files a')].map((a) => [a.textContent, a.getAttribute('href')])
+    expect(files).toEqual([
+      ['input', 'jah:projects/demo/sessions/2026-12-22-001/input.md'],
+      ['trace', 'jah:projects/demo/sessions/2026-12-22-001/trace.md'],
+      ['output', 'jah:projects/demo/sessions/2026-12-22-001/output.md'],
+    ])
+    const seen: unknown[] = []
+    root.addEventListener('jah:open', (e) => seen.push((e as CustomEvent).detail))
+    root.querySelector<HTMLAnchorElement>('.session-on a')!.click()
+    expect(seen).toEqual([{ href: 'jah:page.demo-notes#^d1a2', id: 'page.demo-notes', block: 'd1a2' }])
+  })
+
+  it('streams text into one reply, drawn as markdown, until the turn ends', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.emit(ID, ev('text', { text: 'Here is **the' }))
+    api.emit(ID, ev('text', { text: ' plan**:\n\n- one\n- two' }))
+    expect(root.dataset.status).toBe('running')
+    expect(root.querySelector('.session-stop')?.hasAttribute('hidden')).toBe(false)
+    const replies = root.querySelectorAll('.msg-agent')
+    expect(replies).toHaveLength(1)
+    expect(replies[0].querySelector('strong')?.textContent).toBe('the plan')
+    expect(replies[0].querySelectorAll('li')).toHaveLength(2)
+    expect(replies[0].querySelector('.msg-label')?.textContent).toBe('codex')
+    api.emit(ID, ev('tool', { name: 'apply_patch' }))
+    api.emit(ID, ev('text', { text: 'Done.' }))
+    api.emit(ID, ev('turn_end'))
+    expect(root.querySelector('.msg-tool')?.textContent).toBe('tool · apply_patch')
+    const after = root.querySelectorAll('.msg-agent')
+    expect(after).toHaveLength(2)
+    // One label per turn.
+    expect(after[1].querySelector('.msg-label')).toBeNull()
+    expect(root.dataset.status).toBe('idle')
+    expect(root.querySelector('.session-stop')?.hasAttribute('hidden')).toBe(true)
+  })
+
+  it('sends the principal’s words and shows the reply', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    const input = root.querySelector<HTMLTextAreaElement>('.session-input')!
+    input.value = 'Add a step for timing'
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(root.querySelector('.msg-principal .msg-body')?.textContent).toBe('Add a step for timing')
+    expect(root.querySelector('.msg-principal .msg-label')?.textContent).toBe('you')
+    expect(input.value).toBe('')
+    await handle.settled()
+    expect(api.messages).toEqual([{ sessionId: ID, text: 'Add a step for timing' }])
+    expect(root.dataset.status).toBe('running')
+    await new Promise((r) => setTimeout(r, 400))
+    expect(root.querySelector('.msg-agent')?.textContent).toContain('echo: Add a step for timing')
+    expect(root.dataset.status).toBe('idle')
+  })
+
+  it('keeps Shift-Enter for a new line and sends nothing empty', async () => {
+    const api = createWorldApi()
+    const { root } = open(api)
+    const input = root.querySelector<HTMLTextAreaElement>('.session-input')!
+    const shift = new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true, cancelable: true })
+    input.dispatchEvent(shift)
+    expect(shift.defaultPrevented).toBe(false)
+    input.value = '   '
+    root.querySelector<HTMLFormElement>('form')!.requestSubmit()
+    expect(api.messages).toEqual([])
+  })
+
+  it('says why a message was not sent', async () => {
+    const api = createWorldApi()
+    api.sessions.message = () => Promise.reject(new Error('409 cannot steer'))
+    const { root, handle } = open(api)
+    await handle.settled()
+    root.querySelector<HTMLTextAreaElement>('.session-input')!.value = 'more'
+    root.querySelector<HTMLFormElement>('form')!.requestSubmit()
+    await handle.settled()
+    expect(root.querySelector('.msg-failed')?.textContent).toBe('not sent: codex cannot take a message during a turn; wait for it or stop it')
+  })
+
+  it('answers an approval only on a click, and shows the answer', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.emit(ID, ev('approval_request', { request_id: 'req-1', description: 'Run `npm test` in projects/demo' }))
+    api.emit(ID, ev('approval_request', { request_id: 'req-2', description: 'Write to page.demo-notes' }))
+    const boxes = root.querySelectorAll<HTMLElement>('.approval')
+    expect(boxes).toHaveLength(2)
+    expect(boxes[0].querySelector('.approval-text')?.textContent).toBe('Run `npm test` in projects/demo')
+    expect(api.answers).toEqual([])
+    boxes[0].querySelector<HTMLButtonElement>('.approval-allow')!.click()
+    boxes[1].querySelector<HTMLButtonElement>('.approval-deny')!.click()
+    await handle.settled()
+    expect(api.answers).toEqual([
+      { sessionId: ID, requestId: 'req-1', allow: true },
+      { sessionId: ID, requestId: 'req-2', allow: false },
+    ])
+    expect(boxes[0].querySelector('.approval-answer')?.textContent).toBe('allowed')
+    expect(boxes[1].querySelector('.approval-answer')?.textContent).toBe('denied')
+    expect(boxes[0].querySelector('button')).toBeNull()
+  })
+
+  it('lets an approval be tried again when the answer fails', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.emit(ID, ev('approval_request', { request_id: 'req-1', description: 'x' }))
+    const real = api.sessions.answer
+    api.sessions.answer = () => Promise.reject(new Error('daemon off'))
+    root.querySelector<HTMLButtonElement>('.approval-allow')!.click()
+    await handle.settled()
+    expect(root.querySelector('.approval-error')?.textContent).toBe('not sent: daemon off')
+    expect(root.querySelector<HTMLButtonElement>('.approval-allow')!.disabled).toBe(false)
+    api.sessions.answer = real
+    root.querySelector<HTMLButtonElement>('.approval-allow')!.click()
+    await handle.settled()
+    expect(root.querySelector('.approval-answer')?.textContent).toBe('allowed')
+  })
+
+  it('stops a running turn', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.emit(ID, ev('text', { text: 'working' }))
+    root.querySelector<HTMLButtonElement>('.session-stop')!.click()
+    await handle.settled()
+    expect(api.stops).toEqual([ID])
+    expect(root.querySelector('.msg-stopped')?.textContent).toBe('stopped')
+    expect(root.dataset.status).toBe('idle')
+  })
+
+  it('shows a Claude Code refusal with "continue in Claude Code" (Q11)', async () => {
+    const api = createWorldApi()
+    api.setSession({ session_id: ID, host: 'claude-code', thread: '7f9c2b1e-claude', status: 'running', pending_approvals: [], events: [] })
+    const { root, handle } = open(api)
+    await handle.settled()
+    expect(root.querySelector('.session-meta')?.textContent).toBe(`claude · running · ${ID}`)
+    api.emit(ID, { kind: 'error', thread: '7f9c2b1e-claude', data: { message: 'Permission to use Bash was denied.' } })
+    const error = root.querySelector('.msg-error')!
+    expect(error.querySelector('.msg-error-text')?.textContent).toBe('Permission to use Bash was denied.')
+    expect(error.querySelector('.continue-text')?.textContent).toBe('continue in Claude Code')
+    expect(error.querySelector('.continue-command')?.textContent).toBe('claude --resume 7f9c2b1e-claude')
+    expect(error.querySelector('.approval-allow')).toBeNull()
+  })
+
+  it('does not offer Claude Code for a Codex error', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.emit(ID, ev('error', { message: 'codex exited' }))
+    expect(root.querySelector('.msg-error .continue')).toBeNull()
+  })
+
+  it('draws what happened before it opened, without repeating events that came meanwhile', async () => {
+    const api = createWorldApi()
+    const past = [ev('text', { text: 'Earlier reply.' }), ev('turn_end'), ev('approval_request', { request_id: 'req-old', description: 'old' }), ev('approval_request', { request_id: 'req-open', description: 'still waiting' })]
+    api.setSession({
+      session_id: ID,
+      host: 'codex',
+      thread,
+      status: 'running',
+      pending_approvals: [{ request_id: 'req-open', data: { request_id: 'req-open', description: 'still waiting' } }],
+      events: past,
+    })
+    const realGet = api.sessions.get
+    // An event arrives after subscribe and before the state: it is in both.
+    api.sessions.get = async (id) => {
+      const state = await realGet(id)
+      api.emit(ID, ev('text', { text: ' and more' }))
+      state.events.push(ev('text', { text: ' and more' }))
+      return state
+    }
+    const { root, handle } = open(api)
+    await handle.settled()
+    const replies = [...root.querySelectorAll('.msg-agent')].map((r) => r.textContent?.trim())
+    expect(replies).toEqual(['codexEarlier reply.', 'and more'])
+    expect(root.querySelector('[data-request="req-old"] .approval-answer')?.textContent).toBe('answered')
+    expect(root.querySelector('[data-request="req-open"] .approval-allow')).not.toBeNull()
+    expect(root.dataset.status).toBe('running')
+  })
+
+  it('works on an API without sessions.get, from live events only', async () => {
+    const api = createFakeApi()
+    const view = createWorldApi().views[ID]
+    const { root } = open(api, view)
+    await api.sessions.message(ID, 'hello')
+    await tick()
+    expect(root.querySelector('.msg-agent')?.textContent).toContain('echo: hello')
+  })
+
+  it('opens jah links in a reply', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.emit(ID, ev('text', { text: 'See [the notes](jah:page.demo-notes).' }))
+    api.emit(ID, ev('turn_end'))
+    await handle.settled()
+    const seen: unknown[] = []
+    root.addEventListener('jah:open', (e) => seen.push((e as CustomEvent).detail))
+    root.querySelector<HTMLAnchorElement>('.msg-agent a.jah-link')!.click()
+    expect(seen).toEqual([{ href: 'jah:page.demo-notes', id: 'page.demo-notes', block: null }])
+  })
+
+  it('never draws HTML from a reply', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.emit(ID, ev('text', { text: '<img src=x onerror=alert(1)> [x](javascript:alert(1))' }))
+    expect(root.querySelector('.msg-agent img')).toBeNull()
+    expect(root.querySelector('.msg-agent a')).toBeNull()
+  })
+
+  it('switches session on update, and stops listening on destroy', async () => {
+    const api = createWorldApi()
+    const { el, root, handle } = open(api)
+    await handle.settled()
+    const other = { ...api.views[ID], address: 'session.2026-12-22-002', id: 'session.2026-12-22-002', fields: { goal: 'Another goal' } }
+    handle.update(other)
+    await handle.settled()
+    expect(root.querySelector('.session-goal')?.textContent).toBe('Another goal')
+    api.emit(ID, ev('text', { text: 'for the first one' }))
+    expect(root.querySelector('.msg-agent')).toBeNull()
+    handle.destroy()
+    mounted.pop()
+    expect(el.children).toHaveLength(0)
+    api.emit('session.2026-12-22-002', ev('text', { text: 'late' }))
+  })
+
+  it('does not take another instance for a session', () => {
+    const api = createWorldApi()
+    const { root } = open(api, api.views['page.demo-notes'])
+    expect(root.querySelector('.session-empty')?.textContent).toBe('not a session')
+    expect(root.querySelector<HTMLFormElement>('form')!.hidden).toBe(true)
+  })
+
+  it('names the resume command', () => {
+    expect(claudeResumeCommand('abc')).toBe('claude --resume abc')
+    expect(claudeResumeCommand(null)).toBe('claude --continue')
+  })
+})

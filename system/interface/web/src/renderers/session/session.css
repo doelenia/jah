@@ -1,0 +1,244 @@
+/* The session panel, on the side. The conversation is content (serif, black);
+   who speaks, tools and states are chrome (mono 11px, gray, plain words);
+   allow, deny, send and stop are the only things drawn as controls. */
+
+.jah-session {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 320px;
+  box-sizing: border-box;
+  font-family: var(--serif);
+  color: var(--ink);
+}
+
+.session-head {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.session-meta {
+  margin: 0;
+  color: var(--t3);
+  word-break: break-all;
+}
+
+.session-goal {
+  margin: 6px 0 0;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.session-on {
+  margin: 6px 0 0;
+  color: var(--t3);
+  word-break: break-all;
+}
+
+.session-log {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.session-empty {
+  margin: 0;
+  color: var(--t3);
+}
+
+.msg-label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--t3);
+}
+
+.msg-body {
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+.msg-plain {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.msg-agent .msg-body > * + * {
+  margin-top: 0.6em;
+}
+
+.msg-agent .msg-body :where(p, ul, ol, pre, blockquote) {
+  margin: 0;
+}
+
+.msg-agent .msg-body pre {
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.msg-tool,
+.msg-stopped {
+  margin: -6px 0;
+  color: var(--t3);
+}
+
+.msg-failed {
+  margin: 4px 0 0;
+  color: var(--t2);
+}
+
+/* Approval: what the agent asks to do, and the two answers. */
+
+.approval {
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--paper);
+}
+
+.approval-text {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.approval-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.approval.is-answered {
+  background: none;
+}
+
+.approval-answer {
+  color: var(--t3);
+}
+
+.approval-error {
+  color: var(--t2);
+}
+
+.jah-session button {
+  padding: 3px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--t2);
+  cursor: pointer;
+}
+
+.jah-session button:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.jah-session button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.jah-session .approval-allow {
+  color: var(--ink);
+  border-color: var(--t3);
+}
+
+/* An error, and for Claude Code the way back to the terminal. */
+
+.msg-error-text {
+  margin: 0;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.continue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--t2);
+}
+
+.continue-command {
+  font: 11px/1.5 var(--mono);
+  padding: 2px 6px;
+  background: var(--hover);
+  border-radius: 3px;
+  color: var(--ink);
+  user-select: all;
+}
+
+/* Writing */
+
+.session-compose {
+  padding: 10px 20px 12px;
+  border-top: 1px solid var(--rule);
+}
+
+.session-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  min-height: 3.2em;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  font: 17px/1.45 var(--serif);
+  color: var(--ink);
+  outline: none;
+}
+
+.session-input::placeholder {
+  color: var(--t3);
+}
+
+.session-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+
+.session-note {
+  flex: 1;
+  color: var(--t2);
+}
+
+.session-files {
+  display: flex;
+  gap: 16px;
+  padding: 8px 20px 12px;
+}
+
+.jah-session .ghost-link {
+  display: inline-flex;
+  gap: 5px;
+  padding: 3px 6px;
+  margin: -3px -6px;
+  border-radius: 4px;
+  color: var(--t2);
+  text-decoration: none;
+}
+
+.jah-session .ghost-link:hover {
+  background: var(--hover);
+}
+
+.jah-session .msg-body a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.jah-session .msg-body a:hover {
+  text-decoration: underline;
+}

@@ -1,0 +1,183 @@
+/* The fields view: field names are chrome (mono 11px gray), values are content
+   (serif, black), links are the only color. Parts sit below, each in its own
+   interface, headed by a quiet link that opens it. */
+
+.jah-fields {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 40px 56px 160px;
+  font-family: var(--serif);
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.fields-notice {
+  margin: 0 0 16px;
+  color: var(--t2);
+}
+
+.fields-notice code,
+.value-path {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.fields-title {
+  margin: 0;
+  font: 600 32px/1.25 var(--serif);
+  word-break: break-word;
+}
+
+.fields-meta {
+  margin: 4px 0 24px;
+  color: var(--t3);
+  word-break: break-all;
+}
+
+.fields-list {
+  display: grid;
+  grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
+  column-gap: 24px;
+  row-gap: 8px;
+  margin: 0;
+}
+
+.fields-list > .field {
+  display: contents;
+}
+
+.field-name {
+  padding-top: 0.3em;
+  color: var(--t2);
+  word-break: break-word;
+}
+
+.field-value {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.value-none {
+  color: var(--t3);
+}
+
+.value-text {
+  white-space: pre-wrap;
+}
+
+.jah-fields .value-items {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.jah-fields dl.value-map {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 16px;
+  margin: 0;
+}
+
+.jah-fields dl.value-map > div {
+  display: contents;
+}
+
+.jah-fields dl.value-map dd {
+  margin: 0;
+}
+
+.jah-fields .value-link {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.jah-fields .value-link:hover {
+  text-decoration: underline;
+}
+
+.jah-fields .value-link.jah-link {
+  text-decoration: underline dotted;
+  text-decoration-color: rgba(47, 95, 179, 0.5);
+  text-underline-offset: 3px;
+}
+
+/* Parts */
+
+.fields-part {
+  margin-top: 36px;
+}
+
+.part-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 10px;
+  font-weight: normal;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 4px;
+}
+
+.part-meta {
+  color: var(--t3);
+}
+
+.ghost-link {
+  display: inline-flex;
+  gap: 5px;
+  padding: 3px 6px;
+  margin: -3px -6px;
+  border-radius: 4px;
+  color: var(--t2);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ghost-link::after {
+  content: '↗';
+  color: var(--t3);
+}
+
+.ghost-link:hover,
+.ghost-link:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
+
+.part-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.part-entries li {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.part-loading,
+.part-error {
+  margin: 0;
+  color: var(--t3);
+}
+
+/* A part drawn inside the fields view sits in its column, not centered on its own. */
+.part-body > .jah-reader,
+.part-body > .jah-collection {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.part-body > .jah-reader {
+  font-size: 17px;
+}
+
+.part-body > .jah-reader .reader-content h1 {
+  font-size: 22px;
+}
