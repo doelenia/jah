@@ -1,0 +1,417 @@
+# Interface
+
+> **Being built.** Nothing in this file runs yet. It is the protocol the interface code is being built against, written before the code. The engines it names are stubs, and the commands it names answer "not built yet" with exit code 2 until their part lands. Until this note is removed, read this file as the contract the code must meet, not as a description of what works. The daemon's HTTP and WebSocket API is in `system/interface/api.md`. §1–§6 take over from the design draft `activity-spec.md`, which stays in its design session as history.
+
+## Why it exists
+
+The interface is where the principal writes and looks, and where chat and Jah meet. For an agent to know what the principal is doing, and for the interface to show what an agent does, both sides need one way to point at things and one record of what happened.
+
+- An **address** points at an instance, a block, a field or a range of characters (§2).
+- An **act** is any change or look, by anyone. Acts are written to the principal's **activity** (§1, §3, §4).
+- **`current.yaml`** is the present: what is open, selected and pending (§5).
+- Chat hosts read activity at each prompt and act through the same record (§6).
+- **Permission** decides whether an act by Jah lands or waits as a suggestion (§7).
+- An **interface** decides how an instance is drawn, and the workflows that operate on its type are its buttons (§8).
+- Jah learns from the record and suggests how the principal's Jah should grow (§9).
+
+Protocol logic lives in the engines: `system/engines/activity/`, `addresses/`, `pages/`, `interfaces/`, `permissions/`. Interface code in `system/interface/` (the daemon, the MCP server, the hooks, the chat runners, the web app) calls them and copies none of it (`system/interface/README.md`).
+
+## 1. Store
+
+`users/<id>/activity/` is declared on the principal as a plain storage field (`activity: {storage: activity/}`). It is a protocol store, like `knowledge-base/`: its schema lives in this spec, not in the registry.
+
+| File | What it is |
+|------|------------|
+| `YYYY-MM-DD.jsonl` | The record: one act per line, filed by the principal's local date of `t` |
+| `current.yaml` | The present: a cache rebuilt from the record (§5) |
+| `daemon.json` | Written by the daemon when it starts: `{port, pid, agent_token, started}`. Not part of the record. It counts only while its `pid` is alive; a file whose process is gone means the daemon is off |
+| `README.md` | What the folder is |
+
+- **Nothing is rewritten or deleted.** Past lines never change. A correction is a new act.
+- **One writer at a time.** While the daemon runs, it is the only writer: the hooks, the MCP server and the CLI send their acts through its API (`api.md`), so the daemon stays the one writer.
+- **When the daemon is off,** the hooks, the MCP server and the CLI write through the engines directly, and the day file's lock serializes them. `daemon_info()` tells them which case holds.
+- **Local only.** Activity stays in `users/<id>/`, which git does not track, and is never synced or published. `daemon.json` holds the agent credential (`api.md`), so it never leaves the machine either.
+
+In code, `activity/store.py`:
+
+```python
+activity_dir(principal: str | None = None) -> Path
+append_act(fields: dict) -> Act   # sets id and t, takes the day file's lock, validates, strips content for sensitive targets
+read_acts(since: str | None = None, day: date | None = None) -> Iterator[Act]
+get_act(id: str) -> Act | None
+daemon_info() -> dict | None      # daemon.json when its pid is alive
+```
+
+`append_act` is the only way a line is added. The daemon calls it when it runs; the CLI, hooks and MCP server call it when it does not.
+
+## 2. Addresses
+
+```
+address  = target [ "#" anchor ] [ ":" range ]
+target   = instance-id | path-from-principal-root
+anchor   = "^" block-id | field-name
+range    = start "-" end
+```
+
+```
+page.issue-0-thoughts#^k3f9:14-58
+└──── instance id ───┘└block┘└range┘
+```
+
+- **target:** an instance id when the thing has one (`page.issue-0-thoughts`, `context.ausna`, `session.2026-12-22-002`); otherwise a path from the principal root (`projects/jah/design/README.md`).
+- **block-id:** four characters `[a-z0-9]`, written at the end of the block's line in the file (`^k3f9`). A block earns an id only when something points at it: a link, an `about`, a suggestion.
+- **field-name:** a field of the instance (`#about`, `#title`).
+- **range:** character offsets, 0-based, end exclusive: within the block when a block is given, otherwise within the body.
+- A selection is an address. A suggestion points at an address. An act changes what an address holds.
+
+In code, `addresses/grammar.py`:
+
+```python
+@dataclass(frozen=True) Address(target: str, block: str | None = None, field: str | None = None, start: int | None = None, end: int | None = None)
+parse_address(s: str) -> Address   # raises ValueError
+format_address(a: Address) -> str
+is_instance_id(target: str) -> bool
+BLOCK_ID_RE
+```
+
+### The id index
+
+Ids resolve to paths through an index. The index is built from **declared structure only**: instance fields with `id` and `storage`, followed from the principal's `instance.yaml` down, plus the frontmatter of pages in `page_dirs()`. It never walks every file: a principal's tree can hold millions of files under code folders. When two instances claim one id, the duplicate is reported and the first wins. The index is rebuilt from files and never stored as truth, so a page that moves keeps its id and every link to it.
+
+In code, `addresses/index.py`:
+
+```python
+build_index(principal: str | None = None) -> dict[str, Path]   # walks declared structure only, never every file
+resolve_id(id: str) -> Path | None
+resolve_path(address: Address) -> Path | None
+search_ids(query: str, limit: int = 20) -> list[dict]          # {id, title, type, path}
+tracked_file(path: Path) -> str | None                          # the address to record for a changed file, or None to ignore it
+watch_roots(principal: str | None = None) -> list[Path]
+```
+
+`tracked_file` and `watch_roots` decide what the daemon watches (§4). Both prune hidden folders, `node_modules`, `.next`, `.venv`, `.git` and `activity/`.
+
+## 3. The record
+
+### Common fields
+
+| Field | Required | Value |
+|-------|----------|-------|
+| `id` | yes | `<YYYY-MM-DD>.<n>`, with `n` counting from 1 in that day's file. The id names its file |
+| `t` | yes | ISO 8601 with offset |
+| `actor` | yes | `principal`, `jah`, `external` (a file changed outside any interface, author unknown) |
+| `via` | yes | the surface: `writer@<device>`, `claude-code`, `codex`, `cli`, `file` |
+| `op` | yes | see below |
+| `at` | per op | the address acted on |
+| `session` | no | the Jah session id, when the act came from one |
+| `view` | no | the pane: `<device>.main`, `<device>.side` |
+| `why` | no | Jah's reason, one line |
+
+### Ops
+
+| Group | `op` | Fields beyond the common ones | Meaning |
+|-------|------|-------------------------------|---------|
+| instances | `create` | `at`, `after` (initial fields) | an instance is born |
+| | `rename` | `at`, `before`, `after` | title or name changed (the id never changes) |
+| | `move` | `at`, `before`, `after` (paths) | an instance moved; the id stays |
+| | `delete` | `at`, `before` (path) | an instance removed |
+| content | `insert` | `at` (block), `after` | a block added |
+| | `edit` | `at`, `before`, `after` | a block or field changed |
+| | `move` | `at` (block), `before`, `after` (positions) | a block moved within or between pages |
+| | `delete` | `at` (block), `before` | a block removed |
+| looking | `open` | `at`, `view` | a pane shows an instance |
+| | `select` | `at` (with range), `view` | a selection that lasted |
+| | `view` | `at`, `from`, `to` | one visit, written on leaving |
+| | `close` | `at`, `view` | a pane stops showing it |
+| | `pin`, `unpin` | `at` | kept at hand, or not |
+| sessions | `start` | `at` (session id), `target` (address, optional) | a session started, e.g. by a workflow button |
+| | `message` | `at` (session id), `after` (text), `attach` (addresses, optional) | a message sent to a session |
+| | `stop` | `at` (session id) | a turn stopped |
+| | `answer` | `ref`, `after` (`allow` or `deny`) | the principal answered an agent's permission request |
+| suggestions | `suggest` | `at`, `act` (the proposed act, without `id`, `t`, `actor`), `why`, `evidence` (act ids, optional) | an act waiting for approval |
+| | `accept` | `ref` | applies the suggested act |
+| | `reject` | `ref`, `why` (optional) | leaves it |
+
+- `move` and `delete` name both an instance op and a content op. The address tells them apart: an address with a block (`#^k3f9`) is content; any other is an instance. Their required fields are the same in both groups.
+- `accept` applies the suggested act as written. The resulting change is recorded on the `accept` line, not as a separate act: `ref` names the suggestion, and the suggestion's `act` is what was applied.
+- For `answer`, `ref` is the permission request's id as the chat host gave it.
+
+### Who makes which op
+
+| Who | Ops | Through |
+|-----|-----|---------|
+| The principal | the looking ops, `pin` and `unpin`; content and instance ops by writing; `start`, `message`, `stop`; `PRINCIPAL_OPS` (`accept`, `reject`, `answer`) | the interface, with the UI credential (`api.md`) |
+| An agent (`actor: jah`) | `AGENT_OPS` (`open`, `close`, `suggest`, `message`); content and instance ops only by writing files, attributed to it (§4) | `jah_act`, `POST /api/act` with the agent credential, or the engines when the daemon is off |
+| Anyone else (`actor: external`) | content and instance ops | the watcher, from a file changed outside any interface |
+
+An agent can never make `accept`, `reject` or `answer`. Only the principal's click answers a suggestion or a permission request; Jah never answers its own.
+
+### Content in acts
+
+- **Pages:** `before` and `after` carry the block's text.
+- **Other files:** `diff` (unified, up to 20 KB) replaces `before` and `after`; above that, `summary` only (`"+12 −3 lines"`).
+- **Sensitive instances** (any instance with `sensitivity` set, `personal/profile.md`, anything under `personal/documents/`): the act records the address and the op only, never content. `append_act` strips `before`, `after` and `diff` from such acts, whoever sends them.
+
+In code, `activity/model.py`:
+
+```python
+OPS: dict[str, frozenset[str]]   # op → required fields (the Ops table above)
+@dataclass Act(id, t, actor, via, op, fields: dict)   # fields: the rest of the line (at, session, view, why and the op's own fields)
+act_from_json(line: str) -> Act
+act_to_json(act: Act) -> str
+make_act_id(day: date, n: int) -> str
+parse_act_id(id: str) -> tuple[date, int]
+validate_act(act: Act) -> list[str]   # the problems found; empty when the act is valid
+AGENT_OPS       # open, close, suggest, message
+PRINCIPAL_OPS   # accept, reject, answer
+```
+
+## 4. When acts are written
+
+| Activity | Written as |
+|----------|------------|
+| Typing | one `insert` or `edit` per block per pause (2 s idle, or leaving the block) |
+| Looking | one `view` per visit of at least 5 s, written when the pane leaves the instance |
+| Selecting | one `select` if it lasts 3 s, or if a chat turn starts while it is current |
+| A file changed outside any interface | acts from the watcher's diff, `actor: external`, `via: file`: by block for pages, by file otherwise |
+| An agent writing a file | the same, attributed `actor: jah`, `via: <host>`, `session` when a host hook reports the write (Claude Code `PostToolUse`; Codex to check) |
+| A change Jah proposes on a `requires_approval` instance | `suggest`, unless the principal asked for that change in words (§7) |
+
+**The record stays small without deleting anything.** Typing is one act per block per pause, not one per keystroke. A look is one `view` per visit. A selection becomes an act only if it lasts or a chat turn follows it.
+
+**The watcher.** The daemon watches `watch_roots()` and records acts only for files that `tracked_file` knows: pages, declared document fields, `instance.yaml`. Everything else is ignored, and `activity/`, hidden folders, `node_modules`, `.next`, `.venv` and `.git` are never watched.
+
+- A changed page is diffed block by block with `pages.diff_blocks`. Any other file is recorded by file, as `diff` or `summary`.
+- A file is recorded as Jah's (`actor: jah`) when an agent's host reports the write through `POST /api/attribute` before or soon after the watcher sees it (`api.md`). Otherwise it is `external`.
+- A write the daemon made itself (a page saved from the writer, an accepted suggestion) is recorded once, by the route that made it, not again by the watcher.
+- The watcher runs only inside the daemon. With the daemon off, a file changed outside any interface makes no act; the file itself stays the truth.
+
+## 5. The present: `current.yaml`
+
+```yaml
+views:
+  <device>:
+    main: <address>
+    side: <address>
+    selection: <address>
+recent: [<address>, …]        # newest first, at most 20
+pinned: [<address>, …]
+open_suggestions: [<act id>, …]
+seen:
+  <host>: <act id>            # the last act that host was told about
+```
+
+Everything here except `seen` can be rebuilt from the record:
+
+- `views` from the latest `open`, `close` and `select` per device;
+- `recent` from `open` and `view`;
+- `pinned` from `pin` and `unpin`;
+- `open_suggestions` from `suggest` acts with no `accept` or `reject`.
+
+`seen` is the one thing the record cannot hold. If it is lost, a host is told about the acts since its session started. A restart restores the principal's screen, and an agent can read the present with the daemon off.
+
+While the daemon runs, it keeps `current.yaml` by applying each act as it is written. With the daemon off, the engines update it the same way.
+
+In code, `activity/current.py`:
+
+```python
+load_current() -> dict
+save_current(current: dict) -> None
+apply_act(current: dict, act: Act) -> dict
+rebuild_current() -> dict   # everything except seen, which the record cannot hold
+```
+
+This `apply_act` updates the present. `pages.apply_act` (§8) applies an accepted content act to a page. They are different functions.
+
+## 6. Reading activity
+
+- **Prompt hook** (`UserPromptSubmit`, in Claude Code and Codex). It reads `current.yaml` and the acts after `seen[<host>]`, and renders a short note within the host's cap: Claude Code 10,000 characters, Codex about 2,500 tokens. The note puts the current view and selection first, then the acts in time order, grouped by instance, cut to the cap, pointing to `jah_activity` for the rest. Then it moves `seen[<host>]` to the last act the note covers: through `POST /api/seen` when the daemon runs, otherwise directly. When nothing is new, it says nothing.
+- **MCP `jah_activity(since?)`:** the same content, in full.
+- **MCP `jah_act(fields)`:** makes an act. It is limited to `AGENT_OPS`, so a change to a page that Jah was not asked for goes in as a `suggest` (§7).
+- **`compile-context`:** a **Recent activity** section, with the acts of the last 3 days (by `env.now()`) on the session project's instances and pages, rendered short; and a **Related pages** section, with the pages and blocks whose `about` names the project.
+
+In code, `activity/note.py`:
+
+```python
+render_note(host: str, cap_chars: int) -> tuple[str, str | None]   # the note, and the last act id it covers
+```
+
+`render_note` runs at every prompt, so it must be fast: it never builds the id index.
+
+### Acting on chat
+
+The interface can start a Jah session on a chat host, send it a message with the principal's selection attached, stop a turn and answer the host's permission requests. Each is an act (`start`, `message`, `stop`, `answer`), and the routes are in `api.md`. A message to a running Claude Code can go in through its channel instead of a new process.
+
+## 7. Suggestion by permission
+
+`requires_approval` is a key every instance and type may carry (`type.base`). It decides how an act by Jah lands:
+
+- **When Jah would change something that requires approval,** the change lands as a **suggestion**: a `suggest` act whose `act` is the proposed change (without `id`, `t`, `actor`), with `why` and, when it rests on earlier acts, `evidence`. The suggestion shows beside what it touches; accepting applies it, rejecting leaves it, and both are acts.
+- **When the principal asked for that change in words** ("rewrite this paragraph"), the request is the approval (`agency.md`), so the act lands directly.
+- **Everything else** lands directly, attributed (`actor: jah`, `via`, `session`), and can be undone from its `before` and `after`.
+
+Pages carry `requires_approval: true` on their type. So Jah writes in the margin, never in the principal's sentences, unless asked.
+
+In code, `permissions/lib.py`:
+
+```python
+requires_approval(target: Path) -> bool
+```
+
+It is true when `requires_approval: true` sits on the instance or along its type chain. A list there (as on session instances) names actions, not the content, and counts as false.
+
+- **Where suggestions live.** `open_suggestions` in `current.yaml` lists every `suggest` with no `accept` or `reject`. The interface draws them as chips in the margin beside the block they touch, at most three per view.
+- **Accepting.** `accept` comes only from the principal, through the UI credential. It applies the suggested act as written (`pages.apply_act` for a content act on a page) and records the change on the `accept` line. A suggestion already accepted or rejected cannot be accepted again.
+- **The write check.** `check-write` on a target where `requires_approval` is true gives the advisory "lands as a suggestion unless the principal asked for this change".
+
+## 8. Interfaces and actions
+
+An **interface** is an instance of `type.interface`: how the principal sees and works with instances of a type. A workflow is what Jah does with a type; an interface is how the principal sees it. Both point at the type from outside, so a type never lists its workflows or its interfaces.
+
+```
+workflow    what Jah does with a type    operates_on: type.page
+interface   how you see a type           shows:       type.page
+```
+
+| Field | Notes |
+|-------|-------|
+| `shows` | Type ids. Subtypes match through `extends`. Omitted for a standalone interface, which opens as itself |
+| `renderer` | A built-in renderer, or a path to the interface's own code. A subtype may set a top-level `renderer:` default for its instances |
+| `options` | Renderer settings, e.g. `{layout: board, group_by: status}` |
+| `default` | `true` wins a tie in the same scope |
+| `status` | `active`, `draft`, `deprecated`; only `active` resolves |
+
+### Where interfaces live
+
+Interfaces live where workflows live (`improvement_protocol.md`):
+
+| Place | Applies | Registered in |
+|-------|---------|---------------|
+| `types/<type>/interfaces/<name>/` | everywhere, as the type's default | the type package's `instance.yaml` (`fields.interfaces`) |
+| `personal/interfaces/<name>/` | everywhere, by the principal's choice | `personal/instance.yaml` (`fields.interfaces`) |
+| `projects/<name>/interfaces/<name>/` | inside that project | the project's `instance.yaml` (`fields.interfaces`) |
+| anywhere, standalone (no `shows`) | itself | its parent instance, like any instance |
+
+### Which interface opens
+
+To open an instance of type T:
+
+1. Collect the active interfaces whose `shows` names T or an ancestor of T, from the instance's project, from personal, and from the type packages.
+2. **The most specific type wins:** an interface for `page` beats one for `base`.
+3. On a tie, **the nearest scope wins** (project, then personal, then the type package), then `default: true`.
+4. The rest are **alternatives**, named in the header (writer · reader, table · board).
+
+An interface with no `shows` opens as itself. Every other instance, an interface with `shows` included, opens in its resolved interface.
+
+### Renderers
+
+The built-in renderers are system code in `system/interface/web/src/renderers/<name>/`, never copied into the principal's tree. The declarations that use them are the principal's.
+
+| Renderer | Draws |
+|----------|-------|
+| `writer` | a page, as blocks: the principal's voice |
+| `reader` | Jah's writing (a document) rendered, and the reading view of a page |
+| `collection` | a directory's items: a list of pages, or a table whose columns come from the content type's fields |
+| `fields` | any instance, as its fields, each in its own type's renderer |
+| `session` | a session, in the side pane: goal, messages, approvals, stop |
+
+An interface whose `renderer` is a path to its own code (a `search-interface`) opens in the `fields` view in v1, with the path shown. Running that code is later.
+
+### Actions
+
+An instance's buttons are the **active workflows whose `operates_on` is its type or an ancestor**, from personal and from the instance's project. Interfaces declare no actions of their own. A button starts a session with the open instance as its `target` (`POST /api/sessions` in `api.md`).
+
+In code, `interfaces/lib.py`:
+
+```python
+@dataclass Resolved(interface_id, renderer, options, path, alternatives)
+list_interfaces(scope: Path | None = None) -> list[dict]
+resolve_interface(target: Path) -> Resolved | None
+actions_for(target: Path) -> list[dict]   # {id, name, inputs}
+```
+
+### Pages
+
+A page is one markdown file: frontmatter (`id`, `type: page`, `title`, `created`, `about`), then blocks. Its format is in the page type's README. The pages engine reads and changes pages for the writer, the watcher and accepted suggestions.
+
+In code, `pages/lib.py`:
+
+```python
+@dataclass Block(index, kind, text, block_id, depth)
+@dataclass Page(id, path, frontmatter, body, blocks)
+read_page(path: Path) -> Page
+write_page(path: Path, frontmatter: dict, body: str) -> None
+ensure_block_id(page: Page, index: int) -> tuple[str, str]   # new body, id
+diff_blocks(before: Page | None, after: Page) -> list[dict]   # act fields for insert, edit, move, delete
+apply_act(act: Act) -> None                                   # applies an accepted content act to its page
+about_map(page: Page) -> dict
+page_dirs(principal: str | None = None) -> list[Path]
+```
+
+`diff_blocks` matches blocks by id, then by position and text, so a dragged block is one `move` and a changed line is one `edit`.
+
+## 9. The growth loop
+
+```
+your acts (activity) → patterns Jah notices → a suggestion: workflow · interface · type patch · rule · preference
+       ↑                                                                         ↓
+       └──────────────────────── you accept: your Jah grows ←────────────────────┘
+```
+
+- **What it notices.** Most mornings the principal turns Now notes into a checklist: Jah suggests a workflow, which then shows as a button on Now. They keep sorting a project's tasks by status: a board interface for them. Their pages keep the same three headings: a template, or a type. They reject one kind of suggestion every time: a preference, so Jah stops making it.
+- **When it runs.** In a session's Capture step (`proactive_capture.md`), and in a review workflow the principal runs when they choose. It is not a background mind inside the interface. Jah is the agent the principal already runs.
+- **How it lands.** As a suggestion like any other, citing the acts it rests on (`evidence: [2026-12-20.12, 2026-12-21.40, 2026-12-22.7]`), so the principal can see why. Accepting creates the workflow, interface, rule or preference at the level it needs (`permission_model.md`). A new type is L4, so for a type the suggestion is itself the question.
+
+Jah learns from what the principal does, not only from what they tell it.
+
+## Data root and time
+
+In code, `env.py`:
+
+```python
+repo_root()          # honours JAH_ROOT
+now() -> datetime    # honours JAH_NOW
+```
+
+- **`JAH_ROOT`:** when set, `repo_root()` returns that folder, resolved. Code still loads from its own checkout; `jah.yaml`, `users/` and `system/agent/` are read from `JAH_ROOT`. Tests and read-only checks use it.
+- **`JAH_NOW`:** when set (ISO 8601), `now()` returns it instead of the local time. Everything that says "today" or "the last 3 days" uses `now()`.
+
+## Commands
+
+Run via `python3 system/engines/cli.py <command>`. Until its part lands, each answers "not built yet" with exit code 2.
+
+| Command | Module | What it does |
+|---------|--------|--------------|
+| `act` | `activity.cli:act_main` | Appends one act: JSON fields on stdin, or `--op --at …` |
+| `activity` | `activity.cli:activity_main` | `activity [--since ID] [--note HOST --cap N [--advance]]`: prints acts, or a host's note; `--advance` moves `seen` (through `/api/seen` when the daemon runs, otherwise directly) |
+| `rebuild-current` | `activity.cli:rebuild_main` | Rebuilds `current.yaml` from the record, keeping `seen` |
+| `resolve-id` | `addresses.cli:main` | Prints the path an id resolves to |
+| `resolve-interface` | `interfaces.cli:resolve_main` | Prints the interface that opens a path, and its alternatives |
+| `list-actions` | `interfaces.cli:actions_main` | Prints the workflows that are a path's buttons |
+
+## Do not
+
+- Rewrite or delete a line of the record. Correct with a new act.
+- Write to `activity/` beside a running daemon. Go through its API.
+- Put content in an act about a sensitive instance.
+- Change a page Jah was not asked to change. Suggest it.
+- Accept, reject or answer on the principal's behalf.
+- Walk every file under the principal root. Use declared structure (`tracked_file`, `watch_roots`, the id index).
+- Put protocol logic in a renderer, a hook or the daemon. Call the engines.
+
+## Related docs
+
+- `system/interface/api.md` — the daemon's routes, credentials and events
+- `system/interface/README.md` — the interface layer and how to test it
+- `agency.md` — a request in words is the approval
+- `permission_model.md` — levels; what lands directly
+- `type_system.md` — types, `requires_approval`, `sensitivity`
+- `knowledge_base.md` — the other protocol store
+- `improvement_protocol.md` — where workflows live
+- `proactive_capture.md` — Capture, where the growth loop runs
+- `context_compilation.md` — Recent activity and Related pages
+
+## References
+
+- https://code.claude.com/docs/en/hooks.md — `UserPromptSubmit` and `PostToolUse` context, and the hook output cap
+- https://learn.chatgpt.com/docs/hooks.md — Codex hooks and their cap

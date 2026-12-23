@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-23
+
+### Added
+
+- Interface v1, J1: the interface protocol (system/agent/interface.md) and the daemon API (system/interface/api.md), marked being built
+
+
 ## [0.8.1] - 2026-10-19
 
 ### Added
