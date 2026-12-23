@@ -1,0 +1,44 @@
+id: project.demo
+type: project
+name: Demo
+fields:
+  context:
+    id: context.demo
+    type: context
+    storage: context.md
+  rules:
+    id: directory.rules.demo
+    type: directory
+    content_type: rule
+    storage: rules/
+  sources:
+    id: directory.sources.demo
+    type: directory
+    content_type: source
+    storage: sources/
+    catalog: index.md
+  workflows:
+    - id: workflow.demo.expand_page
+      type: workflow
+      storage: workflows/expand-page/
+  sessions:
+    id: directory.sessions.demo
+    type: directory
+    content_type: session
+    storage: sessions/
+  tasks:
+    id: directory.tasks.demo
+    type: directory
+    content_type: task
+    storage: tasks/
+    catalog: index.md
+  pages:
+    id: directory.pages.demo
+    type: directory
+    content_type: page
+    storage: pages/
+  interfaces:
+    id: directory.interfaces.demo
+    type: directory
+    content_type: interface
+    storage: interfaces/

@@ -1,0 +1,8 @@
+id: interface.collection
+type: interface
+name: Collection
+description: "A directory's items: a list of pages, or a table whose columns come from the content type's fields."
+shows: [type.directory]
+renderer: collection
+default: true
+status: active

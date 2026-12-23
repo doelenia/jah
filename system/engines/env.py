@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import os
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -11,8 +13,38 @@ import yaml
 
 
 def repo_root() -> Path:
-    """Jah root (directory that contains jah.yaml). Derived from this file, not cwd or /Users/…."""
+    """Jah root (directory that contains jah.yaml).
+
+    `JAH_ROOT`, when set, names the data root (resolved, since callers use
+    `relative_to(repo_root())` on resolved paths). Code still loads from this
+    checkout. Otherwise derived from this file, not cwd or /Users/….
+    """
+    override = os.environ.get("JAH_ROOT")
+    if override:
+        return Path(override).expanduser().resolve()
     return Path(__file__).resolve().parents[2]
+
+
+def now() -> datetime:
+    """The current time, aware of its offset.
+
+    `JAH_NOW` (ISO 8601), when set, is returned instead of the clock, so tests
+    and fixtures can say what "today" is. A value without an offset is read as
+    local time.
+    """
+    raw = os.environ.get("JAH_NOW")
+    if not raw:
+        return datetime.now().astimezone()
+    text = raw.strip()
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    try:
+        value = datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise ValueError(f"JAH_NOW is not an ISO 8601 time: {raw!r}") from exc
+    if value.tzinfo is None:
+        value = value.astimezone()
+    return value
 
 
 def agent_dir() -> Path:

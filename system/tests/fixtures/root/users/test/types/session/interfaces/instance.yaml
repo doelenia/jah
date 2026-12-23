@@ -1,0 +1,9 @@
+id: directory.interfaces.session
+type: directory
+name: Session Interfaces
+description: "Default interfaces for type.session."
+role: container
+content_type: interface
+instances: "<name>/instance.yaml"
+protocol: users/test/types/interface/README.md
+requires_approval: true

@@ -1,0 +1,9 @@
+id: directory.interfaces.demo
+type: directory
+name: Demo Interfaces
+description: "Interfaces for the demo project. They win over personal and type-package interfaces inside it."
+role: container
+content_type: interface
+instances: "<name>/instance.yaml"
+protocol: users/test/types/interface/README.md
+requires_approval: true

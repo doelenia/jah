@@ -1,0 +1,18 @@
+{"id": "2026-12-21.1", "t": "2026-12-21T10:02:00-03:00", "actor": "principal", "via": "writer@mac", "op": "create", "at": "page.issue-0-thoughts", "after": {"type": "page", "title": "Issue 0 — thoughts", "created": "2026-12-21T10:02-03:00"}, "view": "mac.main"}
+{"id": "2026-12-21.2", "t": "2026-12-21T10:02:05-03:00", "actor": "principal", "via": "writer@mac", "op": "open", "at": "page.issue-0-thoughts", "view": "mac.main"}
+{"id": "2026-12-21.3", "t": "2026-12-21T10:10:00-03:00", "actor": "principal", "via": "writer@mac", "op": "insert", "at": "page.issue-0-thoughts#^k3f9", "after": "a trajectory, not a description", "view": "mac.main"}
+{"id": "2026-12-21.4", "t": "2026-12-21T10:30:00-03:00", "actor": "principal", "via": "writer@mac", "op": "select", "at": "page.issue-0-thoughts#^k3f9:2-12", "view": "mac.main"}
+{"id": "2026-12-21.5", "t": "2026-12-21T10:31:00-03:00", "actor": "jah", "via": "claude-code", "op": "suggest", "at": "page.issue-0-thoughts#about", "act": {"op": "edit", "at": "page.issue-0-thoughts#about", "before": null, "after": {"project.demo": ["k3f9"]}}, "why": "The thesis line belongs to the demo project.", "evidence": ["2026-12-21.3"]}
+{"id": "2026-12-21.6", "t": "2026-12-21T10:35:00-03:00", "actor": "principal", "via": "writer@mac", "op": "accept", "ref": "2026-12-21.5"}
+{"id": "2026-12-21.7", "t": "2026-12-21T11:00:00-03:00", "actor": "principal", "via": "writer@mac", "op": "pin", "at": "page.issue-0-thoughts"}
+{"id": "2026-12-21.8", "t": "2026-12-21T11:05:00-03:00", "actor": "principal", "via": "writer@mac", "op": "pin", "at": "context.demo"}
+{"id": "2026-12-21.9", "t": "2026-12-21T11:06:00-03:00", "actor": "principal", "via": "writer@mac", "op": "unpin", "at": "context.demo"}
+{"id": "2026-12-21.10", "t": "2026-12-21T11:20:00-03:00", "actor": "principal", "via": "writer@mac", "op": "edit", "at": "profile.main"}
+{"id": "2026-12-21.11", "t": "2026-12-21T12:00:00-03:00", "actor": "principal", "via": "writer@mac", "op": "view", "at": "page.issue-0-thoughts", "from": "2026-12-21T10:02:05-03:00", "to": "2026-12-21T12:00:00-03:00", "view": "mac.main"}
+{"id": "2026-12-21.12", "t": "2026-12-21T12:00:05-03:00", "actor": "principal", "via": "writer@mac", "op": "open", "at": "page.demo-notes", "view": "mac.main"}
+{"id": "2026-12-21.13", "t": "2026-12-21T12:00:30-03:00", "actor": "principal", "via": "writer@mac", "op": "open", "at": "page.issue-0-thoughts", "view": "mac.side"}
+{"id": "2026-12-21.14", "t": "2026-12-21T12:10:00-03:00", "actor": "principal", "via": "writer@mac", "op": "view", "at": "page.issue-0-thoughts", "from": "2026-12-21T12:00:30-03:00", "to": "2026-12-21T12:10:00-03:00", "view": "mac.side"}
+{"id": "2026-12-21.15", "t": "2026-12-21T12:10:01-03:00", "actor": "principal", "via": "writer@mac", "op": "close", "at": "page.issue-0-thoughts", "view": "mac.side"}
+{"id": "2026-12-21.16", "t": "2026-12-21T12:12:00-03:00", "actor": "principal", "via": "writer@mac", "op": "move", "at": "page.demo-notes#^d3b4", "before": 4, "after": 1, "view": "mac.main"}
+{"id": "2026-12-21.17", "t": "2026-12-21T18:00:00-03:00", "actor": "principal", "via": "writer@mac", "op": "view", "at": "page.demo-notes", "from": "2026-12-21T12:00:05-03:00", "to": "2026-12-21T18:00:00-03:00", "view": "mac.main"}
+{"id": "2026-12-21.18", "t": "2026-12-21T18:00:01-03:00", "actor": "principal", "via": "writer@mac", "op": "close", "at": "page.demo-notes", "view": "mac.main"}

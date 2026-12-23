@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-23
+
+### Added
+
+- Interface v1, J2: shared names (activity, addresses, pages, interfaces, permissions engines; daemon app, bus, auth; chat runner contract), JAH_ROOT and JAH_NOW, the test fixture and runner; stubs answer not built yet
+
+
 ## [0.8.2] - 2026-12-23
 
 ### Added

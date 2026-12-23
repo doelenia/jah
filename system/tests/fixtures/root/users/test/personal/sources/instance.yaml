@@ -1,0 +1,10 @@
+id: directory.sources.personal
+type: directory
+name: Personal Sources
+description: "Cross-project reference files. Empty in the fixture."
+role: container
+content_type: source
+catalog: index.md
+binaries: files/
+protocol: users/test/types/source/README.md
+requires_approval: true

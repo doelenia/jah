@@ -1,0 +1,10 @@
+id: directory.pages.demo
+type: directory
+name: Demo Pages
+description: "The principal's pages that belong to the demo project."
+role: container
+content_type: page
+instances: "<slug>.md"
+binaries: files/
+protocol: users/test/types/page/README.md
+requires_approval: true

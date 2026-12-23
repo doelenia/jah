@@ -1,0 +1,9 @@
+# Python environment for system/interface/ and the shared tests (system/tests/run.py).
+# Make it once:
+#   python3 -m venv system/interface/.venv
+#   system/interface/.venv/bin/pip install -r system/interface/requirements.txt
+# Minimum versions are the releases on PyPI when this file was written (2026-12-23).
+PyYAML>=6.0.5
+aiohttp>=3.14.5
+watchdog>=7.1.1
+mcp>=2.4.1
