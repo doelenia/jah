@@ -1,8 +1,8 @@
 # Jah web
 
-The browser side of Jah's interface layer: the renderers that draw an instance, and (from lane J7) the shell around them. Local only: it is served by the daemon on `127.0.0.1`.
+The browser side of Jah's interface layer: the shell (the screen of `interface-v3.md` §7) and the renderers that draw an instance inside it. Local only: it is served by the daemon on `127.0.0.1`.
 
-Being built (dev plan `sessions/2026-12-21-001/dev-plan.md`). Today: the writer, the page markdown, the renderer contract, stubs for the other renderers, and a dev page.
+Being built (dev plan `sessions/2026-12-21-001/dev-plan.md`). Today: the shell, the client for the daemon API, a mock daemon, the writer, the page markdown, the renderer contract, stubs for the other renderers, and dev pages.
 
 ## Commands
 
@@ -10,25 +10,35 @@ Node 20.11 or newer. Built (`dist/`) and installed (`node_modules/`) files are n
 
 ```bash
 npm ci          # install from package-lock.json
-npm test        # Vitest: markdown round trips, escaping, the writer in happy-dom
+npm test        # Vitest: markdown, the writer, the client against the mock, the shell in happy-dom
 npm run build   # type-check, then build dist/
-npm run dev     # Vite dev server; open /src/dev/writer.html
+npm run dev     # Vite dev server: / is the shell on the mock daemon; /src/dev/writer.html, /src/dev/renderers.html
 ```
+
+On `npm run dev`, `/` runs the shell on the mock daemon with the shared fixture (`system/tests/fixtures/root/users/test/`), at the fixture's clock (2026-12-22 18:00 -03:00). `?api=http` uses a real daemon instead; `?now=2026-12-23T09:00:00-03:00` moves the mock's clock to a day with no Now page yet; `?demo=0` drops the four extra suggestions on `page.issue-0-thoughts`. The strip at the foot of the navigator plays Jah's side (a suggestion, an open). The built app (`dist/`) always speaks to the daemon.
 
 ## Layout
 
 | Path | What |
 |------|------|
+| `src/main.ts` | Starts the shell: on the daemon, or on the mock under `npm run dev` |
+| `src/shell/` | The shell: `shell.ts` (`mountShell`), the navigator with Now on top, the main and side panes (`pane.ts`: header with the alternative interfaces and the workflow buttons, saving, following changes on disk), margin chips (`chips.ts`, at most three per view), the looking acts (`looking.ts`: `open`, `view` after 5 s, `select` after 3 s, `close`), page saving (`saver.ts`: one `PUT` per pause, conflicts), the session form (`session-start.ts`) |
+| `src/api/` | `createHttpApi()` (`http.ts`): every route of `system/interface/api.md` as a `ShellApi` (a `RendererApi` plus the shell's routes) with the UI cookie and `/ws?role=ui`; the shapes in `types.ts` |
+| `src/mock/` | `createMockDaemon()`: every route and `/ws` event in memory, through its own `fetch` and `WebSocket`, on copies of the fixture's pages, record and `current.yaml` (`fixture/`) |
 | `src/markdown/` | `parsePage(markdown) → {frontmatter, doc}` and `serializePage(frontmatter, doc) → string`: the page format of `types/page/README.md` ↔ the writer's ProseMirror JSON. Unedited blocks are written back byte for byte. `fixtures/` holds the round-trip pages |
 | `src/renderers/types.ts` | `InstanceView`, `RendererApi`, `RendererProps`, `Renderer`: the contract between the shell and the renderers |
-| `src/renderers/index.ts` | `renderers`: every renderer by the name an interface's `renderer` field gives |
+| `src/renderers/index.ts` | `renderers`: every renderer by the name an interface's `renderer` field gives; `resolveRenderer(name)`, which opens a path or an unknown name in `fields` (Q13) |
 | `src/renderers/fake-api.ts` | `createFakeApi()`: an in-memory `RendererApi` for dev pages and tests |
 | `src/renderers/writer/` | The writer (Tiptap 3): blocks, the callout, checklists mixed with outlines, Tab and Shift-Tab, the drag handle, `[[` links, pasted images |
 | `src/renderers/{reader,collection,fields,session}/` | Stubs ("not built yet") until lane J8 |
-| `src/dev/` | Dev pages on the fake API |
+| `src/dev/` | Dev pages on the fake API (`writer.html`, `renderers.html`: every renderer slot), and the mock wiring for `npm run dev` (`mock-shell.ts`) |
+| `src/util/` | Addresses and record times |
 | `src/styles/base.css` | The look: serif for writing, mono 11px for chrome, `#f8f7f5` |
 
-## The writer and the shell
+## The renderers and the shell
 
-- `view.content` is the page's whole file; `onChange(markdown)` gives the whole file back, only when it changed.
-- ⌘-click (Ctrl-click) on a `jah:` link dispatches a bubbling `jah:open` event (`{href, id, block}`) from the writer's root; the shell decides where to open it.
+- The shell mounts the renderer the view's interface names (`resolveRenderer`), passing the view with `interface` set to the one chosen in the header and the others as its `alternatives`.
+- `view.content` is the page's whole file; `onChange(markdown)` gives the whole file back, only when it changed. The shell saves a page through `PUT /api/page` after 2 s without a change, or when the caret leaves the block, the page or the tab. A change from a renderer on anything but a page has no route yet and is not saved.
+- ⌘-click (Ctrl-click) on a `jah:` link dispatches a bubbling `jah:open` event (`{href, id, block}`) from the writer's root. The shell opens it in the main pane (a session on the side) and scrolls to the block. A plain click on an `<a href="jah:…">` outside an editor (the reader) is followed the same way unless the renderer called `preventDefault`.
+- The shell finds blocks by `data-block-id` (chip placement, selections), so a renderer that draws blocks should keep that attribute.
+- Selections become `select` acts: `<id>#^<block>:<start>-<end>` in one block with an id (offsets in its text as drawn), otherwise `<id>:<start>-<end>` in the page body.

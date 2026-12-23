@@ -1,44 +1,36 @@
-// Until the shell exists (lane J7 replaces this page): every renderer slot,
-// each drawn on a sample with the fake API, and a link to the dev pages.
+// Jah's web app: the shell around the renderers.
+//
+// Served by the daemon, it speaks to the daemon's API with the UI cookie. Under
+// `npm run dev` it runs on the mock daemon (`src/mock/`) unless `?api=http`;
+// the built app always uses the daemon. Dev-only parameters:
+//   ?now=2026-12-23T09:00:00-03:00   the mock's clock (a day with no Now page yet)
+//   ?demo=0                          no extra suggestions beyond the fixture's
+//   ?device=mac                      the device acts name
 
 import './styles/base.css'
-import './dev/dev.css'
-import { parsePage } from './markdown/parse'
-import { fixtures } from './markdown/fixtures'
-import { createFakeApi } from './renderers/fake-api'
-import { renderers } from './renderers'
-import type { InstanceView } from './renderers/types'
+import { createHttpApi } from './api/http'
+import type { ShellApi } from './api/types'
+import { mountShell, type Shell } from './shell/shell'
+
+declare global {
+  interface Window {
+    __jah?: { shell: Shell; api: ShellApi; mock?: unknown }
+  }
+}
 
 const app = document.getElementById('app')!
-app.innerHTML = `
-  <header class="dev-bar jah-chrome">
-    <span>jah · web · renderers</span>
-    <a href="/src/dev/writer.html">writer dev page</a>
-  </header>
-  <div class="dev-slots" id="slots"></div>
-`
-const slots = app.querySelector<HTMLElement>('#slots')!
-const api = createFakeApi()
-const sample = fixtures['readme-sample']
-const { frontmatter } = parsePage(sample)
+const params = new URLSearchParams(location.search)
 
-for (const [name, renderer] of Object.entries(renderers)) {
-  const view: InstanceView = {
-    address: 'page.issue-0-thoughts',
-    id: 'page.issue-0-thoughts',
-    type: 'type.page',
-    path: 'personal/pages/issue-0-thoughts.md',
-    fields: frontmatter,
-    content: sample,
-    interface: { id: `interface.${name}`, renderer: name, alternatives: [] },
-    actions: [],
+async function boot(): Promise<void> {
+  if (import.meta.env.DEV && params.get('api') !== 'http') {
+    const { mountMockShell } = await import('./dev/mock-shell')
+    window.__jah = mountMockShell(app, params)
+    return
   }
-  const slot = document.createElement('section')
-  slot.className = 'dev-slot'
-  slot.dataset.slot = name
-  slot.innerHTML = `<header class="jah-chrome">${name}</header>`
-  const body = document.createElement('div')
-  slot.append(body)
-  slots.append(slot)
-  renderer.mount(body, { view, api, onChange: () => {} })
+  const api = createHttpApi()
+  const shell = mountShell(app, { api })
+  window.__jah = { shell, api }
+  await shell.ready
 }
+
+boot().catch((error) => console.error('jah: the shell did not start', error))

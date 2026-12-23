@@ -1,0 +1,114 @@
+// @vitest-environment happy-dom
+// The chip limit: at most three per view, the view's own only, and the next
+// one shows when one is answered. Placement and accept/reject wiring.
+
+import { describe, expect, it, vi } from 'vitest'
+import type { Act } from '../renderers/types'
+import { ChipLayer, MAX_CHIPS, chipsFor, describeSuggestion, placementBlock } from './chips'
+
+let n = 0
+function suggest(at: string, act: Record<string, unknown> = { op: 'edit', at, before: 'a', after: 'b' }, why = 'because'): Act {
+  n += 1
+  return { id: `2026-12-22.${100 + n}`, t: '2026-12-22T10:00:00-03:00', actor: 'jah', via: 'claude-code', op: 'suggest', at, act, why }
+}
+
+const view = { id: 'page.issue-0-thoughts', address: 'page.issue-0-thoughts' }
+
+describe('chipsFor', () => {
+  it('keeps at most three, in record order', () => {
+    const all = [1, 2, 3, 4, 5].map((i) => suggest(`page.issue-0-thoughts#^k3f${i}`))
+    const chips = chipsFor(all, view)
+    expect(MAX_CHIPS).toBe(3)
+    expect(chips).toHaveLength(3)
+    expect(chips.map((c) => c.id)).toEqual(all.slice(0, 3).map((c) => c.id))
+  })
+
+  it("keeps only the view's own suggestions: block, field and instance addresses", () => {
+    const mine = [suggest('page.issue-0-thoughts#^k3f9'), suggest('page.issue-0-thoughts#about'), suggest('page.issue-0-thoughts')]
+    const others = [suggest('page.now-2026-12-22#about'), suggest('page.issue-0-thoughts-2#^k3f9')]
+    expect(chipsFor([...others, ...mine], view).map((c) => c.id)).toEqual(mine.map((c) => c.id))
+  })
+
+  it('answering one lets the fourth show', () => {
+    const all = [1, 2, 3, 4].map((i) => suggest(`page.issue-0-thoughts#^k3f${i}`))
+    expect(chipsFor(all, view).map((c) => c.id)).not.toContain(all[3].id)
+    expect(chipsFor(all.slice(1), view).map((c) => c.id)).toContain(all[3].id)
+  })
+
+  it('matches a view opened at a block address', () => {
+    const s = suggest('page.issue-0-thoughts#^k3f9')
+    expect(chipsFor([s], { id: null, address: 'page.issue-0-thoughts#^k3f9:2-12' })).toHaveLength(1)
+  })
+})
+
+describe('placement and words', () => {
+  it('sits beside the block of its address', () => {
+    expect(placementBlock(suggest('page.issue-0-thoughts#^k3f9'))).toBe('k3f9')
+  })
+
+  it('an about change sits beside the block it places', () => {
+    const s = suggest('page.now-2026-12-22#about', { op: 'edit', at: 'page.now-2026-12-22#about', before: null, after: { 'project.demo': ['n7c1'] } })
+    expect(placementBlock(s)).toBe('n7c1')
+    expect(describeSuggestion(s)).toMatchObject({ op: 'edit · about', before: null, after: 'project.demo: n7c1' })
+  })
+
+  it('a title change sits at the top', () => {
+    expect(placementBlock(suggest('page.issue-0-thoughts#title', { op: 'edit', at: 'page.issue-0-thoughts#title', before: 'A', after: 'B' }))).toBeNull()
+  })
+})
+
+describe('ChipLayer', () => {
+  function layer() {
+    const content = document.createElement('div')
+    content.innerHTML = '<p>one</p><ul><li data-block-id="k3f9"><p>two</p></li></ul>'
+    const margin = document.createElement('aside')
+    document.body.append(content, margin)
+    const onAccept = vi.fn(async () => {})
+    const onReject = vi.fn(async () => {})
+    const chips = new ChipLayer({ margin, content, onAccept, onReject })
+    return { content, margin, chips, onAccept, onReject }
+  }
+
+  it('draws no more than three chips, even when given more', () => {
+    const { margin, chips } = layer()
+    chips.set([1, 2, 3, 4, 5].map((i) => suggest(`page.issue-0-thoughts#^k3f${i}`)))
+    expect(margin.querySelectorAll('.chip')).toHaveLength(3)
+    expect(chips.count).toBe(3)
+    chips.destroy()
+  })
+
+  it('opens a card on click, and accept and reject call back with the suggestion', async () => {
+    const { margin, chips, onAccept, onReject } = layer()
+    const a = suggest('page.issue-0-thoughts#^k3f9', { op: 'edit', at: 'page.issue-0-thoughts#^k3f9', before: 'old words', after: 'new words' }, 'Sharper.')
+    const b = suggest('page.issue-0-thoughts#title')
+    chips.set([a, b])
+    const chip = margin.querySelector<HTMLElement>(`.chip[data-ref="${a.id}"]`)!
+    expect(chip.querySelector('.chip-text')!.textContent).toBe('Sharper.')
+    expect(chip.querySelector<HTMLElement>('.chip-card')!.hidden).toBe(true)
+    chip.querySelector<HTMLButtonElement>('.chip-label')!.click()
+    expect(chip.querySelector<HTMLElement>('.chip-card')!.hidden).toBe(false)
+    expect(chip.querySelector('.chip-before')!.textContent).toBe('old words')
+    expect(chip.querySelector('.chip-after')!.textContent).toBe('new words')
+    chip.querySelector<HTMLButtonElement>('[data-act="accept"]')!.click()
+    await Promise.resolve()
+    expect(onAccept).toHaveBeenCalledWith(a)
+    margin.querySelector<HTMLButtonElement>(`.chip[data-ref="${b.id}"] [data-act="reject"]`)!.click()
+    await Promise.resolve()
+    expect(onReject).toHaveBeenCalledWith(b)
+    chips.set([b])
+    expect(margin.querySelectorAll('.chip')).toHaveLength(1)
+    chips.destroy()
+  })
+
+  it('shows the error when answering fails, and lets it be tried again', async () => {
+    const { margin, chips, onAccept } = layer()
+    onAccept.mockRejectedValueOnce(new Error('409: not an open suggestion'))
+    chips.set([suggest('page.issue-0-thoughts#^k3f9')])
+    const accept = margin.querySelector<HTMLButtonElement>('[data-act="accept"]')!
+    accept.click()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(margin.querySelector<HTMLElement>('.chip-error')!.hidden).toBe(false)
+    expect(accept.disabled).toBe(false)
+    chips.destroy()
+  })
+})
