@@ -29,5 +29,6 @@ Each agent spec has a matching engine under `system/engines/`:
 | `open_structure.md` | `engines/structure/` |
 | `type_system.md` | `engines/registry/` |
 | `session_lifecycle.md` | `engines/session/` |
+| `interface.md` (being built) | `engines/activity/`, `engines/addresses/`, `engines/pages/`, `engines/interfaces/`, `engines/permissions/`; `system/interface/` |
 
 Run engines via `python3 system/engines/cli.py <command>`.
