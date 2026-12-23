@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.11** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.12** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -44,6 +44,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.12 (2026-12-23)
+- Interface v1, J8: the reader (pages and documents, sanitized links and images), collection (list, table, board), fields and session (streamed replies, approvals by click, stop, the Claude Code resume hint) renderers
+
 ### 0.8.11 (2026-12-23)
 - Interface v1, J7: the shell (navigator with Now, main and side panes, header with alternative interfaces and workflow buttons, margin chips, saving with conflict handling, looking acts), the HTTP and WebSocket client, and an in-memory mock daemon
 
@@ -55,9 +58,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.8 (2026-12-23)
 - Interface v1, J6: world engine (pages read, diffed and changed; ids from declared structure only; interface resolution and workflow buttons; requires_approval; watch roots), under 0.6 s on a 4-million-file principal
-
-### 0.8.7 (2026-12-23)
-- Interface v1, step 0 integration: the test fixture links to its own demo project instead of Ausna
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

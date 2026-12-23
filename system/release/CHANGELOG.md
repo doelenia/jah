@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.12] - 2026-12-23
+
+### Added
+
+- Interface v1, J8: the reader (pages and documents, sanitized links and images), collection (list, table, board), fields and session (streamed replies, approvals by click, stop, the Claude Code resume hint) renderers
+
+
 ## [0.8.11] - 2026-12-23
 
 ### Added

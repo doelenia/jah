@@ -2,7 +2,7 @@
 
 The browser side of Jah's interface layer: the shell (the screen of `interface-v3.md` §7) and the renderers that draw an instance inside it. Local only: it is served by the daemon on `127.0.0.1`.
 
-Being built (dev plan `sessions/2026-12-21-001/dev-plan.md`). Today: the shell, the client for the daemon API, a mock daemon, the writer, the page markdown, the renderer contract, stubs for the other renderers, and dev pages.
+Being built (dev plan `sessions/2026-12-21-001/dev-plan.md`). Today: the shell, the client for the daemon API, a mock daemon, the writer, the page markdown, the renderer contract, the reader, collection, fields and session renderers, and dev pages.
 
 ## Commands
 
@@ -30,7 +30,7 @@ On `npm run dev`, `/` runs the shell on the mock daemon with the shared fixture 
 | `src/renderers/index.ts` | `renderers`: every renderer by the name an interface's `renderer` field gives; `resolveRenderer(name)`, which opens a path or an unknown name in `fields` (Q13) |
 | `src/renderers/fake-api.ts` | `createFakeApi()`: an in-memory `RendererApi` for dev pages and tests |
 | `src/renderers/writer/` | The writer (Tiptap 3): blocks, the callout, checklists mixed with outlines, Tab and Shift-Tab, the drag handle, `[[` links, pasted images |
-| `src/renderers/{reader,collection,fields,session}/` | Stubs ("not built yet") until lane J8 |
+| `src/renderers/{reader,collection,fields,session}/` | The other four renderers (lane J8), each with its own `dev.html` and tests |
 | `src/dev/` | Dev pages on the fake API (`writer.html`, `renderers.html`: every renderer slot), and the mock wiring for `npm run dev` (`mock-shell.ts`) |
 | `src/util/` | Addresses and record times |
 | `src/styles/base.css` | The look: serif for writing, mono 11px for chrome, `#f8f7f5` |

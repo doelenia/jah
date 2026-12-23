@@ -1,26 +1,464 @@
-// The `session` renderer: a stub until lane J8 builds it.
-// J8 replaces this file and keeps the export: `export const session: Renderer`.
+// The session panel: a Jah session held by the interface, on the side.
+//
+// - The goal, what it is on (its target) and its workflow.
+// - The conversation: the principal's words as sent from here, and the host's
+//   reply streaming in through `api.sessions.subscribe` (`text` pieces appended
+//   and drawn as markdown, `tool` lines, `turn_end`).
+// - Approval requests with allow and deny: only the principal's click answers
+//   (`api.sessions.answer`). Codex sends them; Claude Code does not in v1.
+// - For a Claude Code session, a refused tool arrives as an `error` event and
+//   shows with "continue in Claude Code" and the command that resumes the
+//   session there (dev plan Q11).
+// - Stop, while a turn runs.
+//
+// With `api.sessions.get` (optional, `SessionApi`) the panel first draws what
+// the daemon already has for the session (host, status, pending approvals,
+// events); otherwise it starts from the view and the live events.
 
-import type { Renderer } from '../types'
+import { handleLinkClick, resolveLinks } from '../reader'
+import { renderMarkdown } from '../reader/render'
+import { dirOf, isInstanceId, jahDetail, joinPath, openJah, resolveId, splitAddress } from '../reader/links'
+import type { InstanceView, MountedRenderer, Renderer, RendererProps, SessionEvent } from '../types'
+import type { SessionApi, SessionState } from './types'
+import './session.css'
+
+export type { SessionApi, SessionState } from './types'
+
+export type SessionHandle = MountedRenderer & {
+  root: HTMLElement
+  /** Resolves when the first state is drawn and pending answers are back. */
+  settled(): Promise<void>
+}
+
+type Host = 'codex' | 'claude-code'
+
+const HOST_NAMES: Record<string, string> = { codex: 'codex', 'claude-code': 'claude' }
+
+function hostOf(view: InstanceView): Host | null {
+  for (const v of [view.fields.host, (view.interface.options ?? {}).host]) if (v === 'codex' || v === 'claude-code') return v
+  return null
+}
+
+/** The session id, or null when the view is not a session. */
+function sessionIdOf(view: InstanceView): string | null {
+  const isSession = /(?:^|\.)session$/.test(view.type)
+  const id = view.id ?? view.address
+  return isSession || /^session\.[\w.-]+$/.test(id) ? id : null
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag)
+  e.className = className
+  if (text !== undefined) e.textContent = text
+  return e
+}
+
+function ghostLink(address: string, text: string): HTMLAnchorElement {
+  const a = el('a', 'ghost-link jah-chrome', text)
+  a.href = `jah:${address}`
+  a.title = address
+  a.addEventListener('click', (e) => {
+    e.preventDefault()
+    openJah(a, jahDetail(address))
+  })
+  return a
+}
+
+/** The command that resumes a Claude Code session in the terminal. */
+export function claudeResumeCommand(thread: string | null | undefined): string {
+  return thread ? `claude --resume ${thread}` : 'claude --continue'
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function eventKey(e: SessionEvent): string {
+  return JSON.stringify([e.kind, e.thread, e.data])
+}
+
+export function mountSession(elRoot: HTMLElement, props: RendererProps): SessionHandle {
+  const api = props.api as SessionApi
+  let view = props.view
+  const root = el('div', 'jah-session')
+  root.dataset.renderer = 'session'
+  elRoot.append(root)
+
+  let sessionId = sessionIdOf(view)
+  let host: Host | null = hostOf(view)
+  let thread: string | null = typeof view.fields.host_thread === 'string' ? view.fields.host_thread : null
+  let status: 'running' | 'idle' = 'idle'
+  let unsubscribe: (() => void) | null = null
+  let reply: { el: HTMLElement; body: HTMLElement; text: string } | null = null
+  let turnOpen = false
+  const approvals = new Map<string, HTMLElement>()
+  let pending: Promise<unknown>[] = []
+  let generation = 0
+  const track = (p: Promise<unknown>) => {
+    pending.push(p)
+  }
+
+  const head = el('header', 'session-head')
+  const meta = el('p', 'session-meta jah-chrome')
+  const goal = el('p', 'session-goal')
+  const on = el('p', 'session-on jah-chrome')
+  head.append(meta, goal, on)
+  const log = el('div', 'session-log')
+  log.setAttribute('role', 'log')
+  log.setAttribute('aria-live', 'polite')
+  const empty = el('p', 'session-empty jah-chrome', 'no messages yet')
+  const form = el('form', 'session-compose')
+  const input = el('textarea', 'session-input')
+  input.rows = 3
+  const actions = el('div', 'session-actions jah-chrome')
+  const note = el('span', 'session-note')
+  const stop = el('button', 'session-stop', 'stop')
+  stop.type = 'button'
+  const send = el('button', 'session-send', 'send')
+  send.type = 'submit'
+  actions.append(note, stop, send)
+  form.append(input, actions)
+  const files = el('footer', 'session-files jah-chrome')
+  root.append(head, log, form, files)
+
+  const drawHead = () => {
+    meta.textContent = [host ? HOST_NAMES[host] : 'session', status === 'running' ? 'running' : 'idle', sessionId ?? view.address].join(' · ')
+    root.dataset.status = status
+    if (host) root.dataset.host = host
+    const g = view.fields.goal
+    goal.textContent = typeof g === 'string' && g.trim() ? g.trim() : ''
+    goal.hidden = !goal.textContent
+    on.replaceChildren()
+    const target = view.fields.target
+    if (typeof target === 'string' && target) on.append('on ', named(ghostLink(target, target), target))
+    const workflow = view.fields.workflow_id
+    if (typeof workflow === 'string' && workflow) on.append(on.childNodes.length ? ' · ' : '', 'workflow ', named(ghostLink(workflow, workflow), workflow))
+    on.hidden = !on.childNodes.length
+    stop.hidden = status !== 'running'
+    input.placeholder = `Write to ${host ? HOST_NAMES[host] : 'the session'}…`
+    // The session's files: what it was asked, its trace and its output.
+    files.replaceChildren()
+    const declared = view.fields.fields
+    if (declared && typeof declared === 'object' && !Array.isArray(declared)) {
+      for (const name of ['input', 'trace', 'output']) {
+        const storage = (declared as Record<string, { storage?: unknown }>)[name]?.storage
+        const base = /\.ya?ml$/.test(view.path) ? dirOf(view.path) : view.path
+        const path = typeof storage === 'string' ? joinPath(base, storage) : null
+        if (path) files.append(ghostLink(path, name))
+      }
+    }
+    files.hidden = !files.childNodes.length
+  }
+
+  /** Once search finds the address, the link shows its title (the address stays on hover). */
+  const named = (a: HTMLAnchorElement, address: string): HTMLAnchorElement => {
+    const { id, block } = splitAddress(address)
+    if (isInstanceId(id)) {
+      track(
+        resolveId(api, id).then((hit) => {
+          if (hit) a.textContent = block ? `${hit.title} #^${block}` : hit.title
+        }),
+      )
+    }
+    return a
+  }
+
+  const nearBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 48
+  const append = (node: HTMLElement) => {
+    const stick = nearBottom()
+    empty.remove()
+    log.append(node)
+    if (stick) log.scrollTop = log.scrollHeight
+  }
+
+  const label = (text: string) => el('span', 'msg-label jah-chrome', text)
+
+  const closeReply = () => {
+    if (reply) {
+      const body = reply.body
+      track(resolveLinks(body, api).catch(() => {}))
+    }
+    reply = null
+  }
+
+  const setStatus = (next: 'running' | 'idle') => {
+    status = next
+    drawHead()
+  }
+
+  const drawText = (text: string) => {
+    if (!reply) {
+      const box = el('div', 'msg msg-agent')
+      if (!turnOpen) box.append(label(host ? HOST_NAMES[host] : 'agent'))
+      const body = el('div', 'msg-body reader-content')
+      box.append(body)
+      reply = { el: box, body, text: '' }
+      append(box)
+    }
+    turnOpen = true
+    const stick = nearBottom()
+    reply.text += text
+    reply.body.innerHTML = renderMarkdown(reply.text, { page: false, path: view.path, fileUrl: (rel) => api.fileUrl(sessionId ?? view.address, rel) }).html
+    if (stick) log.scrollTop = log.scrollHeight
+  }
+
+  const drawApproval = (requestId: string, description: string, answered: boolean) => {
+    if (approvals.has(requestId)) return
+    const box = el('div', 'approval')
+    box.dataset.request = requestId
+    box.append(label('asks'), el('p', 'approval-text', description || requestId))
+    const row = el('div', 'approval-actions jah-chrome')
+    if (answered) row.append(el('span', 'approval-answer', 'answered'))
+    else {
+      const allow = el('button', 'approval-allow', 'allow')
+      const deny = el('button', 'approval-deny', 'deny')
+      allow.type = deny.type = 'button'
+      const answer = (yes: boolean) => {
+        if (!sessionId) return
+        allow.disabled = deny.disabled = true
+        row.querySelector('.approval-error')?.remove()
+        const p = api.sessions.answer(sessionId, requestId, yes).then(
+          () => {
+            row.replaceChildren(el('span', 'approval-answer', yes ? 'allowed' : 'denied'))
+            box.classList.add('is-answered')
+          },
+          (error: unknown) => {
+            const text = errorText(error)
+            if (/409|already/i.test(text)) {
+              row.replaceChildren(el('span', 'approval-answer', 'already answered'))
+              box.classList.add('is-answered')
+              return
+            }
+            allow.disabled = deny.disabled = false
+            row.append(el('span', 'approval-error', `not sent: ${text}`))
+          },
+        )
+        track(p)
+      }
+      allow.addEventListener('click', () => answer(true))
+      deny.addEventListener('click', () => answer(false))
+      row.append(allow, deny)
+    }
+    box.append(row)
+    approvals.set(requestId, box)
+    append(box)
+  }
+
+  const drawError = (message: string) => {
+    const box = el('div', 'msg msg-error')
+    box.append(label('error'), el('p', 'msg-error-text jah-chrome', message || 'the host reported an error'))
+    if (host === 'claude-code') {
+      const cont = el('div', 'continue jah-chrome')
+      const command = claudeResumeCommand(thread)
+      const code = el('code', 'continue-command', command)
+      const copy = el('button', 'continue-copy', 'copy')
+      copy.type = 'button'
+      copy.addEventListener('click', () => {
+        const done = () => {
+          copy.textContent = 'copied'
+        }
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(command).then(done, () => selectText(code))
+        else selectText(code)
+      })
+      cont.append(el('span', 'continue-text', 'continue in Claude Code'), code, copy)
+      box.append(cont)
+    }
+    append(box)
+  }
+
+  const handle = (e: SessionEvent, history = false) => {
+    switch (e.kind) {
+      case 'text':
+        drawText(typeof e.data.text === 'string' ? e.data.text : String(e.data.text ?? ''))
+        if (!history && status !== 'running') setStatus('running')
+        break
+      case 'tool':
+        closeReply()
+        turnOpen = true
+        append(el('p', 'msg-tool jah-chrome', `tool · ${String(e.data.name ?? 'unknown')}`))
+        break
+      case 'approval_request':
+        closeReply()
+        turnOpen = true
+        drawApproval(String(e.data.request_id ?? ''), String(e.data.description ?? ''), history)
+        break
+      case 'turn_end':
+        closeReply()
+        turnOpen = false
+        if (e.data.stopped) append(el('p', 'msg-stopped jah-chrome', 'stopped'))
+        if (!history) setStatus('idle')
+        break
+      case 'error':
+        closeReply()
+        drawError(String(e.data.message ?? ''))
+        break
+    }
+  }
+
+  const start = () => {
+    generation += 1
+    const mine = generation
+    unsubscribe?.()
+    unsubscribe = null
+    reply = null
+    turnOpen = false
+    approvals.clear()
+    pending = []
+    log.replaceChildren(empty)
+    drawHead()
+    if (!sessionId) {
+      empty.textContent = 'not a session'
+      form.hidden = true
+      return
+    }
+    empty.textContent = 'no messages yet'
+    form.hidden = false
+    const id = sessionId
+    const buffer: SessionEvent[] = []
+    let ready = !api.sessions.get
+    unsubscribe = api.sessions.subscribe(id, (e) => {
+      if (mine !== generation) return
+      if (ready) handle(e)
+      else buffer.push(e)
+    })
+    if (!api.sessions.get) return
+    const first = api.sessions.get(id).then(
+      (state: SessionState) => {
+        if (mine !== generation) return
+        if (state.host === 'codex' || state.host === 'claude-code') host = state.host
+        if (state.thread) thread = state.thread
+        const stillPending = new Set(state.pending_approvals.map((p) => p.request_id))
+        for (const e of state.events) {
+          if (e.kind === 'approval_request' && stillPending.has(String(e.data.request_id))) handle(e)
+          else handle(e, true)
+        }
+        for (const p of state.pending_approvals) {
+          if (!approvals.has(p.request_id)) drawApproval(p.request_id, String(p.data.description ?? ''), false)
+        }
+        // Events that came while the state was on its way may be in both: skip the overlap.
+        const keys = state.events.map(eventKey)
+        let overlap = 0
+        for (let k = Math.min(buffer.length, keys.length); k > 0; k--) {
+          if (buffer.slice(0, k).every((e, i) => eventKey(e) === keys[keys.length - k + i])) {
+            overlap = k
+            break
+          }
+        }
+        status = state.status === 'running' ? 'running' : 'idle'
+        drawHead()
+        ready = true
+        for (const e of buffer.slice(overlap)) handle(e)
+      },
+      () => {
+        if (mine !== generation) return
+        ready = true
+        for (const e of buffer) handle(e)
+      },
+    )
+    track(first)
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault()
+    const text = input.value.trim()
+    if (!text || !sessionId) return
+    closeReply()
+    const box = el('div', 'msg msg-principal')
+    box.append(label('you'), el('p', 'msg-body msg-plain', text))
+    append(box)
+    input.value = ''
+    turnOpen = false
+    send.disabled = true
+    note.textContent = ''
+    const p = api.sessions.message(sessionId, text).then(
+      () => {
+        send.disabled = false
+        setStatus('running')
+      },
+      (error: unknown) => {
+        send.disabled = false
+        const msg = errorText(error)
+        box.append(el('p', 'msg-failed jah-chrome', /409/.test(msg) ? `not sent: ${host ? HOST_NAMES[host] : 'the host'} cannot take a message during a turn; wait for it or stop it` : `not sent: ${msg}`))
+      },
+    )
+    track(p)
+  })
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault()
+      form.requestSubmit()
+    }
+  })
+
+  stop.addEventListener('click', () => {
+    if (!sessionId) return
+    stop.disabled = true
+    const p = api.sessions.stop(sessionId).then(
+      () => {
+        stop.disabled = false
+      },
+      (error: unknown) => {
+        stop.disabled = false
+        note.textContent = `could not stop: ${errorText(error)}`
+      },
+    )
+    track(p)
+  })
+
+  const onClick = (event: MouseEvent) => {
+    handleLinkClick(log, event)
+  }
+  log.addEventListener('click', onClick)
+  start()
+
+  return {
+    root,
+    settled: async () => {
+      let seen = 0
+      while (seen < pending.length) {
+        const batch = pending.slice(seen)
+        seen = pending.length
+        await Promise.all(batch)
+      }
+    },
+    update(next) {
+      const nextId = sessionIdOf(next)
+      view = next
+      if (nextId !== sessionId) {
+        sessionId = nextId
+        host = hostOf(next)
+        thread = typeof next.fields.host_thread === 'string' ? next.fields.host_thread : null
+        status = 'idle'
+        start()
+        return
+      }
+      if (typeof next.fields.host_thread === 'string') thread = next.fields.host_thread
+      host = hostOf(next) ?? host
+      drawHead()
+    },
+    destroy() {
+      generation += 1
+      unsubscribe?.()
+      unsubscribe = null
+      log.removeEventListener('click', onClick)
+      root.remove()
+    },
+  }
+}
+
+function selectText(node: Node): void {
+  const range = document.createRange()
+  range.selectNodeContents(node)
+  const selection = window.getSelection()
+  selection?.removeAllRanges()
+  selection?.addRange(range)
+}
+
 
 export const session: Renderer = {
   name: 'session',
-  mount(el, { view }) {
-    const box = document.createElement('div')
-    box.className = 'renderer-stub jah-chrome'
-    box.dataset.renderer = 'session'
-    const draw = (address: string) => {
-      box.textContent = `session · not built yet · ${address}`
-    }
-    draw(view.address)
-    el.append(box)
-    return {
-      update(next) {
-        draw(next.address)
-      },
-      destroy() {
-        box.remove()
-      },
-    }
+  mount(el, props) {
+    return mountSession(el, props)
   },
 }

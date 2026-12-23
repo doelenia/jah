@@ -1,0 +1,63 @@
+/* Dev pages of the reader, collection, fields and session renderers only. */
+
+.r-dev-bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  padding: 8px 16px;
+  background: var(--ground);
+  border-bottom: 1px solid var(--rule);
+}
+
+.r-dev-bar select,
+.r-dev-bar button {
+  font: 11px var(--mono);
+  color: var(--t2);
+  background: none;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.r-dev-bar button:hover,
+.r-dev-bar select:hover {
+  background: var(--hover);
+}
+
+.r-dev-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  min-height: calc(100vh - 40px);
+}
+
+.r-dev-main {
+  min-width: 0;
+}
+
+.r-dev-main.is-side {
+  max-width: 380px;
+  margin: 0 auto;
+  border-left: 1px solid var(--rule);
+  border-right: 1px solid var(--rule);
+  height: calc(100vh - 40px);
+}
+
+.r-dev-log {
+  border-left: 1px solid var(--rule);
+  padding: 12px 16px;
+  overflow: auto;
+  max-height: calc(100vh - 40px);
+  position: sticky;
+  top: 40px;
+}
+
+.r-dev-log ol {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  word-break: break-word;
+}

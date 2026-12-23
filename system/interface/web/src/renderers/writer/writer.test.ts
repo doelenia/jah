@@ -242,12 +242,12 @@ describe('editing', () => {
 })
 
 describe('the renderer slots', () => {
-  it('registers all five, and the four not built yet say so', () => {
+  it('registers all five, and each of the other four draws something', () => {
     expect(Object.keys(renderers).sort()).toEqual(['collection', 'fields', 'reader', 'session', 'writer'])
     for (const name of ['reader', 'collection', 'fields', 'session']) {
       const el = document.createElement('div')
       const r = renderers[name].mount(el, { view: viewOf(fixtures['readme-sample']), api: createFakeApi(), onChange: () => {} })
-      expect(el.textContent).toContain(`${name} · not built yet`)
+      expect(el.childElementCount).toBeGreaterThan(0)
       r.destroy()
       expect(el.textContent).toBe('')
     }
