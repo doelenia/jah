@@ -1,0 +1,10 @@
+id: directory.pages.personal
+type: directory
+name: Personal Pages
+description: "The principal's pages that are not yet placed in a project. Jah may suggest moving a page into a project; its id stays."
+role: container
+content_type: page
+instances: "<slug>.md"
+binaries: files/
+protocol: types/page/README.md
+requires_approval: true

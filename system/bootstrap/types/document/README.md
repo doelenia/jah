@@ -2,6 +2,8 @@
 
 A single content file that belongs to a parent instance. Used for workflow steps, preference content, identity document files, and other stable artifacts.
 
+Documents are Jah's writing. The principal's own writing is a **page** (`types/page/README.md`): when Jah changes a page it suggests, when it changes a document it edits directly.
+
 **Agents:** read this file before creating or editing a `type.document` field or writing to a `documents/` directory container.
 
 ## Storage

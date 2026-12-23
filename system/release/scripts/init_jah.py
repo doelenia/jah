@@ -33,6 +33,22 @@ def copy_tree(src: Path, dst: Path) -> None:
     shutil.copytree(src, dst)
 
 
+def seed_tree(src: Path, dst: Path) -> None:
+    """Copy src into dst, adding only files that are missing. Never deletes or overwrites.
+
+    Seeded folders such as personal/now/ and personal/pages/ hold the principal's
+    own writing once used, so a re-run (even with --force) must not remove it.
+    """
+    dst.mkdir(parents=True, exist_ok=True)
+    for item in src.rglob("*"):
+        target = dst / item.relative_to(src)
+        if item.is_dir():
+            target.mkdir(parents=True, exist_ok=True)
+        elif item.is_file() and not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(item, target)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Bootstrap a Jah principal.")
     parser.add_argument("principal_id", help="e.g. katakuchi")
@@ -74,23 +90,38 @@ def main() -> int:
         yaml.dump(instance_data, sort_keys=False, allow_unicode=True), encoding="utf-8"
     )
 
+    # Folders seeded beside the principal instance (e.g. activity/README.md).
+    principal_seed = bootstrap / "principal.seed"
+    for item in principal_seed.iterdir():
+        if item.name == "instance.yaml":
+            continue
+        dst = principal_dir / item.name
+        if item.is_dir():
+            seed_tree(item, dst)
+        elif item.is_file() and not dst.is_file():
+            shutil.copy2(item, dst)
+
     personal_dir = principal_dir / "personal"
     personal_dir.mkdir(exist_ok=True)
+    personal_seed = bootstrap / "personal.seed"
     personal_instance = personal_dir / "instance.yaml"
     if not personal_instance.is_file():
-        personal_instance.write_text(
-            f"id: personal.main\ntype: personal\nname: Personal\n",
-            encoding="utf-8",
-        )
+        seed_personal_instance = personal_seed / "instance.yaml"
+        if seed_personal_instance.is_file():
+            shutil.copy2(seed_personal_instance, personal_instance)
+        else:
+            personal_instance.write_text(
+                f"id: personal.main\ntype: personal\nname: Personal\n",
+                encoding="utf-8",
+            )
 
-    personal_seed = bootstrap / "personal.seed"
     if personal_seed.is_dir():
         for item in personal_seed.iterdir():
+            if item.name == "instance.yaml":
+                continue
             dst = personal_dir / item.name
             if item.is_dir():
-                if dst.exists():
-                    shutil.rmtree(dst)
-                shutil.copytree(item, dst)
+                seed_tree(item, dst)
             elif item.is_file() and not dst.is_file():
                 shutil.copy2(item, dst)
 

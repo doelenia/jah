@@ -13,6 +13,7 @@ users/<principal>/types/<name>/
   README.md           # agent protocol — required baseline
   templates/          # optional — copy into projects
   workflows/          # optional scaffolds
+  interfaces/         # optional — the type's default interfaces (types/interface/README.md)
 ```
 
 ## Baseline vs growth
@@ -20,7 +21,7 @@ users/<principal>/types/<name>/
 `type.type_package` declares a **minimal baseline** in `type.yaml` `fields`:
 
 - **Required:** `type_schema` (`type.yaml`), `readme` (`README.md`)
-- **Optional baseline:** `templates/`, `workflows/`
+- **Optional baseline:** `templates/`, `workflows/`, `interfaces/`
 
 Instances may **add** fields beyond baseline (`open_fields` defaults true on `type.base`). They must not drop required baseline fields.
 

@@ -42,5 +42,7 @@ users/<principal>/projects/<project>/sessions/
 | `workflow_id` | scalar | Explicit workflow invocation |
 | `workflow` | scalar | Path relative to project, or `auto` |
 | `target_type` | scalar | Hint for auto resolution |
+| `target` | scalar | Optional address the session was started on (a workflow button in an interface) |
+| `host_thread` | scalar | Optional chat host thread or session id, for resuming on that host |
 | `task_id` | scalar | Optional linked task |
 | `input`, `output`, … | type.session_artifact | See `types/session_artifact/README.md` |

@@ -30,6 +30,16 @@ fields:
     cardinality: one
     optional: true
     description: "Hint for auto resolution, e.g. type.blog_post."
+  target:
+    type: scalar
+    cardinality: one
+    optional: true
+    description: "Address of the instance or block the session was started on, e.g. page.issue-0-thoughts#^k3f9. Set by a workflow button in an interface; target_type stays the resolution hint."
+  host_thread:
+    type: scalar
+    cardinality: one
+    optional: true
+    description: "The chat host's thread or session id for this session (a Codex thread id, a Claude Code session id), kept so the session can be resumed on that host."
   task_id:
     type: scalar
     cardinality: one

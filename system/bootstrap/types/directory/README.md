@@ -43,6 +43,8 @@ requires_approval: true
 | `session` | `instances`, `protocol` | `types/session/README.md` |
 | `task` | `catalog`, `instances`, `protocol` | `types/task/README.md` |
 | `document` | `instances`, `protocol` | `types/document/README.md` |
+| `page` | `instances`, `binaries`, `protocol` | `types/page/README.md` — `personal/now/`, `personal/pages/`, project `pages/` |
+| `interface` | `instances`, `protocol` | `types/interface/README.md` — type package, personal and project `interfaces/` |
 | `project` | `instances`, `protocol` | `types/project/README.md` — used by `projects/` and `projects/archive/` (`kind: project_archive`) |
 
 Defaults in `users/<principal>/types/directory/type.yaml` under `content_type_layouts` supplement READMEs — they do not restrict which `content_type` values are valid.

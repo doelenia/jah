@@ -23,11 +23,13 @@ python3 system/release/scripts/init_jah.py katakuchi
 
 The script:
 
-1. Copies `system/bootstrap/types/` → `users/<id>/types/`
+1. Copies `system/bootstrap/types/` → `users/<id>/types/`, including the type packages that carry the starter interfaces (`types/{base,document,page,directory,session}/interfaces/`)
 2. Copies `system/bootstrap/registry.seed.yaml` → `users/<id>/registry.yaml` (rewrites id)
-3. Creates `users/<id>/instance.yaml` (type: principal)
-4. Scaffolds `users/<id>/personal/instance.yaml`, `knowledge-base/`, and empty `projects/`
+3. Creates `users/<id>/instance.yaml` (type: principal) and `activity/README.md` from `principal.seed/`
+4. Scaffolds `users/<id>/personal/` from `personal.seed/` (`instance.yaml`, `rules/`, `now/`, `pages/`, `interfaces/`), `knowledge-base/`, and empty `projects/`
 5. Writes `jah.yaml` with `active_principal: <id>`
+
+Seeded folders (`activity/`, `personal/*`) only gain missing files: a re-run, even with `--force`, never deletes what the principal wrote there.
 
 Protocol engines live in `system/engines/` — **not copied** to the principal.
 
