@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Validate a principal's connector route map and detect drift against agent MCP configs.
 
-The route map (`users/<id>/connectors/routes.yaml`) records, per external service, every route an
-agent can use (repo MCP, user MCP, host-provided connector, native CLI, direct API, browser), which
-hosts each route serves, and how to discover its tools. See `system/agent/connectors.md`.
+The route map (`routes.yaml` in the principal's connectors store, found through declarations:
+`layout.store_named("connectors")`) records, per external service, every route an agent can use
+(repo MCP, user MCP, host-provided connector, native CLI, direct API, browser), which hosts each
+route serves, and how to discover its tools. Paths in it (`readme`, a native CLI's `command`) are
+read from the Jah root, and an old path is followed through `moved.yaml`. See
+`system/agent/connectors.md`.
 """
 
 from __future__ import annotations
@@ -16,7 +19,9 @@ from typing import Any
 
 import yaml
 
+import layout
 from env import active_principal, principal_root, repo_root
+from knowledge.lib import resolve_path
 
 KINDS = {"mcp-repo", "mcp-user", "host-connector", "native-cli", "direct-api", "browser"}
 HOSTS = {"claude-desktop", "claude-code-cli", "claude-web", "cursor", "codex", "any-shell"}
@@ -26,8 +31,24 @@ STATUSES = {"active", "dead", "planned"}
 CONFIG_FILES = [".mcp.json", ".cursor/mcp.json", "~/.cursor/mcp.json"]
 
 
+ROUTES_FILE = "routes.yaml"
+
+
+def connectors_dir(principal: str) -> Path | None:
+    """The principal's connectors store (`layout.store_named("connectors")`), or None when undeclared."""
+    return layout.store_named("connectors", principal=principal)
+
+
 def routes_file(principal: str) -> Path:
-    return principal_root(principal) / "connectors" / "routes.yaml"
+    store = connectors_dir(principal)
+    return (store if store is not None else principal_root(principal)) / ROUTES_FILE
+
+
+def _shown(path: Path) -> str:
+    try:
+        return path.relative_to(repo_root()).as_posix()
+    except ValueError:
+        return str(path)
 
 
 def resolve_config(path_str: str) -> Path:
@@ -48,9 +69,12 @@ def load_mcp_servers(path_str: str) -> set[str] | None:
 def check(principal: str) -> tuple[list[str], list[str], dict[str, Any]]:
     errors: list[str] = []
     warnings: list[str] = []
+    conn_dir = connectors_dir(principal)
+    if conn_dir is None:
+        return ["no connectors store declared for this principal"], [], {}
     path = routes_file(principal)
     if not path.is_file():
-        return [f"missing route map: {path.relative_to(repo_root())}"], [], {}
+        return [f"missing route map: {_shown(path)}"], [], {}
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     services = data.get("services") or {}
     if not isinstance(services, dict) or not services:
@@ -63,7 +87,7 @@ def check(principal: str) -> tuple[list[str], list[str], dict[str, Any]]:
     for svc, entry in services.items():
         entry = entry or {}
         readme = entry.get("readme")
-        if readme and not (repo_root() / readme).is_file():
+        if readme and not resolve_path(str(readme), principal).is_file():
             warnings.append(f"{svc}: readme not found: {readme}")
         routes = entry.get("routes") or []
         if not routes:
@@ -111,7 +135,7 @@ def check(principal: str) -> tuple[list[str], list[str], dict[str, Any]]:
                 warnings.append(f"{where}: host connector without `discover` hint (agents can't find deferred tools)")
             if kind == "native-cli":
                 cmd = route.get("command") or ""
-                if cmd and not (repo_root() / cmd.split()[0]).exists():
+                if cmd and not resolve_path(cmd.split()[0], principal).exists():
                     errors.append(f"{where}: command not found: {cmd.split()[0]}")
         # every host that has an active route should know which one to use
         active = [r for r in routes if r.get("status", "active") == "active"]
@@ -125,16 +149,21 @@ def check(principal: str) -> tuple[list[str], list[str], dict[str, Any]]:
             if (file_part, server) not in referenced:
                 warnings.append(f"unregistered MCP server '{server}' in {file_part}")
 
-    conn_dir = principal_root(principal) / "connectors"
     folders = {p.name for p in conn_dir.iterdir() if p.is_dir() and not p.name.startswith(".")}
     covered = set(services)
     for entry in services.values():
         readme = (entry or {}).get("readme") or ""
-        parts = Path(readme).parts
-        if "connectors" in parts and parts.index("connectors") + 1 < len(parts):
-            covered.add(parts[parts.index("connectors") + 1])
+        if not readme:
+            continue
+        try:
+            rel = resolve_path(str(readme), principal).relative_to(conn_dir).parts
+        except ValueError:
+            continue
+        if len(rel) > 1:
+            covered.add(rel[0])
+    shown_dir = conn_dir.relative_to(principal_root(principal)).as_posix()
     for folder in sorted(folders - covered):
-        warnings.append(f"connector folder without a route-map entry: connectors/{folder}/")
+        warnings.append(f"connector folder without a route-map entry: {shown_dir}/{folder}/")
     return errors, warnings, data
 
 

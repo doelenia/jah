@@ -17,6 +17,7 @@ from knowledge.lib import (
     find_by_source_id,
     find_by_topic,
     load_entry_by_id,
+    resolve_path,
     resolve_topic_id,
 )
 
@@ -32,7 +33,7 @@ def format_entry(entry: dict, show_path: bool = False) -> str:
             lines.append(f"canonical_path: {canonical}" if canonical else "")
             lines.append(f"entry_file: {rel}")
             if canonical:
-                full = repo_root() / str(canonical)
+                full = resolve_path(str(canonical))
                 if full.is_file():
                     preview = full.read_text(encoding="utf-8")[:2000]
                     lines.append("\n--- canonical content (preview) ---\n")
@@ -57,7 +58,7 @@ def main() -> int:
             return 1
         if args.json:
             payload = {k: v for k, v in entry.items() if not str(k).startswith("_")}
-            print(json.dumps(payload, indent=2))
+            print(json.dumps(payload, indent=2, default=str))
         else:
             print(format_entry(entry, show_path=args.content))
         return 0
@@ -80,7 +81,7 @@ def main() -> int:
 
     if args.json:
         payload = [{k: v for k, v in e.items() if not str(k).startswith("_")} for e in entries]
-        print(json.dumps(payload, indent=2))
+        print(json.dumps(payload, indent=2, default=str))
         return 0
 
     for entry in entries:

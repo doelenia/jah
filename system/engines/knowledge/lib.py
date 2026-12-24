@@ -1,7 +1,16 @@
-"""Shared knowledge-base loading and matching for Jah engines."""
+"""Shared knowledge loading and matching for Jah engines.
+
+The knowledge store is found through declarations (`layout.store_named("knowledge")`:
+the `knowledge` field of the `items` instance on the new layout, the principal's
+`knowledge_base` field on the old one). Paths written in entries (`canonical_path`, `grounded_in`) are read from
+the Jah root when they start with `users/` or `system/`, else from the principal
+root, and an old path is followed through `moved.yaml` (`resolve_path`). Source
+catalogs come from `layout.collections("source")`.
+"""
 
 from __future__ import annotations
 
+import os
 import re
 from datetime import date, datetime
 from pathlib import Path
@@ -9,11 +18,22 @@ from typing import Any
 
 import yaml
 
-from env import find_project_path, principal_root, repo_root
+import layout
+from env import extends_chain, principal_root, repo_root
+
+# What `knowledge_base_dir` answers when the principal declares no knowledge store (never exists).
+UNDECLARED_STORE = "(no knowledge store declared)"
+DEFAULT_CATALOG = "index.yaml"
+TOPICS_FILE = "topics.yaml"
+DEFAULT_ENTRIES = "entries"
+DEFAULT_SOURCE_CATALOG = "index.md"
+SOURCE_TYPE = "source"
 
 
 def knowledge_base_dir(principal: str | None = None) -> Path:
-    return principal_root(principal) / "knowledge-base"
+    """The principal's knowledge store (a folder that does not exist when none is declared)."""
+    store = layout.store_named("knowledge", principal=principal)
+    return store if store is not None else principal_root(principal) / UNDECLARED_STORE
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
@@ -23,12 +43,99 @@ def _load_yaml(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _store_doc(principal: str | None = None) -> dict[str, Any]:
+    return _load_yaml(knowledge_base_dir(principal) / "instance.yaml")
+
+
+def index_path(principal: str | None = None) -> Path:
+    """The store's catalog: its declared `catalog`, else index.yaml."""
+    name = _store_doc(principal).get("catalog")
+    return knowledge_base_dir(principal) / (str(name) if isinstance(name, str) and name.strip() else DEFAULT_CATALOG)
+
+
+def entries_dir(principal: str | None = None) -> Path:
+    """Where entry files sit: the first folder of the store's declared `instances` pattern, else entries/."""
+    pattern = _store_doc(principal).get("instances")
+    first = str(pattern).strip("/").split("/", 1)[0] if isinstance(pattern, str) and "/" in pattern else ""
+    name = first if first and "<" not in first and first not in (".", "..") else DEFAULT_ENTRIES
+    return knowledge_base_dir(principal) / name
+
+
 def load_topics(principal: str | None = None) -> dict[str, Any]:
-    return _load_yaml(knowledge_base_dir(principal) / "topics.yaml")
+    return _load_yaml(knowledge_base_dir(principal) / TOPICS_FILE)
 
 
 def load_index(principal: str | None = None) -> dict[str, Any]:
-    return _load_yaml(knowledge_base_dir(principal) / "index.yaml")
+    return _load_yaml(index_path(principal))
+
+
+def _moved_paths(principal: str | None = None) -> dict[str, str]:
+    store = layout.store_named("moved", principal=principal)
+    data = _load_yaml(store) if store is not None else {}
+    paths = data.get("paths")
+    if not isinstance(paths, dict):
+        return {}
+    return {str(k).strip().strip("/"): str(v).strip().strip("/") for k, v in paths.items()
+            if isinstance(k, str) and isinstance(v, str) and k.strip().strip("/") and v.strip().strip("/")}
+
+
+def follow_moved(path: Path, principal: str | None = None) -> Path | None:
+    """Where an old path under the principal root lives now, through `moved.yaml` `paths:`.
+
+    Both sides are from the principal root; an entry for a folder covers
+    everything under it, and the longest match wins. None when nothing
+    matches (or the principal declares no `moved` store).
+    """
+    root = principal_root(principal)
+    moved = _moved_paths(principal)
+    if not moved:
+        return None
+    current = Path(os.path.abspath(path))
+    changed = False
+    for _ in range(8):
+        try:
+            rel = current.relative_to(root).as_posix()
+        except ValueError:
+            break
+        hits = [k for k in moved if rel == k or rel.startswith(k + "/")]
+        if not hits:
+            break
+        key = max(hits, key=len)
+        new_rel = moved[key] + rel[len(key):]
+        if new_rel == rel:
+            break
+        current = root / new_rel
+        changed = True
+        if current.exists():
+            break
+    return current if changed else None
+
+
+def resolve_path(ref: str | Path, principal: str | None = None) -> Path:
+    """A path written in a principal file, resolved.
+
+    Absolute as it is; relative from the Jah root when it starts with
+    `users/` or `system/`, else from the principal root. When that does not
+    exist, it is followed through `moved.yaml`; the answer may still not exist.
+    """
+    text = str(ref).strip()
+    p = Path(text).expanduser()
+    if p.is_absolute():
+        candidate = p
+    elif text.split("/", 1)[0] in ("users", "system"):
+        candidate = repo_root() / p
+    else:
+        candidate = principal_root(principal) / p
+    candidate = Path(os.path.abspath(candidate))
+    if candidate.exists():
+        return candidate
+    moved = follow_moved(candidate, principal)
+    return moved if moved is not None else candidate
+
+
+def is_path_ref(value: object) -> bool:
+    """A `grounded_in` string that names a file (not a URL and not an id)."""
+    return isinstance(value, str) and "/" in value and "://" not in value
 
 
 def topic_ids_from_tree(topics_data: dict[str, Any]) -> set[str]:
@@ -214,33 +321,75 @@ def parse_date(value: str | None) -> date | None:
         return None
 
 
+def _collection_doc(folder: Path) -> dict[str, Any]:
+    return _load_yaml(folder / "instance.yaml")
+
+
+def _is_source_collection(data: dict[str, Any]) -> bool:
+    content_type = str(data.get("content_type") or "").strip().removeprefix("type.")
+    return bool(content_type) and SOURCE_TYPE in extends_chain(content_type)
+
+
+def source_catalogs(scope: str, principal: str | None = None) -> list[tuple[Path, str | None]]:
+    """The source catalogs of a context: (catalog file, section) pairs, in declaration order.
+
+    `scope` is a context id, `personal`, a context path or a project name.
+    Catalogs come from `layout.collections("source")`, keeping collections
+    whose declared content type is `source` (or a subtype) and whose catalog
+    file exists. A collection belongs to the context by place (its owners);
+    the source home (new layout) holds one section per origin context, headed
+    `## <context id>`, so for it the section is the context's id.
+    """
+    found = layout.resolve_context(str(scope or "").strip())
+    if found is None:
+        return []
+    context_id = found[0]
+    home = layout.store_for(SOURCE_TYPE)
+    out: list[tuple[Path, str | None]] = []
+    for folder in layout.collections(SOURCE_TYPE):
+        data = _collection_doc(folder)
+        if not _is_source_collection(data):
+            continue
+        name = data.get("catalog")
+        catalog = folder / (str(name) if isinstance(name, str) and name.strip() else DEFAULT_SOURCE_CATALOG)
+        if not catalog.is_file():
+            continue
+        if home is not None and folder == home:
+            out.append((catalog, context_id))
+        elif context_id in layout.membership({}, folder):
+            out.append((catalog, None))
+    return out
+
+
 def source_catalog_path(scope: str, principal: str | None = None) -> Path | None:
-    root = principal_root(principal)
-    scope = scope.strip()
-    if scope.startswith("project."):
-        project = scope.split(".", 1)[1]
-        found = find_project_path(project, principal, include_archived=True)
-        if found is not None:
-            catalog = found / "sources" / "index.md"
-            if catalog.is_file():
-                return catalog
-        return root / "projects" / project / "sources" / "index.md"
-    if scope in ("personal", "personal.main"):
-        return root / "personal" / "sources" / "index.md"
-    if scope.startswith("users/"):
-        p = repo_root() / scope / "sources" / "index.md"
-        if p.is_file():
-            return p
-    found = find_project_path(scope, principal, include_archived=True)
-    if found is not None:
-        catalog = found / "sources" / "index.md"
-        if catalog.is_file():
-            return catalog
-    return None
+    """The first source catalog of a context (see `source_catalogs`), or None."""
+    catalogs = source_catalogs(scope, principal)
+    return catalogs[0][0] if catalogs else None
 
 
-def source_id_in_catalog(catalog_path: Path, source_id: str) -> bool:
+def catalog_section(text: str, context_id: str, context_ids: set[str]) -> str:
+    """The part of a merged catalog under `## <context_id>`, up to the next context's heading ("" when absent)."""
+    lines: list[str] = []
+    inside = False
+    for line in text.splitlines():
+        heading = line[3:].strip() if line.startswith("## ") else None
+        if heading is not None and heading in context_ids:
+            inside = heading == context_id
+            continue
+        if inside:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def _mentions(text: str, source_id: str) -> bool:
+    return f"id: {source_id}" in text or f"id:{source_id}" in text or f"**id:** {source_id}" in text
+
+
+def source_id_in_catalog(catalog_path: Path, source_id: str, section: str | None = None) -> bool:
+    """Is the source id listed in the catalog (in one context's section of a merged catalog)?"""
     if not catalog_path.is_file():
         return False
     text = catalog_path.read_text(encoding="utf-8")
-    return f"id: {source_id}" in text or f"id:{source_id}" in text
+    if section is not None:
+        text = catalog_section(text, section, {cid for cid, _ in layout.contexts()} | {section})
+    return _mentions(text, source_id)

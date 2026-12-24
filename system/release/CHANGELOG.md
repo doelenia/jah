@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.17] - 2026-12-24
+
+### Added
+
+- Storage switch S5: rules, check-write, knowledge, validate-structure and connectors find files through layout.py on both layouts; validate-structure checks the placement rule on the new layout.
+
+
 ## [0.8.16] - 2026-12-24
 
 ### Added
