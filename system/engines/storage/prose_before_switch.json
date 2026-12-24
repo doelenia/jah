@@ -1,0 +1,79 @@
+{
+ "before": "18a14f8",
+ "types": {
+  "interface": {
+   "description": "How the principal sees and works with instances of a type, or a standalone view that carries its own data. An interface attaches to the types it shows with `shows`, the way a workflow attaches with `operates_on`. The declaration is the principal's; the renderer that draws it is system code in system/interface/. Full protocol: users/<principal>/types/interface/README.md\n",
+   "agent_protocol": [
+    "Read this type's README before creating, changing or resolving an interface.",
+    "Interfaces live where workflows live: types/<type>/interfaces/ (the type's default), personal/interfaces/ (everywhere), projects/<name>/interfaces/ (that project), or standalone anywhere.",
+    "To open an instance of type T: collect active interfaces whose shows names T or an ancestor; the most specific type wins, then the nearest scope (project, personal, type package), then default: true.",
+    "Never put protocol logic in an interface or a renderer; call the engines (system/interface/README.md)."
+   ]
+  },
+  "page": {
+   "agent_protocol": [
+    "Read this type's README before creating, placing or changing a page.",
+    "A page is the principal's voice. requires_approval: true — a change by Jah to a page is a suggestion unless the principal asked for that change in words.",
+    "A page is a single markdown file: YAML frontmatter (id, type, title, created, about) then the body. No instance.yaml, no subpage folders.",
+    "Link to Jah instances by id (jah:<id>, jah:<id>#^<block>), never by relative path. URLs stay ordinary links.",
+    "Pasted images go in the page directory's files/YYYY-MM/ and are linked relative to the page.",
+    "Give a block an id (^xxxx) only when something points at it."
+   ]
+  },
+  "personal": {
+   "description": "Personal memory container for profile, preferences, rules, and cross-project sources."
+  },
+  "preference": {
+   "agent_protocol": [
+    "Preferences live in a type.directory container (preferences/) — read preferences/instance.yaml first.",
+    "Each preference is a folder with instance.yaml (type: preference) and a content markdown file.",
+    "Register new preferences in parent instance.yaml fields.preferences."
+   ]
+  },
+  "principal": {
+   "description": "Container for a principal's local world — registry, types, personal scope, projects, and connectors."
+  },
+  "project": {
+   "description": "Container for project context, rules, workflows, sessions, and grown project-directory parts."
+  },
+  "rule": {
+   "agent_protocol": [
+    "Rules live in a type.directory container (rules/) — read rules/instance.yaml first.",
+    "Each rule is a YAML file at rules/<group>/<name>.yaml with type: rule.",
+    "Every rule file must include id, type: rule, name, scope, status, and rule.",
+    "Propose new rules in session patch.md; apply only after user approval."
+   ]
+  },
+  "source": {
+   "description": "A single reusable reference — PDF, image, video, audio, markdown note, or external URL. Items are cataloged in sources/index.md; binaries live under sources/files/. The sources/ folder is a type.directory container with content_type: source. Full protocol: users/<principal>/types/source/README.md\n",
+   "agent_protocol": [
+    "Sources live in a type.directory container (sources/) — read sources/instance.yaml first.",
+    "Save binaries to sources/files/<group>/<descriptive-name>.<ext> — never at sources/ root.",
+    "Add a catalog entry to sources/index.md for every reusable file or URL.",
+    "Ask user approval before writing to sources/ in a default session.",
+    "Cite path_or_url in session output.md, trace.md, or patch.md when the resource informed work.",
+    "Session-only drafts stay in the session folder until user approves promotion."
+   ]
+  },
+  "task": {
+   "agent_protocol": [
+    "Tasks live in a type.directory container (tasks/) — read tasks/instance.yaml first.",
+    "Each task is a folder with instance.yaml (type: task) and description.md.",
+    "Register new tasks in tasks/index.md and parent project instance.yaml fields.tasks when present.",
+    "When picking up a task, set status to in_progress and link the working session id.",
+    "Propose new tasks in session patch.md; apply only after user approval."
+   ]
+  },
+  "type_package": {
+   "description": "Living container for a registered type — schema, protocol, templates, and workflows."
+  },
+  "workflow": {
+   "agent_protocol": [
+    "Workflows live in a type.directory container (workflows/) — read workflows/instance.yaml first.",
+    "Each workflow is a folder with instance.yaml (type: workflow) and core markdown files.",
+    "Register new workflows in parent project or personal instance.yaml fields.workflows.",
+    "Sessions invoke workflows via workflow_id, workflow path, or auto-resolution at compile time."
+   ]
+  }
+ }
+}

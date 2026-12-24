@@ -15,9 +15,11 @@ to its type's home; the principal's registry, types, connectors, knowledge
 base and activity move into `setup/` and `items/`. Moved items get `in`
 (§1.3), sessions get `<slug>.` ids, `protocol:` goes, path fields and
 markdown links outside session folders follow the move, catalogs merge, and
-the principal's type packages get §1.2's changes. It lists every reference to
-a moved path it does not rewrite, prints counts, and writes nothing in the
-Jah (only the plan file named by `--out`).
+the principal's type packages get §1.2's changes. Prose the switch changed in
+a starter type (prose_before_switch.json, from make_prose.py) is replaced
+when it is still the old starter text, else kept and listed. It lists every
+reference to a moved path it does not rewrite, prints counts, and writes
+nothing in the Jah (only the plan file named by `--out`).
 
 **apply** refuses when anything it touches changed since `plan` or a target
 exists. It renames (no copying), rewrites, writes the new declarations,
@@ -82,6 +84,9 @@ MEMBERSHIP_KEYS = ("main_instance", "project", "about")
 PATH_KEYS = frozenset({"canonical_path", "grounded_in", "dependencies", "storage"})
 NEW_TYPES = ("items", "setup", "knowledge", "act", "issue")
 CONTEXT_ITEMS_FIELD = "items:\n  storage: items.yaml\n  derived: true\n"
+# The starter types' prose before the switch, for the keys whose text changed in it
+# (written by make_prose.py from the bootstrap diff; read here, so no git at run time).
+PROSE_FILE = Path(__file__).resolve().parent / "prose_before_switch.json"
 
 # §1.2's changes to the starter types, applied to the principal's own packages
 # (each only where the package has the field; nothing else in them changes).
@@ -214,6 +219,15 @@ def _seed_ids(text: str, principal: str) -> str:
     """`id: <x>.seed` becomes `id: <x>.<principal>` (as init_jah.py does)."""
     pattern = re.compile(r"^(?P<head>\s*id:\s*)(?P<q>[\"']?)(?P<base>[A-Za-z0-9_.-]+)\.seed(?P=q)\s*$", re.M)
     return pattern.sub(lambda m: f"{m.group('head')}{m.group('q')}{m.group('base')}.{principal}{m.group('q')}", text)
+
+
+def _prose_table() -> dict[str, dict]:
+    try:
+        data = json.loads(PROSE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    types = data.get("types") if isinstance(data, dict) else None
+    return types if isinstance(types, dict) else {}
 
 
 def _system_version() -> str:
@@ -374,6 +388,9 @@ class _Planner:
         self.store_moved: dict[str, str] = {}
         self.principal_fields: list[str] = []
         self.texts: dict[str, str] = {}
+        self.prose = _prose_table()
+        self.prose_replaced: list[tuple[str, str]] = []
+        self.prose_kept: list[tuple[str, str]] = []
         self._load_seeds()
 
     # -- types and homes
@@ -936,6 +953,8 @@ class _Planner:
             tfile = self.proot / old / "type.yaml"
             if str(key) in TYPE_PATCHES and tfile.is_file():
                 self._patch_type(str(key), tfile)
+            if str(key) in self.prose and tfile.is_file():
+                self._prose(str(key), tfile)
         seed_reg = (BOOTSTRAP / "registry.seed.yaml").read_text(encoding="utf-8")
         types_home = self.fields_of["types"].rel
         for name in NEW_TYPES:
@@ -1024,6 +1043,28 @@ class _Planner:
                     edits.append({"op": "substitute", "path": path, "old": old, "new": new})
             else:
                 self.warn(f"{rel}: no {'.'.join(path)}; session layout pattern not changed")
+        if edits:
+            self._edit(rel, "yaml", edits)
+
+    def _prose(self, key: str, tfile: Path) -> None:
+        """Prose the switch changed in the starter type: still the old bootstrap text → the current
+        text; anything else is the principal's own and is kept, and listed for review."""
+        boot_path = BOOTSTRAP / "types" / key / "type.yaml"
+        if not boot_path.is_file():
+            return
+        boot = boot_path.read_text(encoding="utf-8")
+        current = yaml.safe_load(boot) or {}
+        data = _read_yaml(tfile)
+        rel = tfile.relative_to(self.proot).as_posix()
+        edits: list[dict] = []
+        for name, old in self.prose[key].items():
+            if name not in data or name not in current or data[name] == current[name]:
+                continue
+            if data[name] == old:
+                edits.append({"op": "replace", "path": [name], "text": yamltext.block_text(boot, [name])})
+                self.prose_replaced.append((rel, name))
+            else:
+                self.prose_kept.append((rel, name))
         if edits:
             self._edit(rel, "yaml", edits)
 
@@ -1400,6 +1441,12 @@ class _Planner:
             text = _read_text(path)
             if text is not None:
                 scan(text, path.relative_to(self.root).as_posix(), "outside users/", False)
+        for rel, key in self.prose_kept:
+            new_rel = self.map_rel(rel, self.moved_src)
+            text = self.texts.get(new_rel) or _read_text(self.proot / rel) or ""
+            line = next((n for n, t in enumerate(text.splitlines(), 1) if re.match(re.escape(key) + r"\s*:", t)), 0)
+            found.append({"file": f"users/{self.principal}/{new_rel}", "line": line, "path": None, "key": key,
+                          "area": "type prose"})
         self.plan.unrewritten = found
 
     def run(self) -> Plan:
@@ -1429,6 +1476,8 @@ class _Planner:
             "removes": len(self.plan.removes),
             "rmdirs": len(self.plan.rmdirs),
             "retired_ids": len(self.plan.retired_ids),
+            "prose_replaced": len(self.prose_replaced),
+            "prose_kept": len(self.prose_kept),
             "undeclared": len(self.plan.undeclared),
             "unrewritten": len(self.plan.unrewritten),
             "unrewritten_by_area": dict(sorted(areas.items())),
@@ -1837,8 +1886,13 @@ def _print_plan(p: Plan, out: Path | None) -> None:
         for s in p.sensitive_sources:
             mark = f"sensitivity: {s['sensitivity']}" if s["sensitivity"] else "not marked"
             print(f"    {s['path']} ({s['context']}): {s['files']} file(s), {mark}")
+    print(f"  type package prose changed by the switch: {c.get('prose_replaced', 0)} replaced (still the old "
+          f"starter text), {c.get('prose_kept', 0)} kept (the principal's own; listed for review)")
+    for r in p.unrewritten:
+        if r["area"] == "type prose":
+            print(f"    {r['file']}:{r['line']} {r['key']}")
     areas = ", ".join(f"{k} {v}" for k, v in c["unrewritten_by_area"].items()) or "none"
-    print(f"  references to moved paths not rewritten: {c['unrewritten']} ({areas})")
+    print(f"  not rewritten (moved paths named elsewhere; kept prose): {c['unrewritten']} ({areas})")
     outside = sorted({r["file"] for r in p.unrewritten if r["area"] in ("outside users/", "connectors")})
     for f in outside:
         print(f"    {f}")

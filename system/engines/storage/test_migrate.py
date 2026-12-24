@@ -28,57 +28,28 @@ import yaml
 
 import layout
 from fixtures import PRINCIPAL, use_root
-from storage import migrate
+from storage import make_prose, migrate
 
 CLI = Path(__file__).resolve().parents[1] / "cli.py"
 CLUB = "projects/demo/program/projects/club"
 
 # Every difference between the tool's output and root-v1, with the reading that
-# explains it (A, B, C below). Reported, not patched (switch-plan §0.2).
+# explains it. Reported, not patched (switch-plan §0.2). The step-1 integration
+# settled the first round (A and B: the fixture took the tool's output; C: §1.2
+# widened to the starter types' prose, see make_prose.py).
 #
-# A. New type packages: the tool copies the whole bootstrap package (type.yaml and
-#    README.md); root-v1's hold only type.yaml (S1: "S2 writes the READMEs"). The
-#    type_package type declares `readme: README.md` as a required field, and a new
-#    principal gets the README from init_jah.py; reading: the tool's side.
-# B. The `items` and `setup` declarations and their homes' instance.yaml: the tool
-#    writes S2's seeds (`items.seed/`, `setup.seed/`, the same files init_jah.py
-#    writes, ids made the principal's); root-v1 has S1's own wording (S1: "S2's seeds
-#    will word them differently"). §1.2: init_jah.py and the migration create each
-#    one; reading: the tool's side, the fixture takes the seeds' text.
-# C. Prose in the principal's own type packages: the tool makes §1.2's changes only
-#    (fields, role, sensitivity, optional_fields, the session pattern) and leaves
-#    every description and agent_protocol line as it was (S7 brief: "their other
-#    content … untouched"); root-v1 took the bootstrap text. Reading: the tool's side
-#    by the brief, but the untouched lines now name removed fields (page: "about";
-#    task: "fields.tasks"; workflow: "fields.workflows"), so the coordinator may
-#    prefer to widen §1.2 to those lines.
+# D. The widened rule replaces every prose key the switch changed in a starter type
+#    while the principal's value is still the old starter text. Derived from the
+#    bootstrap diff (prose_before_switch.json), that is 14 keys in 11 types, not
+#    the six named at the integration; root-v0 holds the old text unchanged in three
+#    of the extra ones, so the tool writes the current text where root-v1 kept the
+#    old: interface.agent_protocol, preference.agent_protocol, type_package.description.
+#    Reading: the tool's side (the rule as worded, keys from the diff); root-v1 would
+#    take the current bootstrap text for these three, as it did for page, task and workflow.
 KNOWN_DIFFERENCES = {
-    "only in the tool: setup/types/act/README.md": "A",
-    "only in the tool: setup/types/items/README.md": "A",
-    "only in the tool: setup/types/knowledge/README.md": "A",
-    "only in the tool: setup/types/setup/README.md": "A",
-    "items/instance.yaml: description differs": "B",
-    "items/activity/instance.yaml: description differs": "B",
-    "items/issues/instance.yaml: description differs": "B",
-    "items/knowledge/instance.yaml: description differs": "B",
-    "items/knowledge/instance.yaml: instances differs": "B",
-    "items/pages/instance.yaml: description differs": "B",
-    "items/pages/instance.yaml: instances differs": "B",
-    "items/sessions/instance.yaml: description differs": "B",
-    "items/sources/instance.yaml: description differs": "B",
-    "items/tasks/instance.yaml: description differs": "B",
-    "setup/instance.yaml: description differs": "B",
-    "setup/interfaces/instance.yaml: description differs": "B",
-    "setup/preferences/instance.yaml: description differs": "B",
-    "setup/rules/instance.yaml: description differs": "B",
-    "setup/types/instance.yaml: description differs": "B",
-    "setup/workflows/instance.yaml: description differs": "B",
-    "setup/types/principal/type.yaml: description differs": "C",
-    "setup/types/personal/type.yaml: description differs": "C",
-    "setup/types/project/type.yaml: description differs": "C",
-    "setup/types/page/type.yaml: agent_protocol differs": "C",
-    "setup/types/task/type.yaml: agent_protocol differs": "C",
-    "setup/types/workflow/type.yaml: agent_protocol differs": "C",
+    "setup/types/interface/type.yaml: agent_protocol differs": "D",
+    "setup/types/preference/type.yaml: agent_protocol differs": "D",
+    "setup/types/type_package/type.yaml: description differs": "D",
 }
 
 
@@ -239,10 +210,47 @@ class MeetRootV1Test(MigrateTestCase):
         self.assertEqual({s["new"] for s in planned.sessions},
                          {"session.demo.2026-12-22-001", "session.club.2026-12-20-001"})
 
+    def test_starter_prose_the_switch_changed(self) -> None:
+        self.edit("types/workflow/type.yaml", "agent_protocol:\n", "agent_protocol:\n  - \"My own line.\"\n")
+        planned, _ = self.plan_and_apply()
+        boot = Path(migrate.BOOTSTRAP) / "types"
+        for name, key in (("page", "agent_protocol"), ("personal", "description"), ("project", "description"),
+                          ("task", "agent_protocol")):
+            current = yaml.safe_load((boot / name / "type.yaml").read_text(encoding="utf-8"))[key]
+            self.assertEqual(self.yaml_at(f"setup/types/{name}/type.yaml")[key], current, name)
+        kept = {(r["file"], r["key"]) for r in planned.unrewritten if r["area"] == "type prose"}
+        self.assertEqual(kept, {("users/test/setup/types/principal/type.yaml", "description"),
+                                ("users/test/setup/types/interface/type.yaml", "description"),
+                                ("users/test/setup/types/workflow/type.yaml", "agent_protocol")})
+        self.assertEqual(self.yaml_at("setup/types/workflow/type.yaml")["agent_protocol"][0], "My own line.")
+        line = next(r["line"] for r in planned.unrewritten if r["area"] == "type prose" and r["key"] == "description"
+                    and "principal" in r["file"])
+        self.assertTrue((self.p / "setup/types/principal/type.yaml").read_text(encoding="utf-8")
+                        .splitlines()[line - 1].startswith("description:"))
+
     def test_refuses_the_new_layout(self) -> None:
         ref = self.reference().parents[1]
         with self.assertRaisesRegex(migrate.MigrateError, "already on the new layout"):
             migrate.plan(ref)
+
+
+class ProseTableTest(unittest.TestCase):
+    """prose_before_switch.json: what make_prose.py derives from the bootstrap diff."""
+
+    def test_every_recorded_key_still_differs_from_the_bootstrap(self) -> None:
+        table = json.loads(migrate.PROSE_FILE.read_text(encoding="utf-8"))
+        self.assertEqual(table["before"], make_prose.BEFORE)
+        for name, keys in table["types"].items():
+            current = yaml.safe_load((Path(migrate.BOOTSTRAP) / "types" / name / "type.yaml").read_text(encoding="utf-8"))
+            for key, old in keys.items():
+                with self.subTest(type=name, key=key):
+                    self.assertNotEqual(current[key], old)
+
+    @unittest.skipUnless(
+        subprocess.run(["git", "-C", str(make_prose.REPO), "cat-file", "-e", make_prose.BEFORE + "^{commit}"],
+                       capture_output=True).returncode == 0, "git history with the pre-switch commit not available")
+    def test_the_file_is_what_the_diff_gives(self) -> None:
+        self.assertEqual(migrate.PROSE_FILE.read_text(encoding="utf-8"), make_prose.render(make_prose.build()))
 
 
 class UndeclaredTest(MigrateTestCase):
