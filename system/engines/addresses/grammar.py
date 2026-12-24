@@ -25,7 +25,7 @@ BLOCK_ID_RE = re.compile(r"[a-z0-9]{4}")
 # `<type>.<name>`: a type key (lowercase, `-` and `_` allowed) and a name.
 INSTANCE_ID_RE = re.compile(r"[a-z][a-z0-9_-]*\.[A-Za-z0-9][A-Za-z0-9._-]*")
 
-# Field names as instances write them (`about`, `title`, `main_instance`).
+# Field names as instances write them (`in`, `title`, `trace`).
 FIELD_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 
 # A trailing `:<start>-<end>`.

@@ -1,4 +1,4 @@
-"""activity/current.py on the shared fixture: rebuild, apply, save, record_act, advance_seen."""
+"""activity.current on the shared fixture: rebuild, apply, save, record_act, advance_seen."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 import yaml
-from fixtures import RootTestCase, old_layout_only
+from fixtures import RootTestCase, selected_layout
 
 from activity import current as cur
 from activity import store
@@ -19,15 +19,17 @@ from activity.model import Act
 
 ENGINES = Path(__file__).resolve().parents[1]
 
+# Where the activity store is in each layout (the code finds it through layout.store_named).
+ACTIVITY = {"v0": "activity", "v1": "items/activity"}[selected_layout()]
+
 
 def act(op: str, n: int = 1, **fields) -> Act:
     return Act(id=f"2026-12-23.{n}", t="2026-12-23T09:00:00-03:00", actor="principal", via="writer@mac", op=op, fields=fields)
 
 
-@old_layout_only
 class RebuildTest(RootTestCase):
     def fixture_current(self) -> dict:
-        path = self.principal_root / "activity" / "current.yaml"
+        path = self.principal_root / ACTIVITY / "current.yaml"
         return yaml.safe_load(path.read_text(encoding="utf-8"))
 
     def test_rebuild_equals_the_fixture_apart_from_seen(self) -> None:
@@ -133,7 +135,6 @@ class ApplyTest(unittest.TestCase):
         self.assertEqual(present["views"], {})
 
 
-@old_layout_only
 class RecordTest(RootTestCase):
     def test_record_act_appends_and_applies(self) -> None:
         written = cur.record_act({"actor": "jah", "via": "codex", "op": "open", "at": "page.demo-notes", "view": "mac.side"})
@@ -186,7 +187,6 @@ for i in range(count):
 """
 
 
-@old_layout_only
 class ConcurrentRecordTest(RootTestCase):
     def test_current_follows_record_order(self) -> None:
         start = time.time() + 1.5

@@ -4,7 +4,7 @@ import json
 import unittest
 from datetime import date, datetime
 
-from fixtures import RootTestCase, old_layout_only
+from fixtures import RootTestCase, selected_layout
 
 from activity.model import (
     AGENT_OPS,
@@ -17,6 +17,9 @@ from activity.model import (
     parse_act_id,
     validate_act,
 )
+
+# Where the activity store is in each layout (the code finds it through layout.store_named).
+ACTIVITY = {"v0": "activity", "v1": "items/activity"}[selected_layout()]
 
 
 def act(op: str, **fields: object) -> Act:
@@ -186,12 +189,11 @@ class ValidateTest(unittest.TestCase):
                 self.assertTrue(any(needle in i for i in issues), issues)
 
 
-@old_layout_only
 class FixtureRecordTest(RootTestCase):
     """The shared fixture's record follows the model: valid acts, ids that name their files."""
 
     def test_fixture_acts(self) -> None:
-        files = sorted((self.principal_root / "activity").glob("*.jsonl"))
+        files = sorted((self.principal_root / ACTIVITY).glob("*.jsonl"))
         self.assertEqual([f.stem for f in files], ["2026-12-20", "2026-12-21", "2026-12-22"])
         ops = set()
         for path in files:

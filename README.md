@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.19** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.20** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.20 (2026-12-24)
+- Storage switch S6: the id index, pages, interfaces, permissions, activity and the daemon find files through layout.py on both layouts; sensitivity comes from layout.is_sensitive and daemon.json lives in the machine folder.
+
 ### 0.8.19 (2026-12-24)
 - Storage switch S4: new-session, compile-context, archive and instances find files through layout.py on both layouts; sessions get ids per context on the new layout; personal type-scoped workflows are offered only for their type or by id.
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.16 (2026-12-24)
 - Storage switch S3 (web): the web app builds no path; POST /api/pages in the client and the mock (idempotent Now page); tree nodes carry kind, in and virtual; the project of an instance comes from in; mock, fixtures, dev pages and tests on the new layout and session ids
-
-### 0.8.15 (2026-12-24)
-- Storage switch S2 (bootstrap and docs): new principals get the new layout (items.seed, setup.seed, registry seed with items, setup, knowledge, act, issue); init_jah.py refuses an existing principal, honours JAH_ROOT and never deletes; every agent doc, interface.md, api.md (tree, POST /api/pages, session ids, daemon.json), READMEs, CLAUDE.md and the Cursor rule describe the new layout
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

@@ -2,9 +2,11 @@
 """The daemon's two credentials (system/interface/api.md).
 
 - **Agent:** `Authorization: Bearer <agent_token>`, the token `serve.py` writes
-  to `users/<id>/activity/daemon.json`. Hooks and the MCP server use it. It may
-  read, append `AGENT_OPS` through `/api/act`, move `seen` and attribute
-  writes. It can never accept, reject or answer.
+  to `daemon.json` in this machine's state folder, `env.machine_dir()`
+  (`activity.store.daemon_file()`), outside the repo and the principal's tree.
+  Hooks and the MCP server use it. It may read, append `AGENT_OPS` through
+  `/api/act`, move `seen` and attribute writes. It can never accept, reject
+  or answer.
 - **UI:** the cookie `jah_ui` (HttpOnly, SameSite=Strict), set only by
   `GET /open?key=<one-time key>`. The key lives in memory and is never written
   to disk. The cookie covers page loads, `<img>` and `/ws`.

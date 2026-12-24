@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""The activity store: append and read acts in `users/<id>/activity/`.
+"""The activity store: append and read acts in the principal's activity store.
 
-The record is one file per day, `YYYY-MM-DD.jsonl`, one act per line, filed by
-the principal's local date of `t`. `append_act` is the only way a line is
-added: it takes the day file's lock, sets `id` (`<date>.<n>`) and `t`,
-validates, and strips content for sensitive targets. Past lines are never
+The store is found through declarations (`layout.store_named("activity")`):
+the `activity` field of the principal's `items` instance on the new layout,
+the principal's own `activity` field before the switch. The record is one
+file per day, `YYYY-MM-DD.jsonl`, one act per line, filed by the principal's
+local date of `t`. `append_act` is the only way a line is added: it takes the
+day file's lock, sets `id` (`<date>.<n>`) and `t`, validates, and strips
+content for sensitive targets (`layout.is_sensitive`). Past lines are never
 rewritten. Spec: system/agent/interface.md (§1 the store, §3 the record).
 
 While the daemon runs it is the only writer; others send their acts through
 its API (`daemon_info()` tells which case holds, `daemon_request()` makes the
-call). With the daemon off, the day file's lock serializes direct writers.
+call). The daemon's `daemon.json` is not in the store: it lives in this
+machine's state folder, `env.machine_dir()` (outside the repo). With the
+daemon off, the day file's lock serializes direct writers.
 """
 
 from __future__ import annotations
@@ -25,9 +30,8 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Iterator
 
-import yaml
-
 import env
+import layout
 from activity.model import (
     CHANGE_OPS,
     PRINCIPAL_OPS,
@@ -49,10 +53,6 @@ STRIPPED_FIELDS = ("before", "after", "diff")
 
 # A non-page file's change carries a unified diff up to this size; above it, a summary only.
 MAX_DIFF_BYTES = 20 * 1024
-
-# Sensitive by place, from the principal root.
-SENSITIVE_FILES = (("personal", "profile.md"),)
-SENSITIVE_FOLDERS = (("personal", "documents"),)
 
 _TAIL_BYTES = 64 * 1024
 
@@ -83,19 +83,30 @@ class DaemonError(RuntimeError):
 # --- where things are ---------------------------------------------------------
 
 
-def activity_dir(principal: str | None = None) -> Path:
-    """`users/<id>/activity/` of the principal (the active one by default).
+class NoActivityStore(LookupError):
+    """The principal declares no activity store (`layout.store_named("activity")` is None)."""
 
-    The folder is the principal's declared `activity` storage field
-    (`activity: {storage: activity/}`), `activity/` when it is not declared.
+
+def activity_dir(principal: str | None = None) -> Path:
+    """The principal's activity store (the active principal by default), found through declarations.
+
+    `layout.store_named("activity")`: the `activity` field of the `items`
+    instance (new layout), or the principal's `activity` field (old layout).
+    Raises `NoActivityStore` (a LookupError) when neither is declared: no
+    folder name is assumed.
     """
-    proot = env.principal_root(principal)
-    storage = "activity/"
-    fields = _read_yaml(proot / "instance.yaml").get("fields")
-    spec = fields.get("activity") if isinstance(fields, dict) else None
-    if isinstance(spec, dict) and isinstance(spec.get("storage"), str) and spec["storage"].strip("/"):
-        storage = spec["storage"]
-    return proot / storage.strip("/")
+    path = layout.store_named("activity", principal=principal)
+    if path is None:
+        raise NoActivityStore(
+            f"the principal {principal or env.active_principal()!r} declares no activity store "
+            "(an `activity` field of `items`, or of the principal before the storage switch)"
+        )
+    return path
+
+
+def daemon_file(principal: str | None = None) -> Path:
+    """Where the running daemon's `daemon.json` is: this machine's state folder, `env.machine_dir()`."""
+    return env.machine_dir(principal) / DAEMON_FILE
 
 
 def day_file(day: date, principal: str | None = None) -> Path:
@@ -104,8 +115,11 @@ def day_file(day: date, principal: str | None = None) -> Path:
 
 
 def day_files(principal: str | None = None) -> list[tuple[date, Path]]:
-    """Every record file, oldest first."""
-    directory = activity_dir(principal)
+    """Every record file, oldest first ([] when the principal declares no activity store)."""
+    try:
+        directory = activity_dir(principal)
+    except NoActivityStore:
+        return []
     if not directory.is_dir():
         return []
     found: list[tuple[date, Path]] = []
@@ -194,13 +208,17 @@ def strip_content(fields: dict, *, principal: str | None = None) -> dict:
 def is_sensitive(address: str, *, principal: str | None = None) -> bool:
     """True when acts about this address may not carry content.
 
-    Sensitive: `personal/profile.md`, anything under `personal/documents/`, a
-    page whose frontmatter sets `sensitivity`, and anything inside a folder
-    whose `instance.yaml` sets `sensitivity` (the folder itself or one above
-    it, up to the principal root). An id target is resolved with
-    `addresses.index.resolve_id`; an id it does not know (or the index not
-    built yet) is decided as not sensitive, and an index that fails is decided
-    as sensitive.
+    Decided by declarations (`layout.is_sensitive`): `sensitivity` set on the
+    instance (an instance.yaml, a page's frontmatter), on the field that
+    declares it (in its owner's instance.yaml or type.yaml), or on any
+    instance.yaml above it, up to the principal root. That covers the
+    profile, everything under personal's `documents`, and every session's
+    `compiled_context.md` (before the switch through personal's declared
+    `profile` and `documents` fields and the session's `compiled_context`
+    field). An id target is resolved with `addresses.index.resolve_id`; an id
+    it does not know (or the index not built yet) is decided as not
+    sensitive, and an index that fails is decided as sensitive. A path that
+    no longer exists is placed through the `moved` store first.
     """
     try:
         target = parse_address(address).target
@@ -220,31 +238,21 @@ def is_sensitive(address: str, *, principal: str | None = None) -> bool:
 
 
 def path_is_sensitive(path: Path, *, principal: str | None = None) -> bool:
-    """The path rules of `is_sensitive`, for a path (absolute, or from the principal root)."""
-    proot = env.principal_root(principal).resolve()
+    """The path rules of `is_sensitive`, for a path (absolute, or from the principal root).
+
+    `layout.is_sensitive` decides, for the active principal's declarations. A
+    relative path that does not exist but moved (the `moved` store) is
+    decided where it lives now.
+    """
+    proot = env.principal_root(principal)
     full = path if path.is_absolute() else proot / path
-    full = full.resolve()
-    try:
-        rel: Path | None = full.relative_to(proot)
-    except ValueError:
-        rel = None
-    if rel is not None:
-        parts = rel.parts
-        if parts in SENSITIVE_FILES:
-            return True
-        if any(parts[: len(place)] == place for place in SENSITIVE_FOLDERS):
-            return True
-    if full.suffix.lower() == ".md" and full.is_file() and _sets_sensitivity(_frontmatter(full)):
-        return True
-    folder = full if full.is_dir() else full.parent
-    while True:
-        if rel is not None and folder == proot:
-            return False
-        if _sets_sensitivity(_read_yaml(folder / "instance.yaml")):
-            return True
-        if rel is None or folder.parent == folder:
-            return False
-        folder = folder.parent
+    if not path.is_absolute() and not full.exists():
+        from addresses.index import moved_path
+
+        moved = moved_path(path.as_posix(), principal)
+        if moved:
+            full = proot / moved
+    return layout.is_sensitive(full)
 
 
 # --- reading ------------------------------------------------------------------
@@ -288,8 +296,8 @@ def get_act(id: str, *, principal: str | None = None) -> Act | None:
 
 
 def daemon_info(*, principal: str | None = None) -> dict | None:
-    """`daemon.json` ({port, pid, agent_token, started}) when its pid is alive, else None."""
-    path = activity_dir(principal) / DAEMON_FILE
+    """`daemon.json` in `env.machine_dir()` ({port, pid, agent_token, started}) when its pid is alive, else None."""
+    path = daemon_file(principal)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -358,40 +366,6 @@ def _as_date(value: date | datetime | str) -> date:
     if isinstance(value, str):
         return date.fromisoformat(value)
     raise ValueError(f"day must be a date, got {type(value).__name__}")
-
-
-def _read_yaml(path: Path) -> dict:
-    try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError, UnicodeDecodeError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def _frontmatter(path: Path) -> dict:
-    try:
-        with path.open("r", encoding="utf-8") as fh:
-            head = fh.read(16 * 1024)
-    except (OSError, UnicodeDecodeError):
-        return {}
-    if not head.startswith("---"):
-        return {}
-    lines = head.splitlines()
-    if not lines or lines[0].strip() != "---":
-        return {}
-    for i, line in enumerate(lines[1:], start=1):
-        if line.strip() == "---":
-            try:
-                data = yaml.safe_load("\n".join(lines[1:i]))
-            except yaml.YAMLError:
-                return {}
-            return data if isinstance(data, dict) else {}
-    return {}
-
-
-def _sets_sensitivity(data: dict) -> bool:
-    value = data.get("sensitivity")
-    return value not in (None, False, "")
 
 
 def _actor_issues(act: Act) -> list[str]:

@@ -43,8 +43,8 @@ class PublishTest(unittest.IsolatedAsyncioTestCase):
     async def test_registered_at_once(self) -> None:
         bus = Bus()
         sub = bus.subscribe()  # not yet iterated
-        bus.publish({"type": "file", "path": "personal/now/2026-12-22.md"})
-        self.assertEqual(await take(sub, 1), [{"type": "file", "path": "personal/now/2026-12-22.md"}])
+        bus.publish({"type": "file", "path": "items/pages/now-2026-12-22.md"})
+        self.assertEqual(await take(sub, 1), [{"type": "file", "path": "items/pages/now-2026-12-22.md"}])
 
     async def test_no_subscribers_is_fine(self) -> None:
         Bus().publish({"type": "current", "current": {}})
@@ -163,7 +163,7 @@ class ChannelTest(unittest.IsolatedAsyncioTestCase):
         new = bus.attach_channel("claude-code")
         codex = bus.attach_channel("codex")
         old_sub, new_sub, codex_sub = bus.subscribe(old), bus.subscribe(new), bus.subscribe(codex)
-        event = {"type": "deliver", "host": "claude-code", "session_id": "session.2026-12-22-001", "text": "Go on."}
+        event = {"type": "deliver", "host": "claude-code", "session_id": "session.demo.2026-12-22-001", "text": "Go on."}
         bus.publish(event)
         self.assertEqual(await take(new_sub, 1), [event])
         self.assertTrue(await nothing_within(old_sub))

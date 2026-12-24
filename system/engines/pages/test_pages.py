@@ -1,12 +1,17 @@
-"""Tests for pages.lib on the shared fixture (and the writer's markdown fixtures, read-only)."""
+"""Tests for pages.lib on the shared fixture, in the layout `JAH_TEST_LAYOUT` selects (and the writer's
+markdown fixtures, read-only). `LinksTest` and `OldLayoutLinksTest` pick their layout.
+"""
 
 from __future__ import annotations
 
 import re
 import unittest
+from datetime import date
 from pathlib import Path
 
-from fixtures import SYSTEM_DIR, RootTestCase, old_layout_only
+import yaml
+
+from fixtures import SYSTEM_DIR, RootTestCase, selected_layout
 
 from activity.model import Act, validate_act
 from addresses.grammar import parse_address
@@ -15,8 +20,11 @@ from pages.lib import (
     apply_act,
     diff_blocks,
     ensure_block_id,
+    is_now,
+    now_id,
     page_dirs,
     page_from_text,
+    page_path,
     parse_blocks,
     read_page,
     write_page,
@@ -24,10 +32,26 @@ from pages.lib import (
 
 WRITER_FIXTURES = SYSTEM_DIR / "interface" / "web" / "src" / "markdown" / "fixtures"
 
+# Each layout's places, from the principal root. `in` is the page's contexts (`about` before the switch).
+PLACES = {
+    "v0": {"issue": "personal/pages/issue-0-thoughts.md", "now": "personal/now/2026-12-22.md",
+           "notes": "projects/demo/pages/demo-notes.md", "pages": "personal/pages",
+           "readme": "types/page/README.md", "in": "about",
+           "page_dirs": ["personal/now", "personal/pages", "projects/demo/pages"],
+           "new": {"page.now-2026-12-23": "personal/now/2026-12-23.md", "page.brand-new": "personal/pages/brand-new.md"}},
+    "v1": {"issue": "items/pages/issue-0-thoughts.md", "now": "items/pages/now-2026-12-22.md",
+           "notes": "items/pages/demo-notes.md", "pages": "items/pages",
+           "readme": "setup/types/page/README.md", "in": "in",
+           "page_dirs": ["items/pages"],
+           "new": {"page.now-2026-12-23": "items/pages/now-2026-12-23.md", "page.brand-new": "items/pages/brand-new.md"}},
+}
+P = PLACES[selected_layout()]
+IN = P["in"]
+
 
 def readme_sample(principal_root: Path) -> str:
     """The file-format sample from the page type's README, as written there."""
-    text = (principal_root / "types" / "page" / "README.md").read_text(encoding="utf-8")
+    text = (principal_root / P["readme"]).read_text(encoding="utf-8")
     match = re.search(r"```markdown\n(.*?)```", text, re.S)
     assert match, "the page README has a ```markdown sample"
     return match.group(1)
@@ -43,7 +67,6 @@ def as_act(fields: dict) -> Act:
                fields=rest)
 
 
-@old_layout_only
 class FormatTest(RootTestCase):
     def test_readme_sample_parses_into_the_right_blocks(self) -> None:
         page = page_from_text(readme_sample(self.principal_root))
@@ -66,20 +89,19 @@ class FormatTest(RootTestCase):
 
     def test_readme_sample_writes_back_unchanged(self) -> None:
         sample = readme_sample(self.principal_root)
-        path = self.principal_root / "personal" / "pages" / "readme-sample.md"
+        path = self.principal_root / P["pages"] / "readme-sample.md"
         path.write_text(sample, encoding="utf-8")
         page = read_page(path)
         write_page(path, page.frontmatter, page.body)
         self.assertEqual(path.read_bytes(), sample.encode("utf-8"))
         # A fresh file (nothing to keep) is written the same way for this frontmatter.
-        fresh = self.principal_root / "personal" / "pages" / "fresh.md"
+        fresh = self.principal_root / P["pages"] / "fresh.md"
         write_page(fresh, page.frontmatter, page.body)
         self.assertEqual(read_page(fresh).frontmatter, page.frontmatter)
         self.assertEqual(read_page(fresh).body, page.body)
 
     def test_fixture_pages_write_back_unchanged(self) -> None:
-        for rel in ("personal/pages/issue-0-thoughts.md", "personal/now/2026-12-22.md",
-                    "projects/demo/pages/demo-notes.md"):
+        for rel in (P["issue"], P["now"], P["notes"]):
             with self.subTest(page=rel):
                 path = self.principal_root / rel
                 before = path.read_bytes()
@@ -88,7 +110,7 @@ class FormatTest(RootTestCase):
                 self.assertEqual(path.read_bytes(), before)
 
     def test_now_title_stays_a_string(self) -> None:
-        page = read_page(self.principal_root / "personal" / "now" / "2026-12-22.md")
+        page = read_page(self.principal_root / P["now"])
         self.assertEqual(page.frontmatter["title"], "2026-12-22")
         self.assertEqual([b.block_id for b in page.blocks], ["n7c1", "n8d2"])
 
@@ -99,7 +121,7 @@ class FormatTest(RootTestCase):
         self.assertTrue(files)
         for source in files:
             with self.subTest(fixture=source.name):
-                path = self.principal_root / "personal" / "pages" / source.name
+                path = self.principal_root / P["pages"] / source.name
                 path.write_bytes(source.read_bytes())
                 page = read_page(path)
                 write_page(path, page.frontmatter, page.body)
@@ -127,7 +149,7 @@ class FormatTest(RootTestCase):
         self.assertEqual(kinds.count("code"), 2)
 
     def test_changed_frontmatter_rewrites_only_that_key(self) -> None:
-        path = self.principal_root / "personal" / "pages" / "issue-0-thoughts.md"
+        path = self.principal_root / P["issue"]
         before = path.read_text(encoding="utf-8")
         page = read_page(path)
         frontmatter = dict(page.frontmatter, title="Issue 0 — notes")
@@ -138,31 +160,38 @@ class FormatTest(RootTestCase):
     def test_comments_survive_a_frontmatter_change(self) -> None:
         if not WRITER_FIXTURES.is_dir():
             self.skipTest("the writer's markdown fixtures are not in this checkout")
-        path = self.principal_root / "personal" / "pages" / "foreign-style.md"
+        path = self.principal_root / P["pages"] / "foreign-style.md"
         path.write_bytes((WRITER_FIXTURES / "foreign-style.md").read_bytes())
         page = read_page(path)
-        write_page(path, dict(page.frontmatter, about={"project.demo": "all"}), page.body)
+        write_page(path, dict(page.frontmatter, **{IN: {"project.demo": "all"}}), page.body)
         text = path.read_text(encoding="utf-8")
         self.assertTrue(text.startswith("---\n# A comment the writer keeps.\nid: page.foreign-style\n"))
         self.assertIn('title: "Written elsewhere"\n', text)
-        self.assertIn("about:\n  project.demo: all\n---\n", text)
+        self.assertIn(f"{IN}:\n  project.demo: all\n---\n", text)
         self.assertEqual(read_page(path).body, page.body)
 
-    def test_about_map(self) -> None:
+    def test_about_map_reads_in(self) -> None:
         pr = self.principal_root
-        self.assertEqual(about_map(read_page(pr / "personal/pages/issue-0-thoughts.md")), {"project.demo": ["k3f9"]})
-        self.assertEqual(about_map(read_page(pr / "projects/demo/pages/demo-notes.md")), {"project.demo": "all"})
-        self.assertEqual(about_map(read_page(pr / "personal/now/2026-12-22.md")), {})
+        self.assertEqual(about_map(read_page(pr / P["issue"])), {"project.demo": ["k3f9"]})
+        self.assertEqual(about_map(read_page(pr / P["notes"])), {"project.demo": "all"})
+        self.assertEqual(about_map(read_page(pr / P["now"])), {})
+        # `in` may be a list (each context whole), and it wins over `about`.
+        self.assertEqual(about_map(page_from_text("---\nid: page.x\nin: [project.demo, project.club]\n---\n")),
+                         {"project.demo": "all", "project.club": "all"})
+        self.assertEqual(about_map(page_from_text("---\nid: page.x\nin: project.demo\nabout: {project.club: all}\n---\n")),
+                         {"project.demo": "all"})
+        # `about` is the old layout's field only.
+        only_about = page_from_text("---\nid: page.x\nabout: {project.demo: all}\n---\n")
+        self.assertEqual(about_map(only_about), {"project.demo": "all"} if IN == "about" else {})
 
     def test_page_dirs(self) -> None:
         rels = [p.relative_to(self.principal_root).as_posix() for p in page_dirs()]
-        self.assertEqual(rels, ["personal/now", "personal/pages", "projects/demo/pages"])
+        self.assertEqual(rels, P["page_dirs"])
 
 
-@old_layout_only
 class BlockIdTest(RootTestCase):
     def test_a_block_earns_an_id_at_the_end_of_its_line(self) -> None:
-        page = read_page(self.principal_root / "projects/demo/pages/demo-notes.md")
+        page = read_page(self.principal_root / P["notes"])
         open_item = next(b for b in page.blocks if b.text == "open a page in the writer")
         body, block_id = ensure_block_id(page, open_item.index)
         self.assertRegex(block_id, r"^[a-z0-9]{4}$")
@@ -174,7 +203,7 @@ class BlockIdTest(RootTestCase):
         self.assertEqual(again.blocks[open_item.index].text, "open a page in the writer")
 
     def test_a_block_with_an_id_keeps_it(self) -> None:
-        page = read_page(self.principal_root / "projects/demo/pages/demo-notes.md")
+        page = read_page(self.principal_root / P["notes"])
         index = next(b.index for b in page.blocks if b.block_id == "d1a2")
         self.assertEqual(ensure_block_id(page, index), (page.body, "d1a2"))
 
@@ -191,11 +220,10 @@ class BlockIdTest(RootTestCase):
             ensure_block_id(page, 9)
 
 
-@old_layout_only
 class DiffTest(RootTestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.path = self.principal_root / "projects/demo/pages/demo-notes.md"
+        self.path = self.principal_root / P["notes"]
         self.text = self.path.read_text(encoding="utf-8")
         self.before = read_page(self.path)
 
@@ -260,7 +288,7 @@ class DiffTest(RootTestCase):
         old = "- a\n  - a1\n- b ^bbbb\n  - b1\n  - b2\n- c\n"
         new = "- a\n  - a1\n  - b1\n  - b2\n- c\n- b ^bbbb\n"
         acts = diff_blocks(self.after(old), self.after(new))
-        self.assertEqual(acts, [{"op": "move", "at": "projects/demo/pages/demo-notes.md#^bbbb", "before": 2, "after": 5}])
+        self.assertEqual(acts, [{"op": "move", "at": P["notes"] + "#^bbbb", "before": 2, "after": 5}])
 
     def test_indenting_an_item_is_a_move_with_depths(self) -> None:
         new = self.text.replace("- Collect feedback after the walk ^d3b4", "- Collect feedback after the walk ^d3b4")
@@ -270,7 +298,7 @@ class DiffTest(RootTestCase):
                                  "depth_before": 1, "depth_after": 2}])
 
     def test_a_ticked_box_is_an_edit_of_the_line(self) -> None:
-        path = self.principal_root / "personal/pages/issue-0-thoughts.md"
+        path = self.principal_root / P["issue"]
         old = read_page(path)
         new = page_from_text(path.read_text(encoding="utf-8").replace("> - [ ] ask about the date", "> - [x] ask about the date"), path)
         acts = diff_blocks(old, new)
@@ -300,7 +328,7 @@ class DiffTest(RootTestCase):
         acts = diff_blocks(self.before, self.after(new))
         self.assertEqual(acts, [
             {"op": "rename", "at": "page.demo-notes", "before": "Demo notes", "after": "Demo walk notes"},
-            {"op": "edit", "at": "page.demo-notes#about", "before": {"project.demo": "all"},
+            {"op": "edit", "at": f"page.demo-notes#{IN}", "before": {"project.demo": "all"},
              "after": {"project.demo": ["d1a2"]}},
         ])
         self.check_valid(acts)
@@ -308,13 +336,12 @@ class DiffTest(RootTestCase):
     def test_a_new_page_is_a_create_and_inserts(self) -> None:
         acts = diff_blocks(None, self.before)
         self.assertEqual(acts[0], {"op": "create", "at": "page.demo-notes", "after": {
-            "type": "page", "title": "Demo notes", "created": "2026-12-20T15:30-03:00", "about": {"project.demo": "all"}}})
+            "type": "page", "title": "Demo notes", "created": "2026-12-20T15:30-03:00", IN: {"project.demo": "all"}}})
         self.assertEqual([a["op"] for a in acts[1:]], ["insert"] * len(self.before.blocks))
         self.assertEqual(acts[2]["at"], "page.demo-notes#^d3b4")
         self.check_valid(acts)
 
 
-@old_layout_only
 class ApplyTest(RootTestCase):
     """Applying the one act a change makes turns the old page into the new one."""
 
@@ -328,7 +355,7 @@ class ApplyTest(RootTestCase):
         return acts
 
     def test_round_trips(self) -> None:
-        rel = "projects/demo/pages/demo-notes.md"
+        rel = P["notes"]
         base = (self.principal_root / rel).read_text(encoding="utf-8")
         cases = {
             "edit with id": base.replace("Outline the demo flow", "Outline the whole demo"),
@@ -345,7 +372,7 @@ class ApplyTest(RootTestCase):
                 self.round_trip(rel, base, new_text)
 
     def test_round_trip_inside_a_callout(self) -> None:
-        rel = "personal/pages/issue-0-thoughts.md"
+        rel = P["issue"]
         base = (self.principal_root / rel).read_text(encoding="utf-8")
         for name, new_text in {
             "tick": base.replace("> - [ ] ask about the date", "> - [x] ask about the date"),
@@ -356,7 +383,7 @@ class ApplyTest(RootTestCase):
                 self.round_trip(rel, base, new_text)
 
     def test_an_accepted_suggestion_changes_only_its_block(self) -> None:
-        path = self.principal_root / "personal/pages/issue-0-thoughts.md"
+        path = self.principal_root / P["issue"]
         before = path.read_text(encoding="utf-8")
         # The shape of the record's suggestion 2026-12-22.9.
         apply_act({"op": "edit", "at": "page.issue-0-thoughts#^k3f9", "before": "a trajectory, not a description",
@@ -364,13 +391,13 @@ class ApplyTest(RootTestCase):
         self.assertEqual(path.read_text(encoding="utf-8"),
                          before.replace("not a description ^k3f9", "not a subject description ^k3f9"))
 
-    def test_an_about_suggestion_sets_the_field(self) -> None:
-        path = self.principal_root / "personal/now/2026-12-22.md"
+    def test_an_in_suggestion_sets_the_field(self) -> None:
+        path = self.principal_root / P["now"]
         before = path.read_text(encoding="utf-8")
         # The shape of the record's suggestion 2026-12-22.8.
-        apply_act({"op": "edit", "at": "page.now-2026-12-22#about", "before": None, "after": {"project.demo": ["n7c1"]}})
+        apply_act({"op": "edit", "at": f"page.now-2026-12-22#{IN}", "before": None, "after": {"project.demo": ["n7c1"]}})
         page = read_page(path)
-        self.assertEqual(page.frontmatter["about"], {"project.demo": ["n7c1"]})
+        self.assertEqual(page.frontmatter[IN], {"project.demo": ["n7c1"]})
         self.assertEqual(page.frontmatter["title"], "2026-12-22")
         self.assertTrue(path.read_text(encoding="utf-8").startswith(before.split("---\n")[0] + "---\nid: page.now-2026-12-22\n"))
         self.assertIn('title: "2026-12-22"\n', path.read_text(encoding="utf-8"))
@@ -380,13 +407,117 @@ class ApplyTest(RootTestCase):
         with self.assertRaises(ValueError):
             apply_act({"op": "edit", "at": "page.issue-0-thoughts#^k3f9", "before": "something else", "after": "x"})
         with self.assertRaises(ValueError):
-            apply_act({"op": "edit", "at": "page.issue-0-thoughts#about", "before": None, "after": {"project.demo": "all"}})
+            apply_act({"op": "edit", "at": f"page.issue-0-thoughts#{IN}", "before": None, "after": {"project.demo": "all"}})
         with self.assertRaises(LookupError):
             apply_act({"op": "edit", "at": "page.issue-0-thoughts#^zzzz", "before": None, "after": "x"})
 
     def test_rename(self) -> None:
         apply_act({"op": "rename", "at": "page.demo-notes", "before": "Demo notes", "after": "Demo walk"})
-        self.assertEqual(read_page(self.principal_root / "projects/demo/pages/demo-notes.md").frontmatter["title"], "Demo walk")
+        self.assertEqual(read_page(self.principal_root / P["notes"]).frontmatter["title"], "Demo walk")
+
+
+class WherePagesLiveTest(RootTestCase):
+    def test_now_ids(self) -> None:
+        self.assertEqual(now_id(), "page.now-2026-12-22")  # by env.now()
+        self.assertEqual(now_id(date(2026, 1, 2)), "page.now-2026-01-02")
+        self.assertTrue(is_now("page.now-2026-12-22"))
+        self.assertFalse(is_now("page.demo-notes"))
+        self.assertFalse(is_now("page.now-"))
+        self.assertFalse(is_now(None))
+
+    def test_page_path(self) -> None:
+        rel = lambda path: path.relative_to(self.principal_root).as_posix()  # noqa: E731
+        self.assertEqual(rel(page_path("page.now-2026-12-22")), P["now"])
+        self.assertEqual(rel(page_path("page.demo-notes")), P["notes"])
+        for page_id, expected in P["new"].items():
+            with self.subTest(page=page_id):
+                self.assertEqual(rel(page_path(page_id)), expected)
+        with self.assertRaises(ValueError):
+            page_path("context.demo")
+
+
+def _items(path: Path) -> dict:
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def _listed(path: Path, page_id: str) -> list[dict]:
+    return [e for e in _items(path).get("pages", []) if e["id"] == page_id]
+
+
+class LinksTest(RootTestCase):
+    """A page write that creates a page or changes its `in` rebuilds the contexts' items.yaml (new layout)."""
+
+    layout = "v1"
+
+    def setUp(self) -> None:
+        super().setUp()
+        import layout
+
+        self.layout_module = layout
+        self.demo = self.principal_root / "projects/demo/items.yaml"
+        self.club = self.principal_root / "projects/demo/program/projects/club/items.yaml"
+        self.personal = self.principal_root / "personal/items.yaml"
+
+    def assert_current(self) -> None:
+        self.assertEqual(self.layout_module.stale_items(), [])
+
+    def test_a_new_page_is_listed_in_its_context(self) -> None:
+        path = page_path("page.brand-new")
+        write_page(path, {"id": "page.brand-new", "type": "page", "title": "Brand new", "in": ["project.demo"]}, "- one\n")
+        self.assertEqual(_listed(self.demo, "page.brand-new"),
+                         [{"id": "page.brand-new", "path": "items/pages/brand-new.md", "title": "Brand new"}])
+        self.assert_current()
+
+    def test_a_new_page_with_no_in_is_listed_in_personal(self) -> None:
+        path = page_path("page.loose")
+        write_page(path, {"id": "page.loose", "type": "page", "title": "Loose"}, "- one\n")
+        self.assertEqual(len(_listed(self.personal, "page.loose")), 1)
+        self.assertEqual(_listed(self.demo, "page.loose"), [])
+        self.assert_current()
+
+    def test_changing_in_moves_the_listing(self) -> None:
+        path = self.principal_root / "items/pages/demo-notes.md"
+        page = read_page(path)
+        write_page(path, dict(page.frontmatter, **{"in": {"project.club": "all"}}), page.body)
+        self.assertEqual(_listed(self.demo, "page.demo-notes"), [])
+        self.assertEqual(len(_listed(self.club, "page.demo-notes")), 1)
+        self.assert_current()
+
+    def test_an_accepted_in_suggestion_moves_the_listing(self) -> None:
+        apply_act({"op": "edit", "at": "page.now-2026-12-22#in", "before": None, "after": {"project.demo": ["n7c1"]}})
+        self.assertEqual(len(_listed(self.demo, "page.now-2026-12-22")), 1)
+        self.assertEqual(_listed(self.personal, "page.now-2026-12-22"), [])
+        self.assert_current()
+
+    def test_a_new_title_is_relisted(self) -> None:
+        apply_act({"op": "rename", "at": "page.demo-notes", "before": "Demo notes", "after": "Demo walk"})
+        self.assertEqual(_listed(self.demo, "page.demo-notes")[0]["title"], "Demo walk")
+        self.assert_current()
+
+    def test_a_body_change_leaves_items_yaml_alone(self) -> None:
+        before = {path: path.read_bytes() for path in (self.demo, self.club, self.personal)}
+        path = self.principal_root / "items/pages/demo-notes.md"
+        page = read_page(path)
+        write_page(path, page.frontmatter, page.body + "- one more\n")
+        self.assertEqual({path: path.read_bytes() for path in before}, before)
+
+    def test_a_page_outside_the_principals_tree_touches_nothing(self) -> None:
+        before = {path: path.read_bytes() for path in (self.demo, self.club, self.personal)}
+        outside = self.root / "elsewhere" / "loose.md"
+        write_page(outside, {"id": "page.outside", "type": "page", "in": ["project.demo"]}, "- x\n")
+        self.assertTrue(outside.is_file())
+        self.assertEqual({path: path.read_bytes() for path in before}, before)
+
+
+class OldLayoutLinksTest(RootTestCase):
+    """The old layout has no items.yaml: a page write writes none."""
+
+    layout = "v0"
+
+    def test_no_items_yaml_is_written(self) -> None:
+        write_page(page_path("page.brand-new"), {"id": "page.brand-new", "type": "page", "about": {"project.demo": "all"}},
+                   "- one\n")
+        self.assertEqual(sorted(self.principal_root.rglob("items.yaml")), [])
 
 
 class ParseTest(unittest.TestCase):

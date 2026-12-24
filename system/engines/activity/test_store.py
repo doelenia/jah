@@ -1,4 +1,5 @@
-"""activity/store.py on the shared fixture: appending, reading, sensitivity, the lock, daemon.json."""
+"""activity/store.py on the shared fixture, in the layout `JAH_TEST_LAYOUT` selects: appending, reading,
+sensitivity, the lock, daemon.json (in the machine folder). The `*LayoutTest` classes pick their layout."""
 
 from __future__ import annotations
 
@@ -12,28 +13,54 @@ import unittest.mock
 from datetime import date
 from pathlib import Path
 
-from fixtures import PRINCIPAL, RootTestCase, old_layout_only
+import yaml
 
+from fixtures import PRINCIPAL, RootTestCase, selected_layout
+
+import env
 from activity import store
 from activity.model import act_from_json, validate_act
 
 ENGINES = Path(__file__).resolve().parents[1]
+
+# Where the activity store is in each layout (the code finds it through layout.store_named).
+ACTIVITY = {"v0": "activity", "v1": "items/activity"}[selected_layout()]
+# Each layout's places for the sensitivity tests, from the principal root.
+PLACES = {
+    "v0": {"health": "personal/preferences/health", "issue": "personal/pages/issue-0-thoughts.md",
+           "session": "projects/demo/sessions/2026-12-22-001", "pages": "personal/pages",
+           "declares_activity": "instance.yaml", "moved_activity": "log"},
+    "v1": {"health": "setup/preferences/health", "issue": "items/pages/issue-0-thoughts.md",
+           "session": "items/sessions/demo.2026-12-22-001", "pages": "items/pages",
+           "declares_activity": "items/instance.yaml", "moved_activity": "items/log"},
+}
+P = PLACES[selected_layout()]
 
 
 def page(root: Path, rel: str) -> Path:
     return root / "users" / PRINCIPAL / rel
 
 
-@old_layout_only
 class ReadTest(RootTestCase):
     def test_activity_dir_is_the_declared_storage(self) -> None:
-        self.assertEqual(store.activity_dir(), self.principal_root / "activity")
-        self.assertEqual(store.activity_dir(PRINCIPAL), self.principal_root / "activity")
+        self.assertEqual(store.activity_dir(), self.principal_root / ACTIVITY)
+        self.assertEqual(store.activity_dir(PRINCIPAL), self.principal_root / ACTIVITY)
 
     def test_activity_dir_follows_another_storage(self) -> None:
-        path = self.principal_root / "instance.yaml"
+        path = self.principal_root / P["declares_activity"]
         path.write_text(path.read_text(encoding="utf-8").replace("storage: activity/", "storage: log/"), encoding="utf-8")
-        self.assertEqual(store.activity_dir(), self.principal_root / "log")
+        self.assertEqual(store.activity_dir(), self.principal_root / P["moved_activity"])
+
+    def test_no_declared_store_assumes_no_folder(self) -> None:
+        path = self.principal_root / P["declares_activity"]
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        del data["fields"]["activity"]
+        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+        with self.assertRaises(store.NoActivityStore):
+            store.activity_dir()
+        self.assertEqual(list(store.read_acts()), [])
+        with self.assertRaises(LookupError):
+            store.append_act({"actor": "principal", "via": "writer@mac", "op": "pin", "at": "page.demo-notes"})
 
     def test_read_all_in_record_order(self) -> None:
         acts = list(store.read_acts())
@@ -67,16 +94,15 @@ class ReadTest(RootTestCase):
         self.assertIsNone(store.get_act("not-an-id"))
 
     def test_empty_principal_has_no_acts(self) -> None:
-        for path in (self.principal_root / "activity").glob("*.jsonl"):
+        for path in (self.principal_root / ACTIVITY).glob("*.jsonl"):
             path.unlink()
         self.assertEqual(list(store.read_acts()), [])
         self.assertIsNone(store.get_act("2026-12-22.1"))
 
 
-@old_layout_only
 class AppendTest(RootTestCase):
     def day(self, name: str = "2026-12-22") -> Path:
-        return self.principal_root / "activity" / f"{name}.jsonl"
+        return self.principal_root / ACTIVITY / f"{name}.jsonl"
 
     def test_append_sets_id_and_t_and_keeps_past_lines(self) -> None:
         before = self.day().read_bytes()
@@ -154,7 +180,6 @@ class AppendTest(RootTestCase):
         self.assertEqual(len(ids), 24)
 
 
-@old_layout_only
 class SensitiveTest(RootTestCase):
     CONTENT = {"before": "old words", "after": "new words"}
 
@@ -166,7 +191,7 @@ class SensitiveTest(RootTestCase):
         for key in ("before", "after", "diff"):
             self.assertNotIn(key, act.fields)
         self.assertEqual(validate_act(act), [])
-        line = (self.principal_root / "activity" / f"{act.id.split('.')[0]}.jsonl").read_text(encoding="utf-8").splitlines()[-1]
+        line = (self.principal_root / ACTIVITY / f"{act.id.split('.')[0]}.jsonl").read_text(encoding="utf-8").splitlines()[-1]
         self.assertNotIn("words", line)
 
     def test_by_place(self) -> None:
@@ -180,21 +205,21 @@ class SensitiveTest(RootTestCase):
         self.assert_no_content(created)
 
     def test_by_instance_yaml_and_inside_it(self) -> None:
-        self.assert_no_content(self.edit("personal/preferences/health"))
-        self.assert_no_content(self.edit("personal/preferences/health/general.md"))
+        self.assert_no_content(self.edit(P["health"]))
+        self.assert_no_content(self.edit(P["health"] + "/general.md"))
 
     def test_by_page_frontmatter(self) -> None:
-        path = page(self.root, "personal/pages/issue-0-thoughts.md")
+        path = page(self.root, P["issue"])
         text = path.read_text(encoding="utf-8")
         path.write_text(text.replace("type: page\n", "type: page\nsensitivity: high\n", 1), encoding="utf-8")
         self.assertIn("sensitivity: high", path.read_text(encoding="utf-8"))
-        self.assert_no_content(self.edit("personal/pages/issue-0-thoughts.md#^k3f9"))
+        self.assert_no_content(self.edit(P["issue"] + "#^k3f9"))
 
     def test_id_targets_through_resolve_id(self) -> None:
         paths = {
             "profile.main": page(self.root, "personal/profile.md"),
-            "preference.health": page(self.root, "personal/preferences/health"),
-            "page.issue-0-thoughts": page(self.root, "personal/pages/issue-0-thoughts.md"),
+            "preference.health": page(self.root, P["health"]),
+            "page.issue-0-thoughts": page(self.root, P["issue"]),
         }
         with unittest.mock.patch("addresses.index.resolve_id", side_effect=paths.get):
             self.assert_no_content(self.edit("profile.main"))
@@ -213,12 +238,33 @@ class SensitiveTest(RootTestCase):
             self.assert_no_content(self.edit("page.demo-notes#^d1a2"))
 
     def test_plain_pages_keep_content(self) -> None:
-        act = self.edit("personal/pages/issue-0-thoughts.md#^k3f9")
+        act = self.edit(P["issue"] + "#^k3f9")
         self.assertEqual(act.fields["before"], "old words")
         self.assertFalse(store.is_sensitive("projects/demo/context.md"))
-        self.assertFalse(store.is_sensitive("personal/pages"))
+        self.assertFalse(store.is_sensitive(P["pages"]))
+        self.assertFalse(store.is_sensitive(P["session"] + "/trace.md"))
         self.assertTrue(store.is_sensitive("personal/documents"))
         self.assertFalse(store.is_sensitive("not an address#"))
+
+    def test_a_compiled_context_records_no_content(self) -> None:
+        # It embeds the profile: the session type marks the field sensitive (on the old layout, by rule).
+        self.assert_no_content(self.edit(P["session"] + "/compiled_context.md"))
+        self.assert_no_content(self.edit(P["session"] + "/compiled_context.md", diff="--- a\n+++ b\n+new words\n"))
+        club = "items/sessions/club.2026-12-20-001" if selected_layout() == "v1" else \
+            "projects/demo/program/projects/club/sessions/2026-12-20-001"
+        self.assert_no_content(self.edit(club + "/compiled_context.md"))
+
+    def test_the_sensitive_path_rules_follow_declarations(self) -> None:
+        # No path is named in code: mark a field sensitive where it is declared and its acts lose content.
+        self.assertTrue(store.path_is_sensitive(Path("personal/profile.md")))
+        self.assertTrue(store.path_is_sensitive(self.principal_root / "personal/documents/insurance.md"))
+        self.assertFalse(store.path_is_sensitive(Path("projects/demo/context.md")))
+        demo = self.principal_root / "projects/demo/instance.yaml"
+        data = yaml.safe_load(demo.read_text(encoding="utf-8"))
+        data["fields"]["context"]["sensitivity"] = "high"
+        demo.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+        self.assertTrue(store.path_is_sensitive(Path("projects/demo/context.md")))
+        self.assert_no_content(self.edit("context.demo"))
 
     def test_a_suggestion_on_a_sensitive_target_carries_no_content(self) -> None:
         act = store.append_act(
@@ -257,7 +303,6 @@ for i in range(count):
 """
 
 
-@old_layout_only
 class ConcurrentAppendTest(RootTestCase):
     def test_two_processes_get_distinct_ids_and_whole_lines(self) -> None:
         count = 60
@@ -275,7 +320,7 @@ class ConcurrentAppendTest(RootTestCase):
             _, err = proc.communicate(timeout=120)
             self.assertEqual(proc.returncode, 0, err)
 
-        path = self.principal_root / "activity" / "2026-12-22.jsonl"
+        path = self.principal_root / ACTIVITY / "2026-12-22.jsonl"
         raw = path.read_bytes()
         self.assertTrue(raw.endswith(b"\n"))
         lines = raw.decode("utf-8").split("\n")[:-1]
@@ -293,10 +338,23 @@ class ConcurrentAppendTest(RootTestCase):
             self.assertEqual(act.fields["diff"].count("\n"), 102)
 
 
-@old_layout_only
 class DaemonInfoTest(RootTestCase):
     def path(self) -> Path:
-        return self.principal_root / "activity" / "daemon.json"
+        path = store.daemon_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def test_daemon_json_is_in_the_machine_folder(self) -> None:
+        path = store.daemon_file()
+        self.assertEqual(path, env.machine_dir() / "daemon.json")
+        state = Path(os.environ["JAH_STATE"])
+        self.assertIn(state, path.parents)  # tests never write outside JAH_STATE
+        self.assertNotIn(self.root, path.parents)  # never in the repo or the principal's tree
+
+    def test_a_daemon_json_left_in_the_activity_store_is_not_read(self) -> None:
+        info = {"port": 4321, "pid": os.getpid(), "agent_token": "t0k", "started": "2026-12-22T17:00:00-03:00"}
+        (store.activity_dir() / "daemon.json").write_text(json.dumps(info), encoding="utf-8")
+        self.assertIsNone(store.daemon_info())
 
     def test_no_file(self) -> None:
         self.assertIsNone(store.daemon_info())
