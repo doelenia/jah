@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.24** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.25** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.25 (2026-12-24)
+- Storage switch S7: after the migration, an old session id that was unique resolves to its new id through moved.yaml; repeated ones are listed by plan and left unmapped.
+
 ### 0.8.24 (2026-12-24)
 - Storage switch, rehearsal fixes: items.yaml keeps titles with commas or brackets intact; resolve-id follows moved.yaml for paths written as users/<id>/…; the placement check leaves a session's folder and a type package's own files alone.
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.21 (2026-12-24)
 - Storage switch S7: migrate-storage plan, apply and reverse move a Jah from the old layout to the new one and back; starter-type prose is updated only where it is still the old starter text.
-
-### 0.8.20 (2026-12-24)
-- Storage switch S6: the id index, pages, interfaces, permissions, activity and the daemon find files through layout.py on both layouts; sensitivity comes from layout.is_sensitive and daemon.json lives in the machine folder.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.25] - 2026-12-24
+
+### Added
+
+- Storage switch S7: after the migration, an old session id that was unique resolves to its new id through moved.yaml; repeated ones are listed by plan and left unmapped.
+
+
 ## [0.8.24] - 2026-12-24
 
 ### Added

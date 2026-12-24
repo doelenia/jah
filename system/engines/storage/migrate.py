@@ -23,7 +23,9 @@ nothing in the Jah (only the plan file named by `--out`).
 
 **apply** refuses when anything it touches changed since `plan` or a target
 exists. It renames (no copying), rewrites, writes the new declarations,
-`moved.yaml` and a manifest in `setup/migrations/`, then every context's
+`moved.yaml` (old paths; retired directory ids; each old session id that
+was unique across the Jah, mapped to its new id, while a repeated one is
+listed by `plan` and not mapped) and a manifest in `setup/migrations/`, then every context's
 `items.yaml` through `layout.refresh_items`. The manifest is a journal (JSON
 lines) written as it goes, so a stopped apply can be reversed too.
 
@@ -306,6 +308,8 @@ class Plan:
     paths: dict = field(default_factory=dict)  # moved.yaml paths
     retired_ids: dict = field(default_factory=dict)
     sessions: list = field(default_factory=list)
+    session_ids: dict = field(default_factory=dict)  # moved.yaml ids: old session id unique across the Jah -> new id
+    repeated_session_ids: dict = field(default_factory=dict)  # old session id held by several sessions -> their new ids
     undeclared: list = field(default_factory=list)
     sensitive_sources: list = field(default_factory=list)
     unrewritten: list = field(default_factory=list)
@@ -886,6 +890,22 @@ class _Planner:
         if edits:
             self._edit(rel, kind, edits)
 
+    def _session_ids(self) -> None:
+        """Old session id -> new id for `moved.yaml`, when the old id was unique across the Jah.
+
+        A repeated old id names several sessions, so it maps to none of them;
+        `plan` lists it. An old id that is some session's new id resolves as it is.
+        """
+        held: dict[str, list[str]] = {}
+        for s in self.plan.sessions:
+            held.setdefault(s["old"], []).append(s["new"])
+        new_ids = {s["new"] for s in self.plan.sessions}
+        for old, news in held.items():
+            if len(news) > 1:
+                self.plan.repeated_session_ids[old] = sorted(news)
+            elif news[0] != old and old not in new_ids:
+                self.plan.session_ids[old] = news[0]
+
     def _membership(self, data: dict, ctx: _Ctx, itype: object, rel: str) -> list[dict]:
         if "in" in data:
             return []
@@ -1287,9 +1307,11 @@ class _Planner:
                     mapping = self._link_map(src, self.proot / src, code=True, text=text, new_dir=home.rel)
                     parts.append({"context": cid, "file": src, "map": mapping})
                 self.plan.writes.append({"path": f"{home.rel}/{home.catalog}", "from": {"catalog": parts}})
-        moved = {"paths": dict(self.plan.paths), "ids": dict(self.plan.retired_ids)}
+        self._session_ids()
+        moved = {"paths": dict(self.plan.paths), "ids": {**self.plan.retired_ids, **self.plan.session_ids}}
         text = ("# Old path -> new path (from the principal root; a folder covers everything under it, the\n"
-                "# longest match wins) and retired directory ids -> the id that replaced them.\n"
+                "# longest match wins), and retired directory ids and old session ids (each one that was\n"
+                "# unique across the Jah; a repeated one is not mapped) -> the id that replaced them.\n"
                 f"# Written by migrate-storage on {self.plan.created}; resolve-id follows it for an old path.\n")
         text += yaml.safe_dump(moved, sort_keys=False, allow_unicode=True, width=1_000_000, default_flow_style=False)
         self.plan.writes.append({"path": self.fields_of["moved"].rel, "from": {"text": text}})
@@ -1476,6 +1498,9 @@ class _Planner:
             "removes": len(self.plan.removes),
             "rmdirs": len(self.plan.rmdirs),
             "retired_ids": len(self.plan.retired_ids),
+            "session_ids_mapped": len(self.plan.session_ids),
+            "session_ids_repeated": len(self.plan.repeated_session_ids),
+            "sessions_with_repeated_ids": sum(len(v) for v in self.plan.repeated_session_ids.values()),
             "prose_replaced": len(self.prose_replaced),
             "prose_kept": len(self.prose_kept),
             "undeclared": len(self.plan.undeclared),
@@ -1874,6 +1899,14 @@ def _print_plan(p: Plan, out: Path | None) -> None:
           f"sessions renamed: {c['sessions_renamed']}")
     print(f"  rewrites: {c['rewrites']} · new files: {c['writes']} · removed: {c['removes']} "
           f"(kept whole in the manifest) · folders removed: {c['rmdirs']} · retired ids: {c['retired_ids']}")
+    print(f"  old session ids mapped to their new ids in moved.yaml: {c.get('session_ids_mapped', 0)}")
+    if p.repeated_session_ids:
+        print(f"  old session ids not mapped (repeated): {len(p.repeated_session_ids)} ids, held by "
+              f"{c.get('sessions_with_repeated_ids', 0)} sessions")
+        for old, news in p.repeated_session_ids.items():
+            print(f"    {old} -> {', '.join(news)}")
+    else:
+        print("  old session ids not mapped (repeated): none")
     if p.undeclared:
         print(f"  undeclared item collections (moved too): {len(p.undeclared)}")
         for u in p.undeclared:
