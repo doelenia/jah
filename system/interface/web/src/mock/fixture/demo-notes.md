@@ -3,7 +3,7 @@ id: page.demo-notes
 type: page
 title: Demo notes
 created: 2026-12-20T15:30-03:00
-about:
+in:
   project.demo: all
 ---
 

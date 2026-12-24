@@ -49,7 +49,7 @@ describe('the README sample', () => {
       type: 'page',
       title: 'Issue 0 — thoughts',
       created: '2026-12-21T10:02-03:00',
-      about: { 'project.ausna': 'all' },
+      in: { 'project.ausna': 'all' },
     })
   })
 

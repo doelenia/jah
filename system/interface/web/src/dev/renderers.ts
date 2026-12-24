@@ -28,7 +28,7 @@ for (const [name, renderer] of Object.entries(renderers)) {
     address: 'page.issue-0-thoughts',
     id: 'page.issue-0-thoughts',
     type: 'type.page',
-    path: 'personal/pages/issue-0-thoughts.md',
+    path: 'items/pages/issue-0-thoughts.md',
     fields: frontmatter,
     content: sample,
     interface: { id: `interface.${name}`, renderer: name, alternatives: [] },

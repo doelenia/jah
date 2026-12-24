@@ -38,27 +38,70 @@ async function rejection(p: Promise<unknown>): Promise<ApiError> {
 }
 
 describe('reading', () => {
-  it('tree: Now on top, then personal, then each project', async () => {
+  it('tree: Now first, then personal, then each project; nodes carry kind and in', async () => {
     const { api } = setup()
     const tree = await api.tree()
     expect(tree.now).toBe('page.now-2026-12-22')
-    expect(tree.roots.map((r) => r.address)).toEqual(['personal.main', 'project.demo'])
-    const pages = tree.roots[0].children!.find((c) => c.address === 'directory.pages.personal')!
-    expect(pages.children!.map((c) => c.address)).toEqual(['page.issue-0-thoughts'])
+    expect(tree.roots.map((r) => [r.address, r.kind, r.in])).toEqual([
+      ['now', 'collection', []],
+      ['personal.main', 'context', []],
+      ['project.demo', 'context', []],
+    ])
+    const [now, personal, demo] = tree.roots
+    expect(now).toMatchObject({ virtual: true, path: 'items/pages' })
+    expect(now.children!.map((c) => [c.address, c.kind, c.path, c.in])).toEqual([['page.now-2026-12-22', 'item', 'items/pages/now-2026-12-22.md', ['personal.main']]])
+    // Under a context: its designed parts, then its linked items by type (virtual groups).
+    expect(personal.children!.map((c) => [c.address, c.kind])).toEqual([
+      ['profile.main', 'part'],
+      ['directory.documents.personal', 'collection'],
+      ['personal.main/workflow', 'collection'],
+      ['personal.main/preference', 'collection'],
+    ])
+    expect(demo.children!.map((c) => [c.address, c.kind, c.virtual ?? false])).toEqual([
+      ['context.demo', 'part', false],
+      ['base.demo.program', 'part', false],
+      ['project.demo/session', 'collection', true],
+      ['project.demo/task', 'collection', true],
+      ['project.demo/page', 'collection', true],
+      ['project.demo/interface', 'collection', true],
+      ['project.demo/workflow', 'collection', true],
+    ])
+    const pages = demo.children!.find((c) => c.address === 'project.demo/page')!
+    expect(pages).toMatchObject({ title: 'Pages', type: 'type.page', path: 'items/pages', in: ['project.demo'] })
+    // A page belongs where its `in` says, even for one block: the map's keys.
+    expect(pages.children!.map((c) => [c.address, c.path, c.in])).toEqual([
+      ['page.demo-notes', 'items/pages/demo-notes.md', ['project.demo']],
+      ['page.issue-0-thoughts', 'items/pages/issue-0-thoughts.md', ['project.demo']],
+    ])
+    expect(demo.children!.find((c) => c.address === 'project.demo/session')!.children!.map((c) => c.address)).toEqual(['session.demo.2026-12-22-001'])
+    // A nested context sits under the part that declares it, with its own items.
+    const program = demo.children!.find((c) => c.address === 'base.demo.program')!
+    expect(program.in).toEqual(['project.demo'])
+    const readings = program.children!.find((c) => c.address === 'directory.readings.program')!
+    expect(readings.children!.map((c) => [c.address, c.kind, c.in])).toEqual([['projects/demo/program/readings/first-reading.md', 'item', ['project.demo']]])
+    const club = program.children!.find((c) => c.address === 'directory.projects.program')!.children![0]
+    expect([club.address, club.kind, club.in, club.path]).toEqual(['project.club', 'context', ['project.demo'], 'projects/demo/program/projects/club'])
+    expect(club.children!.map((c) => c.address)).toEqual(['project.club/session'])
+    expect(club.children![0].children!.map((c) => [c.address, c.in])).toEqual([['session.club.2026-12-20-001', ['project.club']]])
   })
 
   it('instance: an InstanceView with its interface, alternatives and actions', async () => {
     const { api } = setup()
     const view = await api.instance('page.demo-notes')
-    expect(view).toMatchObject({ address: 'page.demo-notes', id: 'page.demo-notes', type: 'type.page', path: 'projects/demo/pages/demo-notes.md' })
+    expect(view).toMatchObject({ address: 'page.demo-notes', id: 'page.demo-notes', type: 'type.page', path: 'items/pages/demo-notes.md' })
     expect(view.interface).toMatchObject({ id: 'interface.outline', renderer: 'writer', options: { mode: 'outline' } })
     expect(view.interface.alternatives.map((a) => a.id)).toEqual(['interface.writer', 'interface.reader', 'interface.fields'])
     expect(view.actions.map((a) => a.id)).toEqual(['workflow.demo.expand_page', 'workflow.personal.place_blocks'])
     expect(view.content).toContain('# Demo notes')
     const ctx = await api.instance('context.demo')
     expect(ctx.interface.renderer).toBe('reader')
-    const dir = await api.instance('directory.pages.demo')
+    const dir = await api.instance('directory.pages.items')
+    expect(dir).toMatchObject({ path: 'items/pages', fields: { content_type: 'page' } })
     expect(dir.interface.renderer).toBe('collection')
+    // A page outside the project: the writer, and only the personal workflow.
+    const now = await api.instance('page.now-2026-12-22')
+    expect(now.interface.id).toBe('interface.writer')
+    expect(now.actions.map((a) => a.id)).toEqual(['workflow.personal.place_blocks'])
   })
 
   it('instance: an unknown address is a 404', async () => {
@@ -140,23 +183,59 @@ describe('writing a page', () => {
     expect(e.status).toBe(400)
   })
 
-  it('base_hash null creates today\'s Now page with a create act, and it joins the tree', async () => {
+  it('PUT saves only a page that exists: an unknown id is a 404, a null base_hash a 409', async () => {
+    const { api } = setup({ now: () => new Date('2026-12-23T09:00:00-03:00') })
+    const markdown = '---\nid: page.now-2026-12-23\ntype: page\ntitle: "2026-12-23"\n---\n\n- first thing\n'
+    expect((await rejection(api.savePage('page.now-2026-12-23', markdown, null))).status).toBe(404)
+    const page = await api.page('page.now-2026-12-22')
+    const e = await rejection(api.savePage('page.now-2026-12-22', page.markdown + '- x\n', null))
+    expect([e.status, e.body.hash]).toEqual([409, page.hash])
+  })
+})
+
+describe('making a page', () => {
+  it('POST /api/pages {now: true} makes today\'s Now page once, with a create act, and it joins the tree', async () => {
     const { api, mock } = setup({ now: () => new Date('2026-12-23T09:00:00-03:00') })
     const tree = await api.tree()
     expect(tree.now).toBe('page.now-2026-12-23')
     expect((await rejection(api.instance('page.now-2026-12-23'))).status).toBe(404)
-    const markdown = '---\nid: page.now-2026-12-23\ntype: page\ntitle: "2026-12-23"\ncreated: 2026-12-23T09:00-03:00\n---\n\n- first thing\n'
-    const { hash } = await api.savePage('page.now-2026-12-23', markdown, null, 'mac.main')
-    expect(hash).toBe(await sha256(markdown))
-    const view = await api.instance('page.now-2026-12-23')
-    expect(view.path).toBe('personal/now/2026-12-23.md')
-    expect(mock.state.acts.slice(-2).map((a) => [a.id, a.op])).toEqual([
-      ['2026-12-23.1', 'create'],
-      ['2026-12-23.2', 'insert'],
-    ])
-    const nowDir = (await api.tree()).roots[0].children!.find((c) => c.address === 'directory.now.personal')!
-    expect(nowDir.children!.map((c) => c.address)).toContain('page.now-2026-12-23')
-    expect((await rejection(api.savePage('page.now-2026-12-23', markdown, null))).status).toBe(409)
+    const made = await api.createPage({ now: true })
+    expect(made).toEqual({ id: 'page.now-2026-12-23', path: 'items/pages/now-2026-12-23.md', created: true })
+    const page = await api.page('page.now-2026-12-23')
+    expect(page.markdown).toBe('---\nid: page.now-2026-12-23\ntype: page\ntitle: "2026-12-23"\ncreated: 2026-12-23T09:00-03:00\n---\n\n')
+    expect(mock.state.acts.at(-1)).toMatchObject({ id: '2026-12-23.1', op: 'create', at: 'page.now-2026-12-23', actor: 'principal', after: { type: 'page', title: '2026-12-23' } })
+    // Again: the same page, made by nobody; no act.
+    expect(await api.createPage({ now: true })).toEqual({ ...made, created: false })
+    expect(mock.state.acts.at(-1)!.id).toBe('2026-12-23.1')
+    // Its text is then saved over the hash it was read with.
+    const { hash } = await api.savePage('page.now-2026-12-23', page.markdown + '- first thing\n', page.hash, 'mac.main')
+    expect(hash).toBe(await sha256(page.markdown + '- first thing\n'))
+    expect(mock.state.acts.at(-1)).toMatchObject({ id: '2026-12-23.2', op: 'insert', at: 'page.now-2026-12-23' })
+    // Now pages sit in the Now root, newest first.
+    const now = (await api.tree()).roots[0]
+    expect(now.children!.map((c) => c.address)).toEqual(['page.now-2026-12-23', 'page.now-2026-12-22'])
+  })
+
+  it('a titled page gets a free slug in the pages home, and appears under the contexts its in names', async () => {
+    const { api } = setup()
+    const one = await api.createPage({ title: 'Demo notes', in: ['project.demo'] })
+    expect(one).toEqual({ id: 'page.demo-notes-2', path: 'items/pages/demo-notes-2.md', created: true })
+    expect((await api.page(one.id)).frontmatter).toMatchObject({ id: 'page.demo-notes-2', title: 'Demo notes', in: ['project.demo'] })
+    const two = await api.createPage({ title: 'Now and then' })
+    expect(two.id).toBe('page.page-now-and-then')
+    const tree = await api.tree()
+    const demoPages = tree.roots[2].children!.find((c) => c.address === 'project.demo/page')!
+    expect(demoPages.children!.map((c) => c.address)).toContain('page.demo-notes-2')
+    const personalPages = tree.roots[1].children!.find((c) => c.address === 'personal.main/page')!
+    expect(personalPages.children!.map((c) => [c.address, c.in])).toEqual([['page.page-now-and-then', ['personal.main']]])
+    expect((await rejection(api.createPage({ title: 'x', in: ['project.nowhere'] }))).status).toBe(404)
+    expect((await rejection(api.createPage({ in: 'project.demo' } as never))).status).toBe(400)
+  })
+
+  it('only the UI credential makes pages', async () => {
+    const { mock } = setup()
+    const res = await mock.fetch('/api/pages', { method: 'POST', headers: { Authorization: 'Bearer mock-agent-token', 'Content-Type': 'application/json' }, body: JSON.stringify({ now: true }) })
+    expect(res.status).toBe(403)
   })
 
   it('upload stores a file in files/YYYY-MM/ and serves it back', async () => {
@@ -192,7 +271,7 @@ describe('acts', () => {
     const act = await api.act({ via: 'writer@mac', op: 'accept', ref: '2026-12-22.8' })
     expect(act).toMatchObject({ op: 'accept', ref: '2026-12-22.8', actor: 'principal' })
     const page = await api.page('page.now-2026-12-22')
-    expect(page.frontmatter.about).toEqual({ 'project.demo': ['n7c1'] })
+    expect(page.frontmatter.in).toEqual({ 'project.demo': ['n7c1'] })
     expect(page.markdown).toContain('title: "2026-12-22"')
     expect((await api.current()).open_suggestions).toEqual([])
     expect((await rejection(api.act({ via: 'writer@mac', op: 'accept', ref: '2026-12-22.8' }))).status).toBe(409)
@@ -229,7 +308,7 @@ describe('/ws?role=ui', () => {
     await until(() => events.some((e) => e.type === 'file'))
     expect(events.find((e) => e.type === 'act')).toMatchObject({ type: 'act', act: { op: 'open', at: 'page.demo-notes' } })
     expect(events.find((e) => e.type === 'current')).toMatchObject({ type: 'current', current: { views: { mac: { main: 'page.demo-notes' } } } })
-    expect(events.find((e) => e.type === 'file')).toEqual({ type: 'file', path: 'projects/demo/pages/demo-notes.md' })
+    expect(events.find((e) => e.type === 'file')).toEqual({ type: 'file', path: 'items/pages/demo-notes.md' })
     stop()
     await until(() => mock.state.sockets() === 0)
   })
@@ -259,8 +338,9 @@ describe('sessions', () => {
     expect((await rejection(api.sessions.start({ ...req, project: 'project.nowhere' }))).status).toBe(404)
 
     const started = await api.sessions.start({ ...req, project: 'project.demo' })
-    expect(started).toEqual({ session_id: 'session.2026-12-22-002', thread: 'thr_mock_20261222_002' })
-    expect(mock.state.acts.at(-1)).toMatchObject({ op: 'start', at: 'session.2026-12-22-002', target: 'page.now-2026-12-22', session: 'session.2026-12-22-002' })
+    // The session id is the instance id: `session.<slug>.<date>-<NNN>`, numbered per slug and day.
+    expect(started).toEqual({ session_id: 'session.demo.2026-12-22-002', thread: 'thr_mock_demo_20261222_002' })
+    expect(mock.state.acts.at(-1)).toMatchObject({ op: 'start', at: 'session.demo.2026-12-22-002', target: 'page.now-2026-12-22', session: 'session.demo.2026-12-22-002' })
 
     const events: SessionEvent[] = []
     const stop = api.sessions.subscribe(started.session_id, (ev) => events.push(ev))
@@ -268,7 +348,7 @@ describe('sessions', () => {
     expect(events[0]).toMatchObject({ kind: 'tool', thread: started.thread })
     expect(events.filter((ev) => ev.kind === 'text').length).toBeGreaterThan(0)
     const state = await api.session(started.session_id)
-    expect(state).toMatchObject({ host: 'codex', status: 'running', path: 'projects/demo/sessions/2026-12-22-002', workflow_id: 'workflow.personal.place_blocks' })
+    expect(state).toMatchObject({ host: 'codex', status: 'running', path: 'items/sessions/demo.2026-12-22-002', workflow_id: 'workflow.personal.place_blocks' })
     expect(state.pending_approvals).toHaveLength(1)
 
     await api.sessions.answer(started.session_id, 'req_1', true)
@@ -285,12 +365,25 @@ describe('sessions', () => {
 
     const instance = await api.instance(started.session_id)
     expect(instance.interface.renderer).toBe('session')
+    expect(instance.fields.in).toEqual(['project.demo'])
+    // It joins its context's sessions in the tree.
+    const sessions = (await api.tree()).roots[2].children!.find((c) => c.address === 'project.demo/session')!
+    expect(sessions.children!.map((c) => c.address)).toEqual(['session.demo.2026-12-22-001', 'session.demo.2026-12-22-002'])
   })
 
   it('a target inside a project needs no project', async () => {
     const { api } = setup()
     const started = await api.sessions.start({ host: 'claude-code', workflow_id: 'workflow.demo.expand_page', target: 'page.demo-notes', prompt: 'Expand page.' })
-    expect(started.session_id).toBe('session.2026-12-22-002')
+    expect(started.session_id).toBe('session.demo.2026-12-22-002')
     expect((await api.session(started.session_id)).host).toBe('claude-code')
+  })
+
+  it('the project of a target is its in: a nested project numbers its own sessions; its workflows are not inherited', async () => {
+    const { api } = setup()
+    const reading = await api.createPage({ title: 'Club agenda', in: ['project.club'] })
+    expect((await api.instance(reading.id)).actions.map((a) => a.id)).toEqual(['workflow.personal.place_blocks'])
+    const started = await api.sessions.start({ host: 'codex', target: reading.id, prompt: 'Draft the agenda.' })
+    expect(started.session_id).toBe('session.club.2026-12-22-001')
+    expect((await api.session(started.session_id)).path).toBe('items/sessions/club.2026-12-22-001')
   })
 })

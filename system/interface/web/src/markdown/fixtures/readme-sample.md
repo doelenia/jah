@@ -3,7 +3,7 @@ id: page.issue-0-thoughts
 type: page
 title: Issue 0 — thoughts
 created: 2026-12-21T10:02-03:00
-about:
+in:
   project.ausna: all
 ---
 

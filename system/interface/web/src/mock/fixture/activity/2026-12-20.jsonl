@@ -1,6 +1,6 @@
 {"id": "2026-12-20.1", "t": "2026-12-20T10:15:00-03:00", "actor": "principal", "via": "writer@mac", "op": "open", "at": "context.demo", "view": "mac.main"}
 {"id": "2026-12-20.2", "t": "2026-12-20T10:21:30-03:00", "actor": "principal", "via": "writer@mac", "op": "view", "at": "context.demo", "from": "2026-12-20T10:15:00-03:00", "to": "2026-12-20T10:21:30-03:00", "view": "mac.main"}
-{"id": "2026-12-20.3", "t": "2026-12-20T15:30:00-03:00", "actor": "principal", "via": "writer@mac", "op": "create", "at": "page.demo-notes", "after": {"type": "page", "title": "Demo notes", "created": "2026-12-20T15:30-03:00", "about": {"project.demo": "all"}}, "view": "mac.main"}
+{"id": "2026-12-20.3", "t": "2026-12-20T15:30:00-03:00", "actor": "principal", "via": "writer@mac", "op": "create", "at": "page.demo-notes", "after": {"type": "page", "title": "Demo notes", "created": "2026-12-20T15:30-03:00", "in": {"project.demo": "all"}}, "view": "mac.main"}
 {"id": "2026-12-20.4", "t": "2026-12-20T15:30:05-03:00", "actor": "principal", "via": "writer@mac", "op": "open", "at": "page.demo-notes", "view": "mac.main"}
 {"id": "2026-12-20.5", "t": "2026-12-20T15:32:40-03:00", "actor": "principal", "via": "writer@mac", "op": "insert", "at": "page.demo-notes#^d1a2", "after": "Outline the demo", "view": "mac.main"}
 {"id": "2026-12-20.6", "t": "2026-12-20T15:34:10-03:00", "actor": "principal", "via": "writer@mac", "op": "insert", "at": "page.demo-notes#^d3b4", "after": "Collect feedback after the walk", "view": "mac.main"}

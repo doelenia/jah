@@ -3,7 +3,7 @@ id: page.block-ids
 type: page
 title: Block ids
 created: 2026-12-20T09:15-03:00
-about:
+in:
   project.jah:
     - p1d0
     - h3ad

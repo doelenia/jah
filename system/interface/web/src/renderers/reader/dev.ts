@@ -11,9 +11,9 @@ import { reader } from './index'
 const api = createFakeApi({
   instances: [
     ...DEFAULT_INSTANCES,
-    { id: 'page.demo-notes', title: 'Demo notes', type: 'type.page', path: 'projects/demo/pages/demo-notes.md' },
+    { id: 'page.demo-notes', title: 'Demo notes', type: 'type.page', path: 'items/pages/demo-notes.md' },
     { id: 'project.demo', title: 'Demo', type: 'type.project', path: 'projects/demo' },
-    { id: 'session.2026-12-22-001', title: 'Session 2026-12-22-001', type: 'type.session', path: 'projects/demo/sessions/2026-12-22-001' },
+    { id: 'session.demo.2026-12-22-001', title: 'Session 2026-12-22-001', type: 'type.session', path: 'items/sessions/demo.2026-12-22-001' },
   ],
 })
 
@@ -23,7 +23,7 @@ function page(name: string, text: string): InstanceView {
     address: name === 'readme-sample' ? `${id}#^k3f9` : id,
     id,
     type: 'type.page',
-    path: `personal/pages/${name}.md`,
+    path: `items/pages/${name}.md`,
     fields: {},
     content: text,
     interface: { id: 'interface.reader', renderer: 'reader', alternatives: [{ id: 'interface.writer', renderer: 'writer' }] },

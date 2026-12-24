@@ -3,7 +3,8 @@
 // the screen restores; Now opens from the navigator and takes typing; the
 // header switches writer to reader; a chip is accepted; a workflow button on
 // Now asks for a project and starts a session in the side pane; Jah's opens
-// are followed.
+// are followed. The project of an instance comes from its `in`; the shell
+// builds no path and reads nothing into a session id.
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHttpApi } from '../api/http'
@@ -88,10 +89,11 @@ describe('the screen', () => {
     expect(shell.main.pageSaver!.state).toBe('saved')
   })
 
-  it('switches the main pane from writer to reader through the header', async () => {
+  it('switches the main pane from the writer to the reader through the header', async () => {
     const { host } = await boot()
     const alts = [...host.querySelectorAll<HTMLButtonElement>('[data-pane="main"] .pane-alt')]
-    expect(alts.map((b) => b.textContent)).toEqual(['writer', 'reader', 'fields'])
+    // The page's `in` names demo, whose outline interface leads.
+    expect(alts.map((b) => b.textContent)).toEqual(['outline', 'writer', 'reader', 'fields'])
     alts.find((b) => b.textContent === 'reader')!.click()
     await until(() => host.querySelector('[data-pane="main"] .pane-content')!.getAttribute('data-renderer') === 'reader')
     expect(host.querySelector('[data-pane="main"] [data-renderer="reader"]')).not.toBeNull()
@@ -122,7 +124,7 @@ describe('chips', () => {
     await until(() => host.querySelectorAll('[data-pane="main"] .chip').length === 0)
     expect(mock.state.acts.at(-1)).toMatchObject({ actor: 'principal', op: 'accept', ref: '2026-12-22.8' })
     expect(mock.state.pages.get('page.now-2026-12-22')!.markdown).toContain('project.demo:')
-    await until(() => (shell.main.view?.fields.about as Record<string, unknown> | undefined)?.['project.demo'] !== undefined)
+    await until(() => (shell.main.view?.fields.in as Record<string, unknown> | undefined)?.['project.demo'] !== undefined)
   })
 
   it('shows at most three on a page with four, and the fourth after one is rejected', async () => {
@@ -156,14 +158,28 @@ describe('sessions from a workflow button', () => {
     await until(() => !!host.querySelector('[data-pane="side"] .session-form'))
     const form = host.querySelector<HTMLFormElement>('[data-pane="side"] .session-form')!
     const project = form.querySelector<HTMLSelectElement>('select[name="project"]')!
+    // Every project, the nested one too.
+    expect([...project.options].map((o) => o.value)).toEqual(['project.demo', 'project.club'])
     expect(project.value).toBe('project.demo')
     form.querySelector<HTMLButtonElement>('[data-host="claude-code"]')!.click()
     form.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
-    await until(() => shell.side.address === 'session.2026-12-22-002' && !!shell.side.view)
-    expect(mock.state.sessions.get('session.2026-12-22-002')).toMatchObject({ host: 'claude-code', project: 'project.demo', target: 'page.now-2026-12-22', workflow_id: 'workflow.personal.place_blocks' })
+    await until(() => shell.side.address === 'session.demo.2026-12-22-002' && !!shell.side.view)
+    expect(mock.state.sessions.get('session.demo.2026-12-22-002')).toMatchObject({ host: 'claude-code', project: 'project.demo', target: 'page.now-2026-12-22', workflow_id: 'workflow.personal.place_blocks' })
     expect(host.querySelector('[data-pane="side"] .pane-content')!.getAttribute('data-renderer')).toBe('session')
     const ops = mock.state.acts.slice(50).map((a) => `${a.op} ${a.at}`)
-    expect(ops).toEqual(['open page.now-2026-12-22', 'close context.demo', 'start session.2026-12-22-002', 'open session.2026-12-22-002'])
+    expect(ops).toEqual(['open page.now-2026-12-22', 'close context.demo', 'start session.demo.2026-12-22-002', 'open session.demo.2026-12-22-002'])
+  })
+
+  it("takes the project from the page's in, a nested project included: no project question", async () => {
+    const { shell, api, mock, host } = await boot()
+    const page = await api.createPage({ title: 'Club agenda', in: ['project.club'] })
+    await shell.open(page.id)
+    host.querySelector<HTMLButtonElement>('[data-pane="main"] [data-action="workflow.personal.place_blocks"]')!.click()
+    await until(() => !!host.querySelector('[data-pane="side"] .session-form'))
+    expect(host.querySelector('[data-pane="side"] select[name="project"]')).toBeNull()
+    host.querySelector<HTMLButtonElement>('[data-pane="side"] button[type="submit"]')!.click()
+    await until(() => shell.side.address === 'session.club.2026-12-22-001')
+    expect(mock.state.sessions.get('session.club.2026-12-22-001')).toMatchObject({ project: 'project.club', target: page.id })
   })
 
   it('inside a project: no project question', async () => {
@@ -172,6 +188,39 @@ describe('sessions from a workflow button', () => {
     host.querySelector<HTMLButtonElement>('[data-action="workflow.demo.expand_page"]')!.click()
     await until(() => !!host.querySelector('[data-pane="side"] .session-form'))
     expect(host.querySelector('[data-pane="side"] select[name="project"]')).toBeNull()
+  })
+})
+
+describe('the navigator', () => {
+  it('folds a virtual group on a click and never asks the daemon for it', async () => {
+    const { api, host } = await boot()
+    const asked: string[] = []
+    const real = api.instance
+    api.instance = (address) => {
+      asked.push(address)
+      return real(address)
+    }
+    const group = () => host.querySelector<HTMLButtonElement>('.nav-item[data-address="project.demo/task"]')!
+    expect(group().dataset.virtual).toBe('true')
+    const shown = () => !!host.querySelector('.nav-item[data-address="task.demo.walk_demo"]')
+    expect(shown()).toBe(false)
+    group().click()
+    expect(shown()).toBe(true)
+    group().click()
+    expect(shown()).toBe(false)
+    expect(asked).toEqual([])
+    // An instance's click does ask.
+    group().click()
+    host.querySelector<HTMLButtonElement>('.nav-item[data-address="task.demo.walk_demo"]')!.click()
+    await until(() => asked.includes('task.demo.walk_demo'))
+  })
+
+  it('opens a session from the tree in the side pane, by its type', async () => {
+    const { shell, host } = await boot()
+    host.querySelector<HTMLButtonElement>('.nav-item[data-address="project.demo/session"]')!.click()
+    host.querySelector<HTMLButtonElement>('.nav-item[data-address="session.demo.2026-12-22-001"]')!.click()
+    await until(() => shell.side.view?.id === 'session.demo.2026-12-22-001')
+    expect(shell.main.address).toBe('page.issue-0-thoughts')
   })
 })
 

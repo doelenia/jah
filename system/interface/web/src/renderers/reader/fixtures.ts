@@ -15,9 +15,9 @@ A small project for Jah's tests: one page of notes, an outline interface, two ta
 
 | Part | Where | Status |
 |------|-------|--------|
-| Notes | [pages/demo-notes.md](pages/demo-notes.md) | written |
-| Tasks | \`tasks/\` | two open |
-| Session | [the walk](jah:session.2026-12-22-001) | in progress |
+| Notes | [demo-notes.md](../../items/pages/demo-notes.md) | written |
+| Tasks | \`items.yaml\` | two open |
+| Session | [the walk](jah:session.demo.2026-12-22-001) | in progress |
 
 > A plain quote, as Jah writes them in documents.
 

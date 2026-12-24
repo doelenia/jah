@@ -15,6 +15,8 @@ import {
   type Current,
   type DocumentFile,
   type ErrorBody,
+  type NewPage,
+  type PageCreated,
   type PageFile,
   type SessionState,
   type ShellApi,
@@ -234,6 +236,9 @@ export function createHttpApi(options: HttpApiOptions = {}): ShellApi {
       // keepalive lets a save sent as the page closes finish; browsers refuse it above 64 KB.
       const small = new TextEncoder().encode(JSON.stringify(body)).length < 60_000
       return call<{ hash: string }>('PUT', '/api/page', body, { keepalive: small })
+    },
+    createPage(page: NewPage) {
+      return call<PageCreated>('POST', '/api/pages', page)
     },
     document(address: string) {
       return call<DocumentFile>('GET', `/api/document${query({ address })}`)

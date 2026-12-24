@@ -35,12 +35,12 @@ describe('fields', () => {
     const api = createWorldApi()
     const { root, handle } = open(api.views['task.demo.walk_demo'], api)
     expect(root.querySelector('h1.fields-title')?.textContent).toBe('Walk the demo')
-    expect(root.querySelector('.fields-meta')?.textContent).toBe('task · task.demo.walk_demo · projects/demo/tasks/walk-demo')
+    expect(root.querySelector('.fields-meta')?.textContent).toBe('task · task.demo.walk_demo · items/tasks/walk-demo')
     expect(field(root, 'status')?.textContent).toBe('in_progress')
     expect(root.querySelector('.field[data-field="id"]')).toBeNull()
     expect(root.querySelector('.field[data-field="name"]')).toBeNull()
     await handle.settled()
-    const project = field(root, 'project')!.querySelector<HTMLAnchorElement>('a')!
+    const project = field(root, 'in')!.querySelector<HTMLAnchorElement>('a')!
     expect(project.textContent).toBe('Demo')
     const seen: unknown[] = []
     root.addEventListener('jah:open', (e) => seen.push((e as CustomEvent).detail))
@@ -58,31 +58,57 @@ describe('fields', () => {
     expect(part.querySelector('.jah-reader .reader-content h1')?.textContent).toBe('Walk the demo')
   })
 
-  it('opens a project as its parts: context in the reader, tasks as a table, sessions as a list', async () => {
+  it('opens a project as its own parts: its context in the reader, its designed part, its derived items as a link', async () => {
     const api = createWorldApi()
     const { root, handle } = open(api.views['project.demo'], api)
     await handle.settled()
     const part = (name: string) => root.querySelector<HTMLElement>(`.fields-part[data-field="${name}"]`)!
     expect(part('context').querySelector('.jah-reader')).not.toBeNull()
     expect(part('context').textContent).toContain('A small project for Jah')
+    // A part drawn in the fields view is a link to it, not a view inside a view.
+    expect(part('program').classList.contains('is-link-only')).toBe(true)
+    expect(part('program').querySelector('.part-head a')?.getAttribute('href')).toBe('jah:base.demo.program')
+    expect(part('items').querySelector('.part-head a')?.getAttribute('href')).toBe('jah:projects/demo/items.yaml')
+    expect(part('items').querySelector('.part-body')).toBeNull()
+    // A context declares no tasks or sessions: they live in the homes.
+    expect(root.querySelector('.fields-part[data-field="tasks"]')).toBeNull()
+  })
+
+  it('opens the items home as its parts: tasks as a table, sessions and pages as lists', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api.views['items.test'], api)
+    await handle.settled()
+    const part = (name: string) => root.querySelector<HTMLElement>(`.fields-part[data-field="${name}"]`)!
     expect(part('tasks').querySelector('.jah-collection[data-layout="table"] tbody tr')).not.toBeNull()
     expect(part('sessions').querySelector('.jah-collection[data-layout="list"] .item-title')?.textContent).toBe('Expand the demo outline into steps')
     expect(part('pages').querySelector('.jah-collection[data-layout="list"]')).not.toBeNull()
-    expect(part('rules').querySelector('.collection-empty')?.textContent).toBe('no items')
-    // A list of parts (workflows) is a list of links.
-    expect(part('workflows').querySelector('.part-entries a')?.textContent).toBe('workflow.demo.expand_page')
+    const setup = open(api.views['setup.test'], api)
+    await setup.handle.settled()
+    expect(setup.root.querySelector('.fields-part[data-field="rules"] .collection-empty')?.textContent).toBe('no items')
     // The part's heading opens it.
     const seen: unknown[] = []
     root.addEventListener('jah:open', (e) => seen.push((e as CustomEvent).detail))
     part('tasks').querySelector<HTMLAnchorElement>('.part-head a')!.click()
-    expect(seen).toEqual([{ href: 'jah:directory.tasks.demo', id: 'directory.tasks.demo', block: null }])
+    expect(seen).toEqual([{ href: 'jah:directory.tasks.items', id: 'directory.tasks.items', block: null }])
+  })
+
+  it('draws a list of parts as a list of links', () => {
+    const api = createWorldApi()
+    const program = structuredClone(api.views['base.demo.program'])
+    ;(program.fields.fields as Record<string, unknown>).guides = [
+      { id: 'context.demo', type: 'context', storage: 'guide.md' },
+      { id: 'page.demo-notes', type: 'page' },
+    ]
+    const { root } = open(program, api)
+    const links = [...root.querySelectorAll('.fields-part[data-field="guides"] .part-entries a')].map((a) => a.textContent)
+    expect(links).toEqual(['context.demo', 'page.demo-notes'])
   })
 
   it('limits a directory part to its first rows', async () => {
     const api = createWorldApi()
-    const tasks = api.views['directory.tasks.demo'] as InstanceView & { items: unknown[] }
+    const tasks = api.views['directory.tasks.items'] as InstanceView & { items: unknown[] }
     tasks.items = Array.from({ length: 12 }, (_, i) => ({ address: `task.demo.t${i}`, title: `Task ${i}`, fields: { status: 'pending' } }))
-    const { root, handle } = open(api.views['project.demo'], api)
+    const { root, handle } = open(api.views['items.test'], api)
     await handle.settled()
     const part = root.querySelector<HTMLElement>('.fields-part[data-field="tasks"]')!
     expect(part.querySelectorAll('tbody tr')).toHaveLength(8)
@@ -123,24 +149,24 @@ describe('fields', () => {
   it("shows an interface instance's own renderer field as a path when it is one", () => {
     const api = createWorldApi()
     const view = structuredClone(api.views['interface.outline'])
-    view.fields.renderer = 'projects/demo/interfaces/outline/build.py'
+    view.fields.renderer = 'setup/interfaces/outline/build.py'
     const { root } = open(view, api)
-    expect(field(root, 'renderer')?.querySelector('code.value-path')?.textContent).toBe('projects/demo/interfaces/outline/build.py')
+    expect(field(root, 'renderer')?.querySelector('code.value-path')?.textContent).toBe('setup/interfaces/outline/build.py')
     // A built-in one is a plain value, and no notice shows.
     const second = open(api.views['interface.outline'], api)
     expect(field(second.root, 'renderer')?.textContent).toBe('writer')
     expect(second.root.querySelector('.fields-notice')).toBeNull()
   })
 
-  it("draws a page's frontmatter: its about map with ids as keys", async () => {
+  it("draws a page's frontmatter: its in map with ids as keys", async () => {
     const api = createWorldApi()
     const view = { ...api.views['page.demo-notes'], interface: { id: 'interface.fields', renderer: 'fields', alternatives: [] } }
     const { root, handle } = open(view, api)
     await handle.settled()
     expect(root.querySelector('h1.fields-title')?.textContent).toBe('Demo notes')
-    const about = field(root, 'about')!
-    expect(about.querySelector('dl.value-map dt a')?.textContent).toBe('Demo')
-    expect(about.querySelector('dl.value-map dd')?.textContent).toBe('all')
+    const inMap = field(root, 'in')!
+    expect(inMap.querySelector('dl.value-map dt a')?.textContent).toBe('Demo')
+    expect(inMap.querySelector('dl.value-map dd')?.textContent).toBe('all')
     // The page's text is not drawn here.
     expect(root.textContent).not.toContain('Collect feedback after the walk')
   })
@@ -150,7 +176,7 @@ describe('fields', () => {
       address: 'page.now-2026-12-22',
       id: 'page.now-2026-12-22',
       type: 'type.page',
-      path: 'personal/now/2026-12-22.md',
+      path: 'items/pages/now-2026-12-22.md',
       fields: { id: 'page.now-2026-12-22', type: 'page', created: '2026-12-22T09:12-03:00' },
       interface: { id: 'interface.fields', renderer: 'fields', alternatives: [] },
       actions: [],
@@ -172,7 +198,7 @@ describe('fields', () => {
 
   it('redraws on update and leaves on destroy, with its parts', async () => {
     const api = createWorldApi()
-    const { el, root, handle } = open(api.views['project.demo'], api)
+    const { el, root, handle } = open(api.views['items.test'], api)
     await handle.settled()
     handle.update(api.views['task.demo.collect_feedback'])
     expect(root.querySelector('h1.fields-title')?.textContent).toBe('Collect feedback')

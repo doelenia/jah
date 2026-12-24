@@ -2,7 +2,7 @@
 {"id": "2026-12-21.2", "t": "2026-12-21T10:02:05-03:00", "actor": "principal", "via": "writer@mac", "op": "open", "at": "page.issue-0-thoughts", "view": "mac.main"}
 {"id": "2026-12-21.3", "t": "2026-12-21T10:10:00-03:00", "actor": "principal", "via": "writer@mac", "op": "insert", "at": "page.issue-0-thoughts#^k3f9", "after": "a trajectory, not a description", "view": "mac.main"}
 {"id": "2026-12-21.4", "t": "2026-12-21T10:30:00-03:00", "actor": "principal", "via": "writer@mac", "op": "select", "at": "page.issue-0-thoughts#^k3f9:2-12", "view": "mac.main"}
-{"id": "2026-12-21.5", "t": "2026-12-21T10:31:00-03:00", "actor": "jah", "via": "claude-code", "op": "suggest", "at": "page.issue-0-thoughts#about", "act": {"op": "edit", "at": "page.issue-0-thoughts#about", "before": null, "after": {"project.demo": ["k3f9"]}}, "why": "The thesis line belongs to the demo project.", "evidence": ["2026-12-21.3"]}
+{"id": "2026-12-21.5", "t": "2026-12-21T10:31:00-03:00", "actor": "jah", "via": "claude-code", "op": "suggest", "at": "page.issue-0-thoughts#in", "act": {"op": "edit", "at": "page.issue-0-thoughts#in", "before": null, "after": {"project.demo": ["k3f9"]}}, "why": "The thesis line belongs to the demo project.", "evidence": ["2026-12-21.3"]}
 {"id": "2026-12-21.6", "t": "2026-12-21T10:35:00-03:00", "actor": "principal", "via": "writer@mac", "op": "accept", "ref": "2026-12-21.5"}
 {"id": "2026-12-21.7", "t": "2026-12-21T11:00:00-03:00", "actor": "principal", "via": "writer@mac", "op": "pin", "at": "page.issue-0-thoughts"}
 {"id": "2026-12-21.8", "t": "2026-12-21T11:05:00-03:00", "actor": "principal", "via": "writer@mac", "op": "pin", "at": "context.demo"}

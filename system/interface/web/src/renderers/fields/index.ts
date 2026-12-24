@@ -3,9 +3,9 @@
 // - Each value is drawn by what it is (`values.ts`): an instance id is a link
 //   to it once search finds it, a URL a web link, a list a list, else plain text.
 // - The parts an instance declares in its own `fields:` block (a project's
-//   context, tasks, sessions; a task's description) are drawn in their own
-//   interface below: a document in the reader, a directory in the collection
-//   (a project: "context in the reader, tasks as a table, sessions as a list").
+//   context, the homes' tasks and sessions, a task's description) are drawn in
+//   their own interface below: a document in the reader, a directory in the
+//   collection ("context in the reader, tasks as a table, sessions as a list").
 //   That needs `api.instance(address)` (`GET /api/instance`, optional, see
 //   `FieldsApi`); without it each part is a link that opens it.
 // - An interface whose renderer is a path to its own code opens here, with the

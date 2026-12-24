@@ -23,7 +23,7 @@ function pageView(text: string, id: string, address = id): InstanceView {
     address,
     id,
     type: 'type.page',
-    path: `personal/pages/${id.replace(/^page\./, '')}.md`,
+    path: `items/pages/${id.replace(/^page\./, '')}.md`,
     fields: {},
     content: text,
     interface: { id: 'interface.reader', renderer: 'reader', alternatives: [{ id: 'interface.writer', renderer: 'writer' }] },
@@ -182,13 +182,13 @@ describe('reader: links', () => {
     const api = createFakeApi()
     const { el, handle, root } = open(docView(contextDocument), api)
     await handle.settled()
-    expect(api.searches).toEqual(expect.arrayContaining(['page.demo-notes', 'session.2026-12-22-001', 'context.nowhere', 'project.demo']))
+    expect(api.searches).toEqual(expect.arrayContaining(['page.demo-notes', 'session.demo.2026-12-22-001', 'context.nowhere', 'project.demo']))
     // Paths are not searched.
     expect(api.searches.some((q) => q.includes('/'))).toBe(false)
     const notes = root.querySelector<HTMLAnchorElement>('a[data-jah-id="page.demo-notes"]')!
     // The fake API does not know page.demo-notes: it is unresolved.
     expect(notes.classList.contains('is-unresolved')).toBe(true)
-    const session = root.querySelector<HTMLAnchorElement>('a[data-jah-id="session.2026-12-22-001"]')!
+    const session = root.querySelector<HTMLAnchorElement>('a[data-jah-id="session.demo.2026-12-22-001"]')!
     expect(session.classList.contains('is-unresolved')).toBe(true)
     const missing = root.querySelector<HTMLAnchorElement>('a[data-jah-id="context.nowhere"]')!
     expect(missing.classList.contains('is-unresolved')).toBe(true)
@@ -205,7 +205,7 @@ describe('reader: links', () => {
     const api = createFakeApi({
       instances: [
         { id: 'project.demo', title: 'Demo', type: 'type.project', path: 'projects/demo' },
-        { id: 'page.demo-notes', title: 'Demo notes', type: 'type.page', path: 'projects/demo/pages/demo-notes.md' },
+        { id: 'page.demo-notes', title: 'Demo notes', type: 'type.page', path: 'items/pages/demo-notes.md' },
       ],
     })
     const { handle, root } = open(docView(contextDocument), api)
@@ -215,7 +215,7 @@ describe('reader: links', () => {
     expect(project.classList.contains('is-unresolved')).toBe(false)
     const notes = root.querySelector<HTMLAnchorElement>('a[data-jah-id="page.demo-notes"]:not([data-jah-block])')!
     expect(notes.textContent).toBe('the notes')
-    expect(notes.title).toBe('Demo notes · page · projects/demo/pages/demo-notes.md')
+    expect(notes.title).toBe('Demo notes · page · items/pages/demo-notes.md')
   })
 
   it('keeps a link live when search fails', async () => {
@@ -228,8 +228,8 @@ describe('reader: links', () => {
 
   it('resolves a relative link in a document to a path address', () => {
     const { root } = open(docView(contextDocument))
-    const a = root.querySelector<HTMLAnchorElement>('a[data-jah-id="projects/demo/pages/demo-notes.md"]')
-    expect(a?.getAttribute('href')).toBe('jah:projects/demo/pages/demo-notes.md')
+    const a = root.querySelector<HTMLAnchorElement>('a[data-jah-id="items/pages/demo-notes.md"]')
+    expect(a?.getAttribute('href')).toBe('jah:items/pages/demo-notes.md')
   })
 
   it('opens web links in a new tab without opener', () => {
@@ -281,9 +281,9 @@ describe('reader: classifyHref and classifySrc', () => {
     expect(classifyHref('https://example.com')).toEqual({ kind: 'web', href: 'https://example.com/' })
     expect(classifyHref('mailto:a@example.com')).toMatchObject({ kind: 'web' })
     expect(classifyHref('#^k3f9')).toEqual({ kind: 'anchor', block: 'k3f9' })
-    expect(classifyHref('files/2026-12/a.pdf', { page: true, path: 'personal/pages/x.md' })).toEqual({ kind: 'file', path: 'files/2026-12/a.pdf' })
-    expect(classifyHref('other.md', { path: 'personal/pages/x.md' })).toMatchObject({ kind: 'jah', id: 'personal/pages/other.md' })
-    expect(classifyHref('../../../x.md', { path: 'personal/pages/x.md' })).toEqual({ kind: 'none' })
+    expect(classifyHref('files/2026-12/a.pdf', { page: true, path: 'items/pages/x.md' })).toEqual({ kind: 'file', path: 'files/2026-12/a.pdf' })
+    expect(classifyHref('other.md', { path: 'items/pages/x.md' })).toMatchObject({ kind: 'jah', id: 'items/pages/other.md' })
+    expect(classifyHref('../../../x.md', { path: 'items/pages/x.md' })).toEqual({ kind: 'none' })
     for (const bad of ['javascript:alert(1)', ' JAVASCRIPT:alert(1)', 'java\tscript:alert(1)', 'java\nscript:x', '\u0001javascript:x', 'data:text/html,x', 'vbscript:x', 'file:///etc', '/abs', '//host/x', 'jah:', 'jah:../x', 'jah:/etc', 'chrome://settings']) {
       expect(classifyHref(bad), JSON.stringify(bad)).toEqual({ kind: 'none' })
     }
