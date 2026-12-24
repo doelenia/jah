@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The present: `users/<id>/activity/current.yaml`, a cache rebuilt from the record.
+"""The present: `current.yaml` in the activity store (`layout.store_named("activity")`), a cache rebuilt from the record.
 
     views:
       <device>: {main: <address>, side: <address>, selection: <address>}

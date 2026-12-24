@@ -6,6 +6,23 @@ lists, checklists, links, images, block ids `^xxxx`). The writer implements
 the same format in `system/interface/web/src/markdown/`; this parser follows
 it line by line. Spec: system/agent/interface.md §8.
 
+Where pages live
+----------------
+Found through declarations only (`layout`): `page_dirs()` is every declared
+page collection (`layout.collections("page")`), and `page_path(id)` where a
+page with that id lives or would be created. On the new layout that is the
+page home, `<id without "page.">.md`; **Now** is the page whose id is
+`page.now-<YYYY-MM-DD>` (`now_id`), in the home as `now-<YYYY-MM-DD>.md`. On
+the old layout a Now page sits in personal's dated page collection as
+`<YYYY-MM-DD>.md`, and other new pages in personal's other page collection.
+
+A page's contexts are its frontmatter's `in` (a list of context ids, or a
+map of id to `all` or block ids; `about_map`); on the old layout a page with
+no `in` is read through `about`. `write_page` keeps each context's generated
+`items.yaml` current: when a write creates a page or changes its `in` (or
+the id or title its listing shows), it calls `layout.refresh_items` for
+every context the page leaves or joins.
+
 Blocks
 ------
 A page body is a list of blocks in document order. `Block.index` counts them
@@ -61,6 +78,7 @@ import re
 import secrets
 import tempfile
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -585,9 +603,19 @@ def write_page(path: Path, frontmatter: dict, body: str) -> None:
     When `frontmatter` equals the file's current frontmatter, its text is kept
     byte for byte; otherwise only the keys that changed are rewritten, so the
     order, comments and quoting of the rest survive.
+
+    When the write creates the page, or changes its `in` (or its id or
+    title, which its context's `items.yaml` lists), the `items.yaml` of each
+    context it leaves or joins is rebuilt (`layout.refresh_items`; nothing on
+    the old layout, or for a file outside the principal's tree).
     """
     path = Path(path)
-    text = _frontmatter_text(path, frontmatter) + body
+    before = read_frontmatter(path) if path.is_file() else None
+    _write_text(path, _frontmatter_text(path, frontmatter) + body)
+    _refresh_links(path, before, frontmatter)
+
+
+def _write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
@@ -644,11 +672,40 @@ def find_block(page: Page, block_id: str) -> Block | None:
     return next((b for b in page.blocks if b.block_id == block_id), None)
 
 
-# ---------------------------------------------------------------- about
+# ---------------------------------------------------------------- in, and where pages live
+
+NOW_PREFIX = "page.now-"
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _old_layout() -> bool:
+    """True on the old layout (and when no Jah can be read), where a page's contexts may be in `about`."""
+    try:
+        import layout
+
+        return layout.version() == "v0"
+    except (SystemExit, OSError):
+        return True
+
 
 def about_map(page: Page) -> dict:
-    """The page's `about`: instance id -> 'all' or a list of block ids."""
-    raw = page.frontmatter.get("about")
+    """The page's `in` as a map: context id -> 'all' or a list of block ids.
+
+    `in` may be a list of context ids (each `all`) or a map. On the old
+    layout a page with no `in` is read through `about`, its field before the
+    storage switch. A page with neither gives {} (it belongs to personal).
+    """
+    frontmatter = page.frontmatter if isinstance(getattr(page, "frontmatter", None), dict) else {}
+    if "in" in frontmatter:
+        raw = frontmatter.get("in")
+    elif _old_layout():
+        raw = frontmatter.get("about")
+    else:
+        raw = None
+    if isinstance(raw, str):
+        raw = [raw]
+    if isinstance(raw, list):
+        return {key: "all" for key in dict.fromkeys(raw) if isinstance(key, str) and key}
     if not isinstance(raw, dict):
         return {}
     out: dict[str, Any] = {}
@@ -666,10 +723,126 @@ def about_map(page: Page) -> dict:
 
 
 def page_dirs(principal: str | None = None) -> list[Path]:
-    """Directories whose content_type is page (Now, personal pages, project pages), from declared structure."""
-    from addresses.index import scan_index
+    """Every declared page collection: the page home first, then any other (`layout.collections("page")`).
 
-    return list(scan_index(principal).page_dirs)
+    On the old layout: personal's Now and pages, each project's pages. For a
+    principal other than the active one, the id index's walk of its declarations.
+    """
+    import env
+    import layout
+
+    if principal is not None and principal != env.active_principal():
+        from addresses.index import scan_index
+
+        return list(scan_index(principal).page_dirs)
+    return layout.collections("page")
+
+
+def now_id(day: date | None = None) -> str:
+    """The id of a day's Now page, `page.now-<YYYY-MM-DD>` (today by `env.now()` when not given)."""
+    if day is None:
+        import env
+
+        day = env.now().date()
+    return f"{NOW_PREFIX}{day.isoformat()}"
+
+
+def is_now(page_id: object) -> bool:
+    """True for a Now page's id (it starts with `page.now-`)."""
+    return isinstance(page_id, str) and page_id.startswith(NOW_PREFIX) and len(page_id) > len(NOW_PREFIX)
+
+
+def _instance_pattern(folder: Path) -> str:
+    from addresses.index import read_yaml
+
+    return str(read_yaml(folder / "instance.yaml").get("instances") or "")
+
+
+def _personal() -> tuple[str, Path] | None:
+    """The personal context (id, folder): the first context whose type is personal."""
+    import layout
+    from addresses.index import read_yaml
+
+    found = layout.contexts()
+    for cid, folder in found:
+        if str(read_yaml(folder / "instance.yaml").get("type") or "").removeprefix("type.") == "personal":
+            return cid, folder
+    return found[0] if found else None
+
+
+def page_path(page_id: str) -> Path | None:
+    """Where the page with this id lives, or would be created: None when no collection can hold it.
+
+    An existing page is where the id index finds it. A new one goes to the
+    page home (new layout): `<id without "page.">.md`, Now pages as
+    `now-<YYYY-MM-DD>.md`. On the old layout a Now page goes to personal's
+    dated page collection (`instances: "<YYYY-MM-DD>.md"`) as
+    `<YYYY-MM-DD>.md`, and any other page to personal's other page collection.
+    """
+    import layout
+    from addresses.index import resolve_id
+
+    if not isinstance(page_id, str) or not page_id.startswith("page.") or not is_instance_id(page_id):
+        raise ValueError(f"not a page id: {page_id!r}")
+    found = resolve_id(page_id)
+    if found is not None:
+        return found
+    name = page_id.removeprefix("page.")
+    home = layout.store_for("page")
+    if home is not None:
+        return home / f"{name}.md"
+    personal = _personal()
+    if personal is None:
+        return None
+    day = page_id.removeprefix(NOW_PREFIX) if is_now(page_id) else None
+    for folder in layout.collections("page"):
+        owner = layout.owner_of(folder)
+        if owner is None or owner[1] != personal[1]:
+            continue
+        dated = _instance_pattern(folder).startswith("<YYYY-MM-DD>")
+        if day is not None and dated and _DATE_RE.fullmatch(day):
+            return folder / f"{day}.md"
+        if day is None and not dated:
+            return folder / f"{name}.md"
+    return None
+
+
+def _listing(path: Path, frontmatter: dict | None) -> tuple | None:
+    """What a context's items.yaml shows of a page: (id, title, its contexts)."""
+    import layout
+
+    if frontmatter is None:
+        return None
+    return frontmatter.get("id"), frontmatter.get("title"), tuple(layout.membership(frontmatter, path))
+
+
+def _refresh_links(path: Path, before: dict | None, after: dict) -> None:
+    """Rebuild the items.yaml of each context a page joins or leaves, when its listing changed (new layout)."""
+    import env
+    import layout
+
+    try:
+        root = env.principal_root().resolve()
+        inside = root in path.resolve().parents
+    except (SystemExit, OSError):
+        return
+    if not inside or layout.version() != "v1":
+        return
+    old, new = _listing(path, before), _listing(path, after if isinstance(after, dict) else {})
+    if old == new:
+        return
+    personal = _personal()
+    contexts: list[str] = []
+    for listing in (old, new):
+        if listing is None:
+            continue
+        ids = list(listing[2]) or ([personal[0]] if personal else [])
+        contexts += [cid for cid in ids if cid not in contexts]
+    for cid in contexts:
+        try:
+            layout.refresh_items(cid)
+        except OSError:
+            continue  # the page is written; validate-structure reports the stale items.yaml
 
 
 # ---------------------------------------------------------------- diff
@@ -1017,9 +1190,15 @@ def _page_path(target: str) -> Path:
         if path is None:
             raise LookupError(f"no page with id {target}")
         return path
+    from addresses.index import moved_path
     from env import principal_root
 
-    return principal_root() / target
+    path = principal_root() / target
+    if not path.exists():
+        moved = moved_path(target)
+        if moved:
+            return principal_root() / moved
+    return path
 
 
 def _locate(raws: list[_Raw], body: str, address: Address) -> _Raw:

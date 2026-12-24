@@ -13,12 +13,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import yaml
-from fixtures import RootTestCase, old_layout_only
+from fixtures import RootTestCase, selected_layout
 
 from activity import current as cur
 from activity import store
 
 CLI = Path(__file__).resolve().parents[1] / "cli.py"
+
+# Where the activity store is in each layout (the code finds it through layout.store_named).
+ACTIVITY = {"v0": "activity", "v1": "items/activity"}[selected_layout()]
+
+
+def write_daemon_json(info: dict) -> None:
+    """daemon.json where the daemon writes it: the machine folder (JAH_STATE in tests), never the principal's tree."""
+    path = store.daemon_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(info), encoding="utf-8")
 
 
 def run(*args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
@@ -32,10 +42,9 @@ def run(*args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
     )
 
 
-@old_layout_only
 class DaemonOffTest(RootTestCase):
     def day(self) -> Path:
-        return self.principal_root / "activity" / "2026-12-22.jsonl"
+        return self.principal_root / ACTIVITY / "2026-12-22.jsonl"
 
     def test_act_then_activity_round_trips(self) -> None:
         result = run("act", "--op", "open", "--at", "page.demo-notes", "--view", "mac.side")
@@ -196,14 +205,13 @@ class FakeDaemon:
         self.server.server_close()
 
 
-@old_layout_only
 class DaemonOnTest(RootTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.daemon = FakeDaemon()
         self.addCleanup(self.daemon.close)
-        (self.principal_root / "activity" / "daemon.json").write_text(json.dumps(self.daemon.info()), encoding="utf-8")
-        self.day = self.principal_root / "activity" / "2026-12-22.jsonl"
+        write_daemon_json(self.daemon.info())
+        self.day = self.principal_root / ACTIVITY / "2026-12-22.jsonl"
         self.record = self.day.read_bytes()
         self.present = cur.current_path().read_text(encoding="utf-8")
 
@@ -268,7 +276,6 @@ class DaemonOnTest(RootTestCase):
         self.assertEqual((ctx.exception.status, str(ctx.exception), ctx.exception.refused), (404, "unknown act id", False))
 
 
-@old_layout_only
 class StaleDaemonTest(RootTestCase):
     """daemon.json names a live pid (this test's), but nothing listens on its port."""
 
@@ -278,7 +285,7 @@ class StaleDaemonTest(RootTestCase):
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         info = {"port": port, "pid": os.getpid(), "agent_token": "x", "started": "2026-12-20T09:00:00-03:00"}
-        (self.principal_root / "activity" / "daemon.json").write_text(json.dumps(info), encoding="utf-8")
+        write_daemon_json(info)
 
     def test_refused_connection_falls_back_to_the_engines(self) -> None:
         with self.assertRaises(store.DaemonError) as ctx:

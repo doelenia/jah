@@ -7,7 +7,7 @@ import os
 import unittest
 import unittest.mock
 
-from fixtures import RootTestCase, old_layout_only
+from fixtures import RootTestCase, selected_layout
 
 from activity import current as cur
 from activity import note
@@ -15,13 +15,15 @@ from activity import note
 CAP = 10_000
 TOKENS = 2_500
 
+# Where the activity store is in each layout (the code finds it through layout.store_named).
+ACTIVITY = {"v0": "activity", "v1": "items/activity"}[selected_layout()]
+
 
 def fits(test: unittest.TestCase, text: str, cap: int = CAP) -> None:
     test.assertLessEqual(len(text), cap)
     test.assertLessEqual(len(text) / note.CHARS_PER_TOKEN, cap / note.CHARS_PER_TOKEN)
 
 
-@old_layout_only
 class NoteTest(RootTestCase):
     def test_the_fixture_note(self) -> None:
         text, last = note.render_note("claude-code", CAP)
@@ -117,13 +119,12 @@ class NoteTest(RootTestCase):
         self.assertEqual(note.HOST_CAPS["codex"] / note.CHARS_PER_TOKEN, TOKENS)
 
 
-@old_layout_only
 class HeavyNoteTest(RootTestCase):
     """A long day: far more than fits, many suggestions, a second device."""
 
     def setUp(self) -> None:
         super().setUp()
-        day = self.principal_root / "activity" / "2026-12-22.jsonl"
+        day = self.principal_root / ACTIVITY / "2026-12-22.jsonl"
         lines = []
         word = "lorem ipsum dolor sit amet " * 20
         for n in range(24, 2024):

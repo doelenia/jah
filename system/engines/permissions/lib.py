@@ -7,6 +7,9 @@ unless the principal asked for that change in words (`agency.md`). Pages
 carry it on their type, so Jah writes in the margin, never in the
 principal's sentences, unless asked.
 
+Instances and type packages are found through declarations (`interfaces.lib`, `layout`), on
+either layout.
+
 Spec: system/agent/interface.md §7.
 """
 

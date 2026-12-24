@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The act: one line of the activity record (`users/<id>/activity/YYYY-MM-DD.jsonl`).
+"""The act: one line of the activity record (`YYYY-MM-DD.jsonl` in the activity store, `layout.store_named("activity")`).
 
 Every act carries the common fields `id`, `t`, `actor`, `via`, `op`; the rest
 depend on the op (`OPS`). Past lines never change: a correction is a new act.

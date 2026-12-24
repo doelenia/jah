@@ -21,7 +21,7 @@ class ParseTest(unittest.TestCase):
 
     def test_field_anchor(self) -> None:
         self.assertEqual(parse_address("page.issue-0-thoughts#about"), Address("page.issue-0-thoughts", field="about"))
-        self.assertEqual(parse_address("session.2026-12-22-001#main_instance").field, "main_instance")
+        self.assertEqual(parse_address("session.demo.2026-12-22-001#in").field, "in")
 
     def test_path_target_with_range(self) -> None:
         a = parse_address("projects/jah/design/README.md:0-40")
