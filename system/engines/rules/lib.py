@@ -1,16 +1,30 @@
-"""Load and resolve Jah principal rules."""
+"""Load and resolve Jah principal rules.
+
+Rules are found through declarations (`layout.collections("rule")`: the rule
+home on the new layout, every declared rule collection on the old one), and
+which apply in a context follows switch-plan §1.1 through `layout.in_scope`:
+personal rules (no membership, or `personal.main`) apply everywhere unless
+their `applies_to` names a context; a project's rules apply to its own
+sessions; nested contexts do not inherit their parent's.
+"""
 
 from __future__ import annotations
 
+import os
+from dataclasses import dataclass
 from pathlib import Path
 
 import yaml
 
-from env import agent_dir
+import layout
+from env import agent_dir, principal_root, repo_root
 
 DEFAULT_PRIORITY = 100
 DEFAULT_TRIGGERS = ["session_start"]
 VALID_TRIGGERS = frozenset({"session_start", "pre_write", "topic_shift", "pre_approval"})
+RULE_TYPE = "rule"
+# Never walked into while looking for rule files (as in the id index).
+_PRUNED = frozenset({"node_modules", ".next", ".venv", ".git", "__pycache__"})
 
 
 def load_yaml_file(path: Path) -> dict:
@@ -23,26 +37,132 @@ def load_yaml_file(path: Path) -> dict:
 def _iter_rule_files(rules_root: Path) -> list[Path]:
     if not rules_root.is_dir():
         return []
-    return sorted(
-        path
-        for path in rules_root.rglob("*")
-        if path.is_file()
-        and path.suffix in (".yaml", ".yml")
-        and path.name != "instance.yaml"
-    )
+    found: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(rules_root):
+        if Path(dirpath) != rules_root and ".git" in dirnames + filenames:
+            dirnames[:] = []
+            continue
+        dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in _PRUNED]
+        for name in filenames:
+            if name.endswith((".yaml", ".yml")) and name != "instance.yaml":
+                found.append(Path(dirpath) / name)
+    return sorted(found)
 
 
-def load_rules(principal: Path, project_path: Path) -> list[dict]:
-    """Scan personal and project rules/ trees; return rule dicts with _path."""
+def _ids(value: object) -> list[str]:
+    """A membership or applies_to value as strings: a list, a map (its keys) or one value."""
+    if value is None:
+        return []
+    items = list(value.keys()) if isinstance(value, dict) else list(value) if isinstance(value, (list, tuple)) else [value]
+    return [str(item).strip() for item in items if isinstance(item, (str, int, float)) and str(item).strip()]
+
+
+def context_of(project_path: Path) -> tuple[str, Path | None]:
+    """The declared id of the context at a folder, and the folder (`project.demo`, …).
+
+    Falls back to the folder's own `id`, then to `project.<folder name>` (the
+    old derivation), when no context is declared there.
+    """
+    path = Path(os.path.abspath(project_path))
+    for cid, cpath in layout.contexts():
+        if cpath == path or (cpath.exists() and path.exists() and cpath.resolve() == path.resolve()):
+            return cid, cpath
+    own = load_yaml_file(path / "instance.yaml").get("id")
+    if isinstance(own, str) and own.strip():
+        return own.strip(), path
+    return f"project.{path.name.replace('-', '_')}", path
+
+
+def is_rule(data: dict) -> bool:
+    """A rule document (`type: rule` or `type.rule`)."""
+    return str(data.get("type") or "").strip().removeprefix("type.") == RULE_TYPE
+
+
+def iter_rule_documents() -> list[dict]:
+    """Every rule document of the active principal, each with `_path`, from every declared rule collection."""
     rules: list[dict] = []
-    for rules_root in (principal / "personal" / "rules", project_path / "rules"):
-        for rule_file in _iter_rule_files(rules_root):
+    seen: set[Path] = set()
+    for collection in layout.collections(RULE_TYPE):
+        for rule_file in _iter_rule_files(collection):
+            if rule_file in seen:
+                continue
+            seen.add(rule_file)
             data = load_yaml_file(rule_file)
-            if data.get("type") != "rule":
+            if not is_rule(data):
                 continue
             data["_path"] = rule_file
             rules.append(data)
-    return rules
+    return sorted(rules, key=lambda r: str(r["_path"]))
+
+
+def rules_in_scope(rules: list[dict], context_id: str) -> list[dict]:
+    """The rules that apply in a context (§1.1), decided by `layout.in_scope`.
+
+    `in_scope` walks the declared tree on every call, so rules that give it
+    the same inputs (membership, the `applies_to` entries that name contexts,
+    type) share one call.
+    """
+    known = {cid for cid, _ in layout.contexts()} | {context_id}
+    verdicts: dict[tuple, bool] = {}
+    kept: list[dict] = []
+    for rule in rules:
+        path = rule.get("_path")
+        data = {k: v for k, v in rule.items() if not str(k).startswith("_")}
+        member = layout.membership(data, path)
+        applies = tuple(a for a in _ids(data.get("applies_to")) if a in known)
+        key = (tuple(member), applies, str(data.get("type") or ""))
+        if key not in verdicts:
+            verdicts[key] = layout.in_scope({"in": list(member), "applies_to": list(applies), "type": key[2]},
+                                            context_id)
+        if verdicts[key]:
+            kept.append(rule)
+    return kept
+
+
+def load_rules(principal: Path, project_path: Path, *, context_id: str | None = None) -> list[dict]:
+    """The rule dicts (each with `_path`) that apply in the context at `project_path`.
+
+    Rules come from every declared rule collection of the active principal
+    (`principal`, its root, is kept for callers); which apply follows §1.1
+    (`rules_in_scope`). `context_id` names the context when the caller has
+    it (a session's `layout.session_context`); otherwise it is the declared
+    id of the context at `project_path`.
+    """
+    cid = context_id or context_of(project_path)[0]
+    return rules_in_scope(iter_rule_documents(), cid)
+
+
+@dataclass
+class SessionRef:
+    """A session folder and what `layout.session_context` says of it."""
+
+    path: Path
+    doc: dict
+    context_id: str
+    context_path: Path | None
+
+    @property
+    def goal(self) -> str:
+        return str(self.doc.get("goal") or "")
+
+    @property
+    def workflow_id(self) -> str:
+        return str(self.doc.get("workflow_id") or "")
+
+
+def resolve_session(ref: str | Path) -> SessionRef:
+    """A session from a path: absolute, from the Jah root, or from the principal root.
+
+    Raises FileNotFoundError when no folder with an instance.yaml is there.
+    """
+    p = Path(ref).expanduser()
+    tries = [p] if p.is_absolute() else [repo_root() / p, principal_root() / p]
+    for cand in tries:
+        if (cand / "instance.yaml").is_file():
+            folder = Path(os.path.abspath(cand))
+            found = layout.session_context(folder)
+            return SessionRef(folder, found.doc, found.context_id, found.context_path)
+    raise FileNotFoundError(f"Session not found: {tries[0]}")
 
 
 def activation_triggers(rule: dict) -> list[str]:
@@ -65,7 +185,8 @@ def rule_priority(rule: dict) -> int:
 
 
 def project_id_from_path(project_path: Path) -> str:
-    return f"project.{project_path.name.replace('-', '_')}"
+    """The declared id of the context at `project_path` (see `context_of`)."""
+    return context_of(project_path)[0]
 
 
 def match_applies_to(

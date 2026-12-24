@@ -5,11 +5,8 @@ from __future__ import annotations
 
 import argparse
 import sys
-from pathlib import Path
 
-from env import repo_root
-
-from context.compile import parse_session
+import layout
 from rules.check_write import (
     advisory_message,
     classify_write_level,
@@ -17,12 +14,20 @@ from rules.check_write import (
     has_type_coherence_review,
     type_coherence_advisory,
 )
+from rules.lib import resolve_session
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Advisory write-level check for Jah sessions.")
-    parser.add_argument("session_path", help="e.g. users/katakuchi/projects/jah/sessions/YYYY-MM-DD-001")
-    parser.add_argument("--target", required=True, help="Repo-relative write target path")
+    parser.add_argument(
+        "session_path",
+        help="the session folder: from the Jah root (users/<id>/…), from the principal root, or absolute",
+    )
+    parser.add_argument(
+        "--target",
+        required=True,
+        help="Write target: from the Jah root (users/…, system/…), from the principal root, or absolute",
+    )
     parser.add_argument(
         "--strict",
         action="store_true",
@@ -30,17 +35,14 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    root = repo_root()
-    session_path = root / args.session_path
-
     try:
-        session_path, _, _, _ = parse_session(session_path)
+        session_path = resolve_session(args.session_path).path
     except FileNotFoundError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
 
     level = classify_write_level(args.target, session_path)
-    trace_path = session_path / "trace.md"
+    trace_path = layout.field_path(session_path, "trace") or session_path / "trace.md"
     trace_text = trace_path.read_text(encoding="utf-8") if trace_path.is_file() else ""
     has_checkpoint = has_pre_approval_checkpoint(trace_text)
     has_review = has_type_coherence_review(trace_text, args.target)

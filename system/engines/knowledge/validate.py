@@ -1,29 +1,46 @@
 #!/usr/bin/env python3
-"""Validate knowledge-base index, entries, and topic assignments."""
+"""Validate the knowledge store: its index, entries, topics and references.
+
+The store is found through declarations (`knowledge.lib.knowledge_base_dir`);
+`canonical_path` and path-like `grounded_in` entries resolve from the
+principal root, following `moved.yaml`; a `grounded_in` source id is looked up
+in its scope's source catalogs (`knowledge.lib.source_catalogs`).
+"""
 
 from __future__ import annotations
 
 import sys
-from datetime import date
 from pathlib import Path
 
-from env import repo_root
+import yaml
+
+from env import now, repo_root
 
 from knowledge.lib import (
+    entries_dir,
+    is_path_ref,
     knowledge_base_dir,
     load_index,
     load_topics,
     parse_date,
-    source_catalog_path,
+    resolve_path,
+    source_catalogs,
     source_id_in_catalog,
     topic_ids_from_tree,
 )
 
 
+def _shown(path: Path) -> str:
+    try:
+        return path.relative_to(repo_root()).as_posix()
+    except ValueError:
+        return str(path)
+
+
 def main() -> int:
     kb = knowledge_base_dir()
     if not kb.is_dir():
-        print(f"Error: knowledge-base not found: {kb}", file=sys.stderr)
+        print(f"Error: knowledge store not found: {kb}", file=sys.stderr)
         return 1
 
     topics_data = load_topics()
@@ -38,7 +55,8 @@ def main() -> int:
     errors: list[str] = []
     warnings: list[str] = []
     seen_files: set[str] = set()
-    today = date.today()
+    today = now().date()
+    catalogs_of: dict[str, list] = {}  # scope → source catalogs, looked up once per run
 
     for entry_id, row in entries_map.items():
         if not isinstance(row, dict):
@@ -55,8 +73,6 @@ def main() -> int:
         if not path.is_file():
             errors.append(f"index entry {entry_id}: missing file {rel}")
             continue
-        import yaml
-
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             errors.append(f"{rel}: not a YAML mapping")
@@ -74,22 +90,28 @@ def main() -> int:
             errors.append(f"{entry_id}: topic depth > 2: {topic}")
         canonical = data.get("canonical_path")
         if canonical:
-            full = repo_root() / str(canonical)
+            full = resolve_path(str(canonical))
             if not full.is_file():
                 errors.append(f"{entry_id}: canonical_path missing: {canonical}")
         grounded = data.get("grounded_in") or []
         if isinstance(grounded, list):
             for g in grounded:
+                if is_path_ref(g):
+                    if not resolve_path(str(g)).exists():
+                        warnings.append(f"{entry_id}: grounded_in path missing: {g}")
+                    continue
                 if not isinstance(g, dict):
                     continue
                 sid = g.get("source_id")
                 scope = g.get("scope")
                 if sid and scope:
-                    catalog = source_catalog_path(str(scope))
-                    if catalog is None:
+                    if str(scope) not in catalogs_of:
+                        catalogs_of[str(scope)] = source_catalogs(str(scope))
+                    catalogs = catalogs_of[str(scope)]
+                    if not catalogs:
                         warnings.append(f"{entry_id}: no sources catalog for scope {scope}")
-                    elif not source_id_in_catalog(catalog, str(sid)):
-                        warnings.append(f"{entry_id}: source_id {sid} not in {catalog.relative_to(repo_root())}")
+                    elif not any(source_id_in_catalog(c, str(sid), section) for c, section in catalogs):
+                        warnings.append(f"{entry_id}: source_id {sid} not in {_shown(catalogs[0][0])}")
         audit = str(data.get("audit") or "unaudited")
         maturity = str(data.get("maturity") or "tentative")
         updated = parse_date(str(data.get("updated") or data.get("created") or ""))
@@ -98,9 +120,9 @@ def main() -> int:
             if age > 90:
                 warnings.append(f"{entry_id}: tentative/unaudited for {age} days — review or archive")
 
-    entries_dir = kb / "entries"
-    if entries_dir.is_dir():
-        for path in sorted(entries_dir.rglob("*.yaml")):
+    entries_root = entries_dir()
+    if entries_root.is_dir():
+        for path in sorted(entries_root.rglob("*.yaml")):
             rel = path.relative_to(kb).as_posix()
             if rel not in seen_files:
                 warnings.append(f"orphan entry file not in index: {rel}")
