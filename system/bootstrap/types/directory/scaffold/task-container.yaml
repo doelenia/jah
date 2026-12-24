@@ -6,5 +6,4 @@ role: container
 content_type: task
 catalog: index.md
 instances: "<name>/instance.yaml"
-protocol: users/<principal>/types/task/README.md
 requires_approval: true

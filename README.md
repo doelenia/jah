@@ -21,21 +21,26 @@ Current system version: **0.8.13** (see [system/release/VERSION](system/release/
    ```bash
    python3 system/release/scripts/init_jah.py <your-id>
    ```
-   Init scaffolds types, registry, personal scope, and `knowledge-base/` automatically.
+   Init writes `users/<your-id>/`: `personal/` and `projects/` (your contexts), `items/` (sessions, tasks, pages, sources, issues, knowledge, activity) and `setup/` (registry, types, interfaces, workflows, rules, preferences, connectors). It refuses if the principal already exists.
 3. **Install** Python deps: `pip install -r requirements.txt` in a virtualenv.
 4. **Read** [system/agent/protocol.md](system/agent/protocol.md) and [system/bootstrap/SETUP.md](system/bootstrap/SETUP.md).
 
 ## How to use Jah
 
-Every task runs in a **session** under a project.
+Every task runs in a **session** in one context: a project, or personal. Sessions live in `items/sessions/` and name their context with `in`.
 
 ```bash
-# Create a session
-python3 system/engines/cli.py new-session users/<id>/projects/<project> "Your goal"
+# Create a session (a project name, a context id such as personal.main, or a project path)
+python3 system/engines/cli.py new-session <project> "Your goal"
 
 # Compile context
-python3 system/engines/cli.py compile-context users/<id>/projects/<project>/sessions/YYYY-MM-DD-NNN
+python3 system/engines/cli.py compile-context users/<id>/items/sessions/<project>.YYYY-MM-DD-NNN
+
+# Everything linked to a context
+python3 system/engines/cli.py list-items <project>
 ```
+
+Where things live: something declared by an instance lives inside it; everything else lives in its type's home under `items/` or `setup/` and is linked with `in`. See [system/agent/storage_rules.md](system/agent/storage_rules.md).
 
 Work inside the session folder. End with `output.md`, `evaluation.md`, `trace.md`, and `patch.md`.
 

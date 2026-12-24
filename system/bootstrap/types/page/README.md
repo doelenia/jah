@@ -17,13 +17,15 @@ System protocol: `system/agent/type_system.md` § Pages; how changes to a page a
 
 ## Where pages live
 
-| Directory | Holds |
-|-----------|-------|
-| `personal/now/` | **Now**: one page per day, `YYYY-MM-DD.md`. The principal's inbox, the way a session is Jah's. No title to choose, no filing |
-| `personal/pages/` | Pages not yet placed |
-| `projects/<name>/pages/` | Pages that belong to a project. The project grows this field the first time it needs one |
+Every page lives in `items/pages/`, the home of `page`, and says where it belongs with `in`:
 
-Each is a `type.directory` with `content_type: page`. There is no separate page tree and there are no subpages: directories and links organize pages.
+| Page | File | `in` |
+|------|------|------|
+| **Now**: one page per day. The principal's inbox, the way a session is Jah's. No title to choose, no filing | `items/pages/now-<YYYY-MM-DD>.md` | usually none |
+| A page not yet placed | `items/pages/<slug>.md` | none (personal) |
+| A page that belongs to a project | `items/pages/<slug>.md` | `[project.<name>]`, or a map naming blocks |
+
+The file name is the page's id without `page.`. A designed part may also declare a page as one of its own fields; that page lives inside the part. There is no separate page tree and there are no subpages: `in`, links and the explorer organize pages. Pages are created through the daemon (`POST /api/pages`) or the engines, which pick the path; no client builds one.
 
 ## File format
 
@@ -33,7 +35,7 @@ id: page.issue-0-thoughts
 type: page
 title: Issue 0 — thoughts
 created: 2026-12-21T10:02-03:00
-about:
+in:
   project.demo: all
 ---
 
@@ -53,9 +55,9 @@ See [the demo context](jah:context.demo) and [the earlier draft](https://example
 ![whiteboard after the call](files/2026-12/9f2c1a.png)
 ```
 
-- **File name:** kebab-case slug of the title at birth (`issue-0-thoughts.md`); Now pages are `YYYY-MM-DD.md`. Renaming the title does not rename the file; the id is the identity.
-- **id:** `page.<slug>`; Now pages `page.now-YYYY-MM-DD`. Unique across the principal. It never changes, so moving a page keeps every link.
-- **about:** `instance id → all`, or `instance id → [block ids]`.
+- **File name:** the id without `page.`: the kebab-case slug of the title at birth (`issue-0-thoughts.md`); Now pages are `now-YYYY-MM-DD.md`. Renaming the title does not rename the file; the id is the identity.
+- **id:** `page.<slug>`; Now pages `page.now-YYYY-MM-DD` (a page is Now exactly when its id starts with `page.now-`). Unique across the principal. It never changes, so placing a page keeps every link.
+- **in:** a list of context ids (`[project.demo]`), or a map: `context id → all`, or `context id → [block ids]`. No `in` means personal.
 
 ## Formats
 
@@ -66,28 +68,28 @@ See [the demo context](jah:context.demo) and [the earlier draft](https://example
 | Outlines (nested lists) | Nested `-` and `1.`, any depth |
 | Checklists | `- [ ]` and `- [x]`, nestable, mixed with lists |
 | Links | `[text](https://…)`; to Jah: `[text](jah:<id>)`, a block: `jah:<id>#^<block>` |
-| Images | `![alt](files/YYYY-MM/<name>.<ext>)`, stored in the page directory's `files/` |
+| Images | `![alt](files/YYYY-MM/<name>.<ext>)`, stored in `items/pages/files/` |
 | Paragraphs, bold, italic | standard markdown |
 
 Not in v1: tables, toggles, columns, databases inside pages, embeds, colors beyond the callout tint. `jah:` links do not resolve on GitHub or in Obsidian; the writer resolves them.
 
 ## Block ids
 
-A block gets an id (`^k3f9`, four lowercase letters or digits, at the end of the block's line) only when something points at it: a link, an `about`, a suggestion.
+A block gets an id (`^k3f9`, four lowercase letters or digits, at the end of the block's line) only when something points at it: a link, an `in`, a suggestion.
 
 ## Placement is promotion
 
-- A block in Now: Jah suggests where it belongs. Accepting adds the block id under that instance in `about`. The block stays in Now.
+- A block in Now: Jah suggests where it belongs. Accepting adds the block id under that context in the page's `in`. The block stays in Now.
 - A block that grew: *turn into page* extracts it into a page where it belongs; Now keeps a link in its place.
-- A page in `personal/pages/`: Jah suggests moving it into a project. The id stays.
+- A page with no `in`: Jah suggests a project for it. Accepting sets `in`; the file and the id stay.
 
 ## Agent protocol
 
 1. Read this README and `type.yaml`.
 2. The page is the principal's voice. Change their words only when they ask for that change in words; otherwise propose it as a suggestion (in chat or the session until the writer runs).
-3. Create pages only where the principal is working or asks: Now for small things, the current project's `pages/` (grow the field if missing), else `personal/pages/`.
+3. Create pages only where the principal is working or asks: Now for small things; otherwise a page in `items/pages/` with `in` naming the current project (none when the principal is working in personal). Creating or re-placing a page rebuilds the `items.yaml` of each context involved.
 4. Write frontmatter fields exactly as above; keep the body in the formats listed.
-5. Link by id. Put images in `files/YYYY-MM/`.
+5. Link by id. Put images in `items/pages/files/YYYY-MM/`.
 6. Log page changes in the session `trace.md`.
 
 ## Do not

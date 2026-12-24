@@ -15,7 +15,7 @@ npm run build   # type-check, then build dist/
 npm run dev     # Vite dev server: / is the shell on the mock daemon; /src/dev/writer.html, /src/dev/renderers.html
 ```
 
-On `npm run dev`, `/` runs the shell on the mock daemon with the shared fixture (`system/tests/fixtures/root/users/test/`), at the fixture's clock (2026-12-22 18:00 -03:00). `?api=http` uses a real daemon instead; `?now=2026-12-23T09:00:00-03:00` moves the mock's clock to a day with no Now page yet; `?demo=0` drops the four extra suggestions on `page.issue-0-thoughts`. The strip at the foot of the navigator plays Jah's side (a suggestion, an open). The built app (`dist/`) always speaks to the daemon.
+On `npm run dev`, `/` runs the shell on the mock daemon with the shared fixture in the new layout (`system/tests/fixtures/root-v1/users/test/`), at the fixture's clock (2026-12-22 18:00 -03:00). `?api=http` uses a real daemon instead; `?now=2026-12-23T09:00:00-03:00` moves the mock's clock to a day with no Now page yet; `?demo=0` drops the four extra suggestions on `page.issue-0-thoughts`. The strip at the foot of the navigator plays Jah's side (a suggestion, an open). The built app (`dist/`) always speaks to the daemon.
 
 ## Layout
 
@@ -25,7 +25,7 @@ On `npm run dev`, `/` runs the shell on the mock daemon with the shared fixture 
 | `src/shell/` | The shell: `shell.ts` (`mountShell`), the navigator with Now on top, the main and side panes (`pane.ts`: header with the alternative interfaces and the workflow buttons, saving, following changes on disk), margin chips (`chips.ts`, at most three per view), the looking acts (`looking.ts`: `open`, `view` after 5 s, `select` after 3 s, `close`), page saving (`saver.ts`: one `PUT` per pause, conflicts), the session form (`session-start.ts`) |
 | `src/api/` | `createHttpApi()` (`http.ts`): every route of `system/interface/api.md` as a `ShellApi` (a `RendererApi` plus the shell's routes) with the UI cookie and `/ws?role=ui`; the shapes in `types.ts` |
 | `src/mock/` | `createMockDaemon()`: every route and `/ws` event in memory, through its own `fetch` and `WebSocket`, on copies of the fixture's pages, record and `current.yaml` (`fixture/`) |
-| `src/markdown/` | `parsePage(markdown) → {frontmatter, doc}` and `serializePage(frontmatter, doc) → string`: the page format of `types/page/README.md` ↔ the writer's ProseMirror JSON. Unedited blocks are written back byte for byte. `fixtures/` holds the round-trip pages |
+| `src/markdown/` | `parsePage(markdown) → {frontmatter, doc}` and `serializePage(frontmatter, doc) → string`: the page format of the page type's README (`system/bootstrap/types/page/README.md`) ↔ the writer's ProseMirror JSON. Unedited blocks are written back byte for byte. `fixtures/` holds the round-trip pages |
 | `src/renderers/types.ts` | `InstanceView`, `RendererApi`, `RendererProps`, `Renderer`: the contract between the shell and the renderers |
 | `src/renderers/index.ts` | `renderers`: every renderer by the name an interface's `renderer` field gives; `resolveRenderer(name)`, which opens a path or an unknown name in `fields` (Q13) |
 | `src/renderers/fake-api.ts` | `createFakeApi()`: an in-memory `RendererApi` for dev pages and tests |
@@ -37,6 +37,8 @@ On `npm run dev`, `/` runs the shell on the mock daemon with the shared fixture 
 
 ## The renderers and the shell
 
+- The shell builds no path. It creates a page, today's Now included, with `POST /api/pages` and opens it by the id it gets back; it takes an instance's context from its `in`, never from its path; it treats `session_id` as opaque (`system/interface/api.md`).
+- The navigator draws `GET /api/tree`: Now on top, then each context with its designed parts and its linked items grouped by type (each node's `kind` and `in`).
 - The shell mounts the renderer the view's interface names (`resolveRenderer`), passing the view with `interface` set to the one chosen in the header and the others as its `alternatives`.
 - `view.content` is the page's whole file; `onChange(markdown)` gives the whole file back, only when it changed. The shell saves a page through `PUT /api/page` after 2 s without a change, or when the caret leaves the block, the page or the tab. A change from a renderer on anything but a page has no route yet and is not saved.
 - ⌘-click (Ctrl-click) on a `jah:` link dispatches a bubbling `jah:open` event (`{href, id, block}`) from the writer's root. The shell opens it in the main pane (a session on the side) and scrolls to the block. A plain click on an `<a href="jah:…">` outside an editor (the reader) is followed the same way unless the renderer called `preventDefault`.

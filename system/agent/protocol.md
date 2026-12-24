@@ -18,7 +18,7 @@ Discover system structure via `system/instance.yaml` — same declared-folder mo
    ```bash
    python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
    ```
-4. Read `design_logic.md`, `open_structure.md`, then `jah.yaml` and the active principal's `registry.yaml`.
+4. Read `design_logic.md`, `open_structure.md`, `storage_rules.md`, then `jah.yaml` and the active principal's `setup/registry.yaml`.
 
 ## Operation model (default — top priority)
 
@@ -48,18 +48,19 @@ When instructions conflict, follow `agency.md`: **current intention** → **stan
 5. **Act** — work inside the session folder; auto-update principal when the plan and capture say so; log in `trace.md`.
 6. **Capture** — session end: evaluation, discovery log, plan vs outcome (`proactive_capture.md`).
 7. **Discover structure** when touching new folders — `ls` → `instance.yaml` → type → `fields` → recurse (`open_structure.md`).
-8. **External services** — read `users/<id>/connectors/README.md` and `connectors.md`; MCP config is per-agent, connector docs are canonical (`connectors.md`).
+8. **External services** — read `users/<id>/setup/connectors/README.md` and `connectors.md`; MCP config is per-agent, connector docs are canonical (`connectors.md`).
 9. **Standing contracts** — a clear request that names profile, a new registry entry, a `system/` change, or send/pay/delete is the approval. Pause only for a warning (`agency.md`).
 10. **Cite sources** in session artifacts (`evaluation.md` reference checklist).
-11. **Store reusable files** under `sources/files/` with catalog entries.
-12. **Curate knowledge** — audited wisdom in `users/<id>/knowledge-base/` (`knowledge_base.md`).
-13. **Change the system** only when explicitly asked — GitHub PR on `system/`. Bump `system/release/VERSION` before every system commit (`../release/versioning.md`). Always `--bump patch`; minor/major only when the principal explicitly asks.
+11. **Store reusable files** under `items/sources/files/<context-slug>/` with catalog entries.
+12. **Curate knowledge** — audited wisdom in `users/<id>/items/knowledge/` (`knowledge_base.md`).
+13. **Put things where the rule says** — something declared by an instance lives inside it; everything else lives in its type's home under `items/` or `setup/` and names its contexts with `in`; a context declares no items (`storage_rules.md`). A context's `items.yaml` lists what is linked to it; `list-items <context>` gives the same list live.
+14. **Change the system** only when explicitly asked — GitHub PR on `system/`. Bump `system/release/VERSION` before every system commit (`../release/versioning.md`). Always `--bump patch`; minor/major only when the principal explicitly asks.
 
 ## Type resolution (required)
 
 1. Read `jah.yaml` → active principal.
-2. Read `registry.yaml` → resolve instance `type`.
-3. Read `types/<type>/type.yaml` and README (with extends chain).
+2. Read `setup/registry.yaml` → resolve instance `type` (entry paths are relative to `setup/`).
+3. Read `setup/types/<type>/type.yaml` and README (with extends chain).
 4. For each field in scope, repeat.
 5. Read child `instance.yaml` files for folder-based instances.
 
@@ -75,25 +76,30 @@ See `type_system.md`.
 6. `system/agent/discovery_protocol.md`
 7. `system/agent/knowledge_base.md`
 8. `system/agent/storage_rules.md`
-9. `system/agent/archive.md` (when archiving or working with archived projects)
-10. `system/agent/connectors.md` (when task uses external services)
-11. `system/agent/type_system.md`
-12. `users/<id>/registry.yaml`
-13. `users/<id>/connectors/README.md` (when task uses external services)
-14. Relevant `instance.yaml` (principal, personal, project, or session)
-15. `types/<type>/README.md` for instance and each field in scope
-16. Session `compiled_context.md` after compilation
+9. `system/agent/principal_model.md`
+10. `system/agent/archive.md` (when archiving or working with archived projects)
+11. `system/agent/connectors.md` (when task uses external services)
+12. `system/agent/type_system.md`
+13. `users/<id>/setup/registry.yaml`
+14. `users/<id>/setup/connectors/README.md` (when task uses external services)
+15. Relevant `instance.yaml` (principal, personal, project, or session), and a context's `items.yaml` for what is linked to it
+16. `setup/types/<type>/README.md` for instance and each field in scope
+17. Session `compiled_context.md` after compilation
 
 ## CLI
 
 All protocol engines run from `system/engines/cli.py`:
 
 ```bash
-# Create a session
-python3 system/engines/cli.py new-session users/<id>/projects/jah "Your goal here"
+# Create a session (a context id, a project name, or a project path)
+python3 system/engines/cli.py new-session jah "Your goal here"
 
 # Compile context
-python3 system/engines/cli.py compile-context users/<id>/projects/jah/sessions/YYYY-MM-DD-001
+python3 system/engines/cli.py compile-context users/<id>/items/sessions/jah.YYYY-MM-DD-001
+
+# What is linked to a context (live, from the in fields); rewrite its items.yaml
+python3 system/engines/cli.py list-items jah [--type session]
+python3 system/engines/cli.py rebuild-links [jah]
 
 # List instance.yaml paths
 python3 system/engines/cli.py list-instances

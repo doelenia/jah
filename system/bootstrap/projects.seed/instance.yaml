@@ -1,0 +1,8 @@
+id: directory.projects
+type: directory
+name: Projects
+description: "The principal's projects, one folder per project. Each project is a context: it holds its context.md and its designed parts; its sessions, tasks and other items live in items/ and setup/ and name it with `in`. Archived projects move into archive/ (kind: project_archive), created the first time a project is archived."
+role: container
+content_type: project
+instances: "<slug>/instance.yaml"
+requires_approval: true

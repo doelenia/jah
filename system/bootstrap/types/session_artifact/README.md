@@ -10,7 +10,7 @@ Each artifact path is declared in `types/session/type.yaml` and created by `new_
 
 ## Agent protocol
 
-1. Read `users/<principal>/types/session/README.md` and `types/session/type.yaml`.
+1. Read `setup/types/session/README.md` and `types/session/type.yaml`.
 2. Write freely inside the session folder (L2) for all session artifacts.
 3. End every session with complete `output.md`, `evaluation.md`, `trace.md`, and `patch.md`.
 4. Include **References** in `output.md`, `trace.md`, and `patch.md` when content drew on specific sources.
@@ -21,7 +21,7 @@ Each artifact path is declared in `types/session/type.yaml` and created by `new_
 | File | Role |
 |------|------|
 | `input.md` | Session input and clarifications |
-| `compiled_context.md` | Goal-matched dependencies (via `compile_context.py`) |
+| `compiled_context.md` | Goal-matched dependencies (via `compile-context`); `sensitivity: high`, since it embeds the profile |
 | `output.md` | Task deliverable; **References** |
 | `evaluation.md` | Requirements, rules, **References consulted**, **Stable updates**, **Open questions** |
 | `trace.md` | **Discovery log**, steps, **References** |

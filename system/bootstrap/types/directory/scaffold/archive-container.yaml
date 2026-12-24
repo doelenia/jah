@@ -6,5 +6,4 @@ description: "Archived project instances. This folder is not a project — type:
 role: container
 content_type: project
 instances: "<name>/instance.yaml"
-protocol: users/<principal>/types/project/README.md
 requires_approval: true

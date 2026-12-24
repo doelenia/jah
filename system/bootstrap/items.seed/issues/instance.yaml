@@ -1,0 +1,8 @@
+id: directory.issues.items
+type: directory
+name: Issues
+description: "Problems and requests to look at later, one folder per issue. An issue names its contexts in `in`."
+role: container
+content_type: issue
+instances: "<name>/instance.yaml"
+requires_approval: true

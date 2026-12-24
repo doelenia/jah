@@ -1,0 +1,8 @@
+id: directory.rules.setup
+type: directory
+name: Rules
+description: "Rules, one YAML file each under a group folder. One with no `in` applies everywhere unless `applies_to` narrows it; one that names a project applies to that project's sessions only."
+role: container
+content_type: rule
+instances: "<group>/<name>.yaml"
+requires_approval: true

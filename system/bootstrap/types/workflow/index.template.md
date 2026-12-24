@@ -1,8 +1,10 @@
 # Workflows Catalog
 
-Callable procedures for this scope. Every workflow folder must have an entry here.
+Callable procedures. Every workflow folder must have an entry here, in the section of the context its `in` names: personal first, then projects by slug.
 
-**Protocol:** read `instance.yaml` in this directory, then `users/<principal>/types/workflow/README.md`
+**Protocol:** read `instance.yaml` in this directory, then `setup/types/workflow/README.md`
+
+## example
 
 | id | name | scope | operates_on | when_to_use |
 |----|------|-------|-------------|-------------|

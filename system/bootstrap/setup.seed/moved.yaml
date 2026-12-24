@@ -1,0 +1,4 @@
+# Where things moved: old path -> new path, and retired directory ids -> the id that replaced them.
+# Written by migrate-storage; resolve-id follows it for an old path. Empty for a new principal.
+paths: {}
+ids: {}

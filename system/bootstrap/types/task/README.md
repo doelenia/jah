@@ -2,9 +2,9 @@
 
 Planned work item — backlog and lifecycle tracking distinct from ephemeral **sessions** (execution) and repeatable **workflows** (procedures).
 
-Each **leaf folder** is one `type: task` instance. The **`tasks/` folder** is a **`type.directory` container** with `content_type: task`. Read `tasks/instance.yaml` before creating or updating tasks.
+Each **leaf folder** is one `type: task` instance. Tasks live in **`items/tasks/`**, the home of `task`: a `type.directory` with `content_type: task`. Read `items/tasks/instance.yaml` before creating or updating tasks.
 
-**Agents:** read `tasks/instance.yaml`, then this file. Container scaffold: `users/<principal>/types/directory/scaffold/task-container.yaml`.
+**Agents:** read `items/tasks/instance.yaml`, then this file. The placement rule: `system/agent/storage_rules.md`.
 
 ## Tasks vs sessions vs workflows
 
@@ -19,29 +19,25 @@ A task may spawn a session when work starts (`status: in_progress`, `session` fi
 ## Structure
 
 ```
-users/<principal>/projects/<project>/tasks/
+users/<principal>/items/tasks/
   instance.yaml              # type: directory, content_type: task
   index.md                   # catalog — required
   <name>/
-    instance.yaml            # type: task (leaf)
+    instance.yaml            # type: task (leaf) — in: [project.<name>], or no in for personal
     description.md           # goal, acceptance criteria, notes
-
-users/<principal>/personal/tasks/   # optional cross-project backlog
-  instance.yaml
-  index.md
-  <name>/
-    ...
 ```
+
+A task belongs to the contexts its `in` names; with no `in` it is on the personal backlog. A project's tasks are the ones whose `in` names it: its `items.yaml` lists them, and `list-items <project> --type task` gives them live. A project does not hold a `tasks/` folder.
 
 ## Agent protocol
 
-1. Read `tasks/instance.yaml` (type.directory), `users/<principal>/types/task/type.yaml`, and this README.
-2. Read the task folder's `instance.yaml` for `id`, `status`, `scope`, `project`.
+1. Read `items/tasks/instance.yaml` (type.directory), `setup/types/task/type.yaml`, and this README.
+2. Read the task folder's `instance.yaml` for `id`, `status`, `scope`, `in`.
 3. When creating a new task:
-   - Create folder under `tasks/<kebab-name>/`.
-   - Add `instance.yaml` with `type: task`, `status: pending`, and scope fields.
+   - Create folder under `items/tasks/<kebab-name>/`.
+   - Add `instance.yaml` with `type: task`, `status: pending`, `scope`, and `in` naming the project (none for a personal task).
    - Write `description.md` with goal and acceptance criteria.
-   - Add entry to `tasks/index.md`.
+   - Add entry to `items/tasks/index.md`, in the section of the task's context.
 4. When starting work on a task:
    - Create or reuse a session.
    - Set task `status: in_progress` and `session: <session-id>`.
@@ -55,7 +51,7 @@ type: task
 name: My Task
 status: pending
 scope: project
-project: project.example
+in: [project.example]
 priority: medium
 description:
   type: document

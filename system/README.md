@@ -17,7 +17,8 @@ Declared system instance for the Jah protocol. Inspect `instance.yaml` first —
 1. `agent/protocol.md` — primary entry
 2. `agent/design_logic.md` — philosophy and system layers
 3. `agent/open_structure.md` — declared folder growth
-4. `bootstrap/SETUP.md` — if bootstrapping a principal
+4. `agent/storage_rules.md` — where things live: contexts, `items/`, `setup/`
+5. `bootstrap/SETUP.md` — if bootstrapping a principal
 
 ## CLI
 
@@ -27,7 +28,7 @@ All protocol engines run from a single entry:
 python3 system/engines/cli.py <command> [args...]
 ```
 
-Commands: `compile-context`, `new-session`, `list-instances`, `validate-registry`, `validate-structure`, `validate-knowledge`, `resolve-knowledge`
+Commands include `compile-context`, `new-session`, `list-items`, `rebuild-links`, `list-instances`, `validate-registry`, `validate-structure`, `validate-knowledge`, `resolve-knowledge`, `migrate-storage`
 
 See `engines/README.md` for details.
 
@@ -36,6 +37,8 @@ See `engines/README.md` for details.
 ```bash
 python3 system/release/scripts/init_jah.py <principal-id>
 ```
+
+It writes `users/<principal-id>/` from `bootstrap/`, refuses if that principal exists, and never overwrites or deletes anything.
 
 ## System changes
 
