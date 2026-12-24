@@ -9,8 +9,10 @@ workflow whose `scope` is `type` only when the session names it or targets
 its type), plus the workflows of type packages; tasks and related sessions by membership
 (`layout.linked_items`); profile, knowledge, connectors and the context's own
 fields through the declared fields and stores. The session's context's
-`items.yaml` is rebuilt first (`layout.refresh_items`). Protocol:
-system/agent/context_compilation.md.
+`items.yaml` is rebuilt first (`layout.refresh_items`). Grown Project Fields
+lists what each designed part holds and shows its goal-matched files only within
+line limits (`GROWN_*`); code repositories and pruned folders are counted, never
+read. Protocol: system/agent/context_compilation.md.
 """
 
 from __future__ import annotations
@@ -62,6 +64,17 @@ CORE_TYPE_NAMES = {
 }
 SKIP_FIELD_DIRS = {"sessions", "workflows", "tasks", "context"}
 CONTENT_EXTENSIONS = {".md", ".yaml", ".yml"}
+# Grown Project Fields lists what each designed part holds and shows only a bounded part of it:
+# at most GROWN_FILE_LINES lines of any one file, at most GROWN_TOTAL_LINES lines of shown files in
+# the whole section (shared by the parts, headings and fences included), and at most GROWN_LIST_ROWS
+# rows in each part's listing and in each part's list of files not shown. Beyond them: paths and counts.
+# A shown line longer than GROWN_LINE_CHARS (a minified file, say) is cut there.
+GROWN_FILE_LINES = 150
+GROWN_TOTAL_LINES = 1500
+GROWN_LIST_ROWS = 30
+GROWN_LINE_CHARS = 2000
+GROWN_MIN_SHOWN = 10  # a file gets fewer lines than this left: listed, not shown
+GROWN_BLOCK_OVERHEAD = 8  # most lines a shown file adds around its own (heading, fences, the cut note)
 # The types switch-plan §1.2 gives a home (type names, not folders). On v1 a home decides
 # (`layout.store_for`); v0 has no homes, so a context's collection of one of these types is an
 # item collection there, shown in its own sections rather than as a grown field.
@@ -714,6 +727,159 @@ def is_item_collection(spec: dict) -> bool:
     return any(key in ITEM_TYPE_NAMES for key in type_chain(content_type))
 
 
+def count_lines(path: Path) -> int:
+    """Lines in a file, read in chunks (0 when it cannot be read)."""
+    count, last = 0, b"\n"
+    try:
+        with path.open("rb") as handle:
+            while chunk := handle.read(1 << 20):
+                count += chunk.count(b"\n")
+                last = chunk[-1:]
+    except OSError:
+        return 0
+    return count + (0 if last == b"\n" else 1)
+
+
+def _count(n: int, singular: str, plural: str | None = None) -> str:
+    return f"{n} {singular if n == 1 else (plural or singular + 's')}"
+
+
+class _Entry:
+    """One top-level entry of a designed part and what it holds."""
+
+    def __init__(self, name: str, is_dir: bool) -> None:
+        self.name, self.is_dir = name, is_dir
+        self.content = self.lines = self.other = self.repos = self.nested = 0
+
+    def label(self) -> str:
+        return f"`{self.name}/`" if self.is_dir else f"`{self.name}`"
+
+    def not_read(self) -> str:
+        notes = []
+        if self.repos:
+            notes.append(_count(self.repos, "code repository", "code repositories"))
+        if self.nested:
+            notes.append(_count(self.nested, "nested context"))
+        return ", ".join(notes) or "—"
+
+
+def walk_part(part: Path, nested: set[str]) -> tuple[list[_Entry], list[tuple[Path, int]]]:
+    """What a designed part holds, by top-level entry, and its content files with their line counts.
+
+    Never entered: hidden folders and `layout.PRUNED_NAMES` (as when walking declarations), code
+    repositories (a folder holding `.git`, counted), and nested contexts (contexts of their own, counted).
+    """
+    entries: dict[str, _Entry] = {}
+    files_found: list[tuple[Path, int]] = []
+    for root, dirs, files in os.walk(part):
+        here = Path(root)
+        top = here.relative_to(part).parts[:1]
+        kept = []
+        for name in sorted(dirs):
+            if name.startswith(".") or name in layout.PRUNED_NAMES:
+                continue
+            path = here / name
+            entry = entries.setdefault(top[0] if top else name, _Entry(top[0] if top else name, True))
+            if _norm(path) in nested:
+                entry.nested += 1
+            elif (path / ".git").exists():
+                entry.repos += 1
+            else:
+                kept.append(name)
+        dirs[:] = kept
+        for name in sorted(files):
+            if name.startswith("."):
+                continue
+            path = here / name
+            entry = entries.setdefault(top[0] if top else name, _Entry(top[0] if top else name, bool(top)))
+            if path.suffix in CONTENT_EXTENSIONS:
+                lines = count_lines(path)
+                entry.content += 1
+                entry.lines += lines
+                files_found.append((path, lines))
+            else:
+                entry.other += 1
+    ordered = sorted(entries.values(), key=lambda e: (not e.is_dir, e.name))
+    return ordered, sorted(files_found)
+
+
+def part_listing(entries: list[_Entry]) -> list[str]:
+    """A part's top-level entries with counts, at most GROWN_LIST_ROWS rows."""
+    total = _Entry("", True)
+    for entry in entries:
+        for key in ("content", "lines", "other", "repos", "nested"):
+            setattr(total, key, getattr(total, key) + getattr(entry, key))
+    summary = (f"Holds {_count(total.content, 'content file')} ({_count(total.lines, 'line')}) "
+               f"and {_count(total.other, 'other file')}")
+    summary += f"; not read: {total.not_read()}." if total.repos or total.nested else "."
+    out = [summary, ""]
+    if not entries:
+        return out
+    out += ["| entry | content files | lines | other files | not read |",
+            "|-------|---------------|-------|-------------|----------|"]
+    for entry in entries[:GROWN_LIST_ROWS]:
+        out.append(f"| {entry.label()} | {entry.content} | {entry.lines} | {entry.other} | {entry.not_read()} |")
+    rest = entries[GROWN_LIST_ROWS:]
+    if rest:
+        out.append("")
+        out.append(
+            f"*… and {_count(len(rest), 'more entry', 'more entries')}: "
+            f"{_count(sum(e.content for e in rest), 'content file')}, "
+            f"{_count(sum(e.lines for e in rest), 'line')}, {_count(sum(e.other for e in rest), 'other file')}.*"
+        )
+    out.append("")
+    return out
+
+
+def read_head(path: Path, limit: int) -> list[str]:
+    """Up to `limit` lines of a file, each cut to GROWN_LINE_CHARS (only those are read)."""
+    head: list[str] = []
+    with path.open(encoding="utf-8", errors="replace") as handle:
+        while len(head) < limit:
+            line = handle.readline(GROWN_LINE_CHARS + 1)
+            if not line:
+                break
+            if len(line) > GROWN_LINE_CHARS and not line.endswith("\n"):
+                head.append(line[:GROWN_LINE_CHARS] + " *(line cut)*")
+                while (more := handle.readline(1 << 16)) and not more.endswith("\n"):
+                    pass  # the rest of a long line
+            else:
+                head.append(line.rstrip("\n"))
+    return head
+
+
+def bounded_block(path: Path, limit: int, heading: str | None = None) -> list[str]:
+    """A file as `load_yaml_block` / `load_md_block` show it, cut to its first `limit` lines
+    (only those lines are read, each cut to GROWN_LINE_CHARS)."""
+    try:
+        head = read_head(path, limit + 1)
+    except OSError:
+        head = [f"*(unreadable: {rel(path)})*"]
+    cut = len(head) > limit
+    shown = head[:limit]
+    while shown and not shown[0].strip():
+        shown.pop(0)
+    while shown and not shown[-1].strip():
+        shown.pop()
+    is_yaml = path.suffix in (".yaml", ".yml")
+    if is_yaml:
+        block = [f"### `{rel(path)}`", "", "```yaml", *shown, "```"]
+    else:
+        block = [f"### {heading or rel(path)}", "", *shown]
+        fence = None
+        for line in shown:
+            mark = line.lstrip()[:3]
+            if fence is None and mark in ("```", "~~~"):
+                fence = mark
+            elif fence is not None and mark == fence:
+                fence = None
+        if fence:
+            block.append(fence)  # a cut inside a fence: close it so the sections after stay outside
+    if cut:
+        block += ["", f"*Showing the first {limit} of {count_lines(path)} lines: read `{rel(path)}` for the rest.*"]
+    return block + [""]
+
+
 def compile_grown_project_fields(
     project_path: Path,
     project_instance: dict,
@@ -721,15 +887,18 @@ def compile_grown_project_fields(
     input_text: str,
     nested_contexts: list[Path] | None = None,
 ) -> str:
-    """The context's own declared folders (designed parts, documents), matched to the goal.
+    """What the context's own designed parts hold, and their files that match the goal, within limits.
 
-    Item collections (on v0) and derived fields are left out; so is anything
-    inside a nested context (it is a context of its own).
+    Each part gets its declaration, a listing of its top-level entries with counts, then its
+    `instance.yaml`, catalogs (`index.md`, `README.md`) and goal-matched files, each cut to
+    GROWN_FILE_LINES lines, all of them sharing GROWN_TOTAL_LINES; what does not fit is listed by
+    path with its line count. Item collections (on v0) and derived fields are left out; so is
+    anything inside a nested context (it is a context of its own), and code repositories and
+    pruned folders are counted, never read.
     """
     own = Path(_norm(project_path))
-    nested = [Path(_norm(p)) for p in (nested_contexts or [])]
-    nested = [p for p in nested if own in p.parents]  # contexts inside this one, never an ancestor
-    parts = []
+    nested = {_norm(p) for p in (nested_contexts or []) if own in Path(_norm(p)).parents}
+    parts_to_show: list[tuple[str, str, Path]] = []
     for field_name, spec in iter_project_fields(project_instance):
         storage = str(spec.get("storage") or "").strip()
         if not storage or field_name in SKIP_FIELD_DIRS or spec.get("derived") or is_item_collection(spec):
@@ -737,33 +906,64 @@ def compile_grown_project_fields(
         if storage.endswith(".md"):
             continue
         path = project_path / storage
-        if not path.is_dir():
-            continue
-        parts.append(f"### Project field: `{field_name}` (`{storage}`)\n")
+        if path.is_dir():
+            parts_to_show.append((field_name, storage, path))
+    if not parts_to_show:
+        return "*No additional grown project fields matched the goal.*\n"
+
+    out = [
+        f"What each designed part holds, then its files that match the goal: at most {GROWN_FILE_LINES} "
+        f"lines of a file and {GROWN_TOTAL_LINES} in all. Read the rest from the paths given.",
+        "",
+    ]
+    budget = GROWN_TOTAL_LINES
+    for index, (field_name, storage, path) in enumerate(parts_to_show):
+        share = budget // (len(parts_to_show) - index)
+        out += [f"### Project field: `{field_name}` (`{storage}`)", ""]
+        if (path / ".git").exists():
+            entries, content_files = [], []
+            out += ["A code repository: not read.", ""]
+        else:
+            entries, content_files = walk_part(path, nested)
+            out += part_listing(entries)
+        lines_of = dict(content_files)
+
+        candidates: list[tuple[Path, str | None]] = []
         instance = path / "instance.yaml"
         if instance.is_file():
-            parts.append(load_yaml_block(instance))
+            candidates.append((instance, None))
         for catalog_name in ("index.md", "README.md"):
             catalog = path / catalog_name
             if catalog.is_file():
-                parts.append(load_md_block(catalog, f"{field_name}/{catalog_name}"))
-        content_files = sorted(
-            f for f in path.rglob("*")
-            if f.is_file() and f.suffix in CONTENT_EXTENSIONS
-            and f.name not in ("index.md", "README.md", "instance.yaml")
-            and not any(n in Path(_norm(f)).parents for n in nested)
-        )
-        matched = [f for f in content_files if text_matches_goal(goal, input_text, {"name": f.stem}, f)]
-        if not matched and field_name == "design":
-            matched = content_files[:5]
-        elif not matched:
-            matched = content_files[:3]
-        for fpath in matched:
-            if fpath.suffix == ".md":
-                parts.append(load_md_block(fpath))
-            elif fpath.suffix in (".yaml", ".yml"):
-                parts.append(load_yaml_block(fpath))
-    return "\n".join(parts) if parts else "*No additional grown project fields matched the goal.*\n"
+                candidates.append((catalog, f"{field_name}/{catalog_name}"))
+        listed = [f for f, _ in content_files if f.name not in ("index.md", "README.md", "instance.yaml")]
+        matched = [f for f in listed if text_matches_goal(goal, input_text, {"name": f.stem}, f)]
+        if not matched:
+            matched = listed[:5] if field_name == "design" else listed[:3]
+        candidates += [(f, None) for f in matched]
+
+        used = 0
+        not_shown: list[Path] = []
+        for fpath, heading in candidates:
+            room = min(GROWN_FILE_LINES, share - used - GROWN_BLOCK_OVERHEAD)
+            if room < GROWN_MIN_SHOWN:
+                not_shown.append(fpath)
+                continue
+            block = bounded_block(fpath, room, heading)
+            used += len(block)
+            out += block
+        if not_shown:
+            out += ["Not shown (over the line limits): read these directly.", ""]
+            for fpath in not_shown[:GROWN_LIST_ROWS]:
+                count = lines_of.get(fpath)
+                out.append(f"- `{rel(fpath)}` — {_count(count if count is not None else count_lines(fpath), 'line')}")
+            rest = not_shown[GROWN_LIST_ROWS:]
+            if rest:
+                total = sum(lines_of.get(f, 0) for f in rest)
+                out.append(f"- *… and {_count(len(rest), 'more file')} ({_count(total, 'line')}).*")
+            out.append("")
+        budget -= used
+    return "\n".join(out)
 
 
 def compile_linked_items(context_id: str, linked: dict[str, list[dict]]) -> str:
