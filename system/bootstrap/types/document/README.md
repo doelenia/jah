@@ -12,15 +12,16 @@ Documents are Jah's writing. The principal's own writing is a **page** (`types/p
 - Content lives at that path relative to the parent instance folder.
 - Document fields do **not** get their own folder or separate `instance.yaml` unless promoted to a first-class instance (e.g. `type.context`, `type.profile`).
 - The **`documents/` folder** is a **`type.directory` container** with `content_type: document`. Read `documents/instance.yaml` before storing files there.
+- **Documents have no home.** A document is always declared by its owner and lives inside it (`personal/documents/`, a project's `design/`). `personal/documents/` is `sensitivity: high`.
 
 ## Agent protocol
 
-1. Resolve the parent instance's `instance.yaml` and its type definition (`users/<principal>/types/<name>/type.yaml`).
+1. Resolve the parent instance's `instance.yaml` and its type definition (`setup/types/<name>/type.yaml`).
 2. Read the field's declared `type` — if it is `type.document` or extends it, follow this README.
 3. Create or edit only the declared `storage` path; do not invent alternate filenames.
 4. When adding a new document field to a parent instance, declare it in the parent's `fields` block with `id`, `type`, and `storage`.
 
 ## Examples
 
-- `users/<principal>/personal/preferences/writing/general.md` — content for `preference.writing`
-- `users/<principal>/projects/jah/workflows/blog/requirements.md` — requirements for `workflow.jah.blog`
+- `setup/preferences/writing/general.md` — content for `preference.writing`
+- `setup/workflows/blog/requirements.md` — requirements for `workflow.jah.blog`

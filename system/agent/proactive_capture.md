@@ -18,9 +18,9 @@ Jah improves through everyday use. Agents are active curators: gap-fill, capture
 
 | Target | Action |
 |--------|--------|
-| Existing principal instances (tasks, context, design, rules, prefs, sources, workflows, knowledge-base) | Update directly; log in `trace.md` |
-| Existing principal types (`users/<id>/types/`) | Patch directly; log in `trace.md` |
-| Principal connectors (`connectors/`) | Update directly when improving MCP or custom glue |
+| Existing principal instances (tasks, context, design, rules, prefs, sources, workflows, knowledge) | Update directly; log in `trace.md` |
+| Existing principal types (`users/<id>/setup/types/`) | Patch directly; log in `trace.md` |
+| Principal connectors (`setup/connectors/`) | Update directly when improving MCP or custom glue |
 | Personal profile | Apply when the current request names it. Otherwise propose in `patch.md` |
 | New registry type | Apply when the current request names it. Otherwise propose in `patch.md` |
 | System (`system/`) | Apply when the current request names `system/`; GitHub PR. Otherwise propose |
@@ -37,17 +37,19 @@ After compilation, scan for gaps that would block or weaken the task. Run **acti
 
 ## 2. Capture — classification
 
+Where a capture goes follows the placement rule (`storage_rules.md`): something an instance declares lives inside it; every other item goes to its type's home and names its context with `in` (none means personal, and for setup items, everywhere). A context declares no items, so a project's rule or workflow is not put inside the project: it goes to `setup/` with `in: [project.<name>]`.
+
 | Signal | Target |
 |--------|--------|
 | Stable personal fact | `users/<id>/personal/profile.md` (apply if the request names it; otherwise propose) |
-| Scoped default | `users/<id>/personal/preferences/` |
-| Constraint | `users/<id>/personal/rules/` or project `rules/` |
+| Scoped default | `users/<id>/setup/preferences/` (`in` for a project's) |
+| Constraint | `users/<id>/setup/rules/` (`in` for a project's) |
 | Project background | `users/<id>/projects/<name>/context.md` |
-| Repeatable workflow | personal or project `workflows/`, or `types/<artifact>/workflows/` |
-| Reference material | `sources/` (catalog + `files/`) |
-| Curated wisdom (audited IP) | `users/<id>/knowledge-base/` (entry + `index.yaml`; see `knowledge_base.md`) |
-| Reusable schema | `registry.yaml` + `users/<id>/types/` (new = clear request; patch existing = auto) |
-| Connectors | `users/<id>/connectors/` (optional — external services, devices, MCP, custom automations) |
+| Repeatable workflow | `users/<id>/setup/workflows/` (`in` for a project's), or `setup/types/<artifact>/workflows/` |
+| Reference material | `users/<id>/items/sources/` (catalog + `files/<context-slug>/`), or a source collection a designed part declares |
+| Curated wisdom (audited IP) | `users/<id>/items/knowledge/` (entry + `index.yaml`; see `knowledge_base.md`) |
+| Reusable schema | `setup/registry.yaml` + `users/<id>/setup/types/` (new = clear request; patch existing = auto) |
+| Connectors | `users/<id>/setup/connectors/` (optional — external services, devices, MCP, custom automations) |
 | System gap | `system/` (via PR when the request names `system/`) |
 
 ## 3. Improve
@@ -60,7 +62,7 @@ Flag protocol friction. Apply principal workarounds directly when safe. Offer sy
 |------------|---------|
 | After compilation | Gap-fill scan; start discovery log in `trace.md` |
 | During work | Capture signals; auto-update principal when target is existing instance/type |
-| Before session end | Complete evaluation reference checklist; check unpromoted audited IP for knowledge-base; summarize profile/system offers in `patch.md` |
+| Before session end | Complete evaluation reference checklist; check unpromoted audited IP for the knowledge base; summarize profile/system offers in `patch.md` |
 
 ## Do not
 

@@ -6,5 +6,4 @@ role: container
 content_type: source
 catalog: index.md
 binaries: files/
-protocol: users/<principal>/types/source/README.md
 requires_approval: true

@@ -1,11 +1,8 @@
 id: principal.seed
 type: principal
 name: Principal
+system_version: "0.0.0"
 fields:
-  registry:
-    storage: registry.yaml
-  types:
-    storage: types/
   personal:
     id: personal.main
     type: personal
@@ -15,7 +12,11 @@ fields:
     type: directory
     content_type: project
     storage: projects/
-  knowledge_base:
-    storage: knowledge-base/
-  activity:
-    storage: activity/
+  items:
+    id: items.seed
+    type: items
+    storage: items/
+  setup:
+    id: setup.seed
+    type: setup
+    storage: setup/

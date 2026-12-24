@@ -1,0 +1,8 @@
+id: directory.sessions.items
+type: directory
+name: Sessions
+description: "Working sessions, one folder each, named by the context the session was born in, its date and its number that day. Each session names exactly one context in `in`. Create them with new-session."
+role: container
+content_type: session
+instances: "<slug>.<YYYY-MM-DD>-<NNN>/instance.yaml"
+requires_approval: true

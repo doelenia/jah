@@ -38,22 +38,22 @@ status: active
 
 ## Where interfaces live
 
-| Place | Applies | Registered in |
-|-------|---------|---------------|
-| `types/<type>/interfaces/<name>/` | everywhere, as the type's default | the type package's `instance.yaml` (`fields.interfaces`) |
-| `personal/interfaces/<name>/` | everywhere | `personal/instance.yaml` (`fields.interfaces`) |
-| `projects/<name>/interfaces/<name>/` | inside that project | the project's `instance.yaml` (`fields.interfaces`) |
-| anywhere, standalone (no `shows`) | itself | its parent instance, like any instance |
+| Place | `in` | Applies |
+|-------|------|---------|
+| `setup/types/<type>/interfaces/<name>/` | — | everywhere, as the type's default (declared by the type package's `fields.interfaces`) |
+| `setup/interfaces/<name>/` | none, or `[personal.main]` | everywhere, unless `applies_to` narrows it |
+| `setup/interfaces/<name>/` | `[project.<name>]` | inside that project only; nested projects do not inherit it |
+| declared by a designed part, standalone (no `shows`) | — | itself; it lives inside the part that declares it |
 
-Each `interfaces/` folder is a `type.directory` with `content_type: interface` and its own `instance.yaml`.
+`setup/interfaces/` is the home of `interface`: a `type.directory` with `content_type: interface`. A context does not hold an `interfaces/` folder.
 
 ## Which interface opens
 
 To open an instance of type T:
 
-1. Collect the active interfaces whose `shows` names T or an ancestor of T, from the instance's project, from personal, and from the type packages.
+1. Collect the active interfaces whose `shows` names T or an ancestor of T: those in `setup/interfaces/` whose `in` names the instance's context, the personal ones, and the type packages'.
 2. The most specific type wins: an interface for `page` beats one for `base`. The writer and the reader both show `page`; the writer has `default: true`, so it opens and the reader is the alternative.
-3. On a tie, the nearest scope wins (project, then personal, then the type package), then `default: true`.
+3. On a tie, the nearest scope wins (the instance's project, then personal, then the type package), then `default: true`.
 4. The rest are alternative views (writer · reader, table · board).
 
 An interface with no `shows` opens as itself. Every other instance, an interface with `shows` included, opens in its resolved interface.
@@ -70,7 +70,7 @@ An interface with no `shows` opens as itself. Every other instance, an interface
 
 ## Actions
 
-An interface's buttons are the active workflows whose `operates_on` is the instance's type or an ancestor, from personal and the instance's project. Interfaces declare no actions of their own.
+An interface's buttons are the active workflows whose `operates_on` is the instance's type or an ancestor, from the personal workflows and those whose `in` names the instance's project. Interfaces declare no actions of their own.
 
 ## Growth
 

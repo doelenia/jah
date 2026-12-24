@@ -2,18 +2,17 @@ id: personal.main
 type: personal
 name: Personal
 fields:
-  now:
-    id: directory.now.personal
+  profile:
+    id: profile.main
+    type: profile
+    storage: profile.md
+    sensitivity: high
+  documents:
+    id: directory.documents.personal
     type: directory
-    content_type: page
-    storage: now/
-  pages:
-    id: directory.pages.personal
-    type: directory
-    content_type: page
-    storage: pages/
-  interfaces:
-    id: directory.interfaces.personal
-    type: directory
-    content_type: interface
-    storage: interfaces/
+    content_type: document
+    storage: documents/
+    sensitivity: high
+  items:
+    storage: items.yaml
+    derived: true

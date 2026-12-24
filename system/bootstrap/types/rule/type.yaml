@@ -33,7 +33,7 @@ fields:
     cardinality: one
     description: "Rule text or constraint."
 agent_protocol:
-  - "Rules live in a type.directory container (rules/) — read rules/instance.yaml first."
-  - "Each rule is a YAML file at rules/<group>/<name>.yaml with type: rule."
+  - "Rules live in setup/rules/, the home of rule — read its instance.yaml first."
+  - "Each rule is a YAML file at setup/rules/<group>/<name>.yaml with type: rule. in names the project it applies to; none means everywhere, unless applies_to narrows it."
   - "Every rule file must include id, type: rule, name, scope, status, and rule."
   - "Propose new rules in session patch.md; apply only after user approval."

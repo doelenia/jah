@@ -2,9 +2,9 @@ id: type.source
 extends: type.base
 description: >
   A single reusable reference — PDF, image, video, audio, markdown note, or
-  external URL. Items are cataloged in sources/index.md; binaries live under
-  sources/files/. The sources/ folder is a type.directory container with
-  content_type: source. Full protocol: users/<principal>/types/source/README.md
+  external URL. Items are cataloged in items/sources/index.md (one section per
+  context); binaries live under items/sources/files/<context-slug>/. items/sources/
+  is the home of source, a type.directory container with content_type: source. Full protocol: setup/types/source/README.md
 requires_approval: true
 fields:
   media_type:
@@ -18,7 +18,7 @@ fields:
   path_or_url:
     type: scalar
     cardinality: one
-    description: "Relative to sources/ or full URL."
+    description: "Relative to the folder holding the catalog (items/sources/ for the home), or a full URL."
   summary:
     type: scalar
     cardinality: one
@@ -39,9 +39,9 @@ allowed_values:
   source_type: [internal_file, external_url]
   sensitivity: [low, medium, high]
 agent_protocol:
-  - "Sources live in a type.directory container (sources/) — read sources/instance.yaml first."
-  - "Save binaries to sources/files/<group>/<descriptive-name>.<ext> — never at sources/ root."
-  - "Add a catalog entry to sources/index.md for every reusable file or URL."
-  - "Ask user approval before writing to sources/ in a default session."
+  - "Sources live in items/sources/ (the home) or in a collection a designed part declares — read its instance.yaml first."
+  - "Save binaries to files/<context-slug>/<group>/<descriptive-name>.<ext> — never at the folder root."
+  - "Add a catalog entry to index.md, in the section of its context, for every reusable file or URL."
+  - "Ask user approval before writing to items/sources/ in a default session."
   - "Cite path_or_url in session output.md, trace.md, or patch.md when the resource informed work."
   - "Session-only drafts stay in the session folder until user approves promotion."

@@ -1,0 +1,9 @@
+id: directory.workflows.setup
+type: directory
+name: Workflows
+description: "Callable procedures, one folder each, listed in index.md. One with no `in` applies everywhere; one that names a project applies to that project's sessions only."
+role: container
+content_type: workflow
+catalog: index.md
+instances: "<name>/instance.yaml"
+requires_approval: true

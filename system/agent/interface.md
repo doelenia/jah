@@ -18,28 +18,29 @@ Protocol logic lives in the engines: `system/engines/activity/`, `addresses/`, `
 
 ## 1. Store
 
-`users/<id>/activity/` is declared on the principal as a plain storage field (`activity: {storage: activity/}`). It is a protocol store, like `knowledge-base/`: its schema lives in this spec, not in the registry.
+Acts are items of the core type `act`. Their home is `users/<id>/items/activity/`: the `activity` field of the principal's `items` instance, a directory with `content_type: act`. The type's schema holds the common fields (§3); this spec holds the ops and the rules. Engines find the folder through declarations (`layout.store_named("activity")`), never by its name.
 
 | File | What it is |
 |------|------------|
-| `YYYY-MM-DD.jsonl` | The record: one act per line, filed by the principal's local date of `t` |
+| `<YYYY-MM-DD>.jsonl` | The record: one act per line, filed by the principal's local date of `t` |
 | `current.yaml` | The present: a cache rebuilt from the record (§5) |
-| `daemon.json` | Written by the daemon when it starts: `{port, pid, agent_token, started}`. Not part of the record. It counts only while its `pid` is alive; a file whose process is gone means the daemon is off |
-| `README.md` | What the folder is |
+| `instance.yaml` | The directory's declaration: `content_type: act`, one day file per date |
+
+**`daemon.json` is not in the store.** The daemon writes it when it starts, in the machine folder `env.machine_dir()` (see Data root and time): `{port, pid, agent_token, started}`. It is not part of the record. It counts only while its `pid` is alive; a file whose process is gone means the daemon is off.
 
 - **Nothing is rewritten or deleted.** Past lines never change. A correction is a new act.
 - **One writer at a time.** While the daemon runs, it is the only writer: the hooks, the MCP server and the CLI send their acts through its API (`api.md`), so the daemon stays the one writer.
 - **When the daemon is off,** the hooks, the MCP server and the CLI write through the engines directly, and the day file's lock serializes them. `daemon_info()` tells them which case holds.
-- **Local only.** Activity stays in `users/<id>/`, which git does not track, and is never synced or published. `daemon.json` holds the agent credential (`api.md`), so it never leaves the machine either.
+- **Local only.** Activity stays in `users/<id>/`, which git does not track, and is never synced or published. `daemon.json` holds the agent credential (`api.md`), so it lives outside the repo, which may sync to a cloud drive, and never leaves the machine.
 
 In code, `activity/store.py`:
 
 ```python
-activity_dir(principal: str | None = None) -> Path
+activity_dir(principal: str | None = None) -> Path   # the declared activity store
 append_act(fields: dict) -> Act   # sets id and t, takes the day file's lock, validates, strips content for sensitive targets
 read_acts(since: str | None = None, day: date | None = None) -> Iterator[Act]
 get_act(id: str) -> Act | None
-daemon_info() -> dict | None      # daemon.json when its pid is alive
+daemon_info() -> dict | None      # daemon.json in env.machine_dir() when its pid is alive
 ```
 
 `append_act` is the only way a line is added. The daemon calls it when it runs; the CLI, hooks and MCP server call it when it does not.
@@ -58,11 +59,11 @@ page.issue-0-thoughts#^k3f9:14-58
 └──── instance id ───┘└block┘└range┘
 ```
 
-- **target:** an instance id when the thing has one (`page.issue-0-thoughts`, `context.ausna`, `session.2026-12-22-002`); otherwise a path from the principal root (`projects/jah/design/README.md`).
-- **block-id:** four characters `[a-z0-9]`, written at the end of the block's line in the file (`^k3f9`). A block earns an id only when something points at it: a link, an `about`, a suggestion.
-- **field-name:** a field of the instance (`#about`, `#title`).
+- **target:** an instance id when the thing has one (`page.issue-0-thoughts`, `context.ausna`, `session.jah.2026-12-22-002`); otherwise a path from the principal root (`projects/jah/design/README.md`). A path that moved resolves through `setup/moved.yaml`.
+- **block-id:** four characters `[a-z0-9]`, written at the end of the block's line in the file (`^k3f9`). A block earns an id only when something points at it: a link, an `in`, a suggestion.
+- **field-name:** a field of the instance (`#in`, `#title`).
 - **range:** character offsets, 0-based, end exclusive: within the block when a block is given, otherwise within the body. Offsets count Unicode code points, not UTF-16 units (they differ after an emoji such as 💡); the web client converts.
-- **Sessions are addressed by their path** from the principal root (`projects/jah/sessions/2026-12-23-004`), not by `session.<date>-<n>`: session ids repeat across projects (89 do on the principal's Jah), so an id is unique only inside its project. What Jah writes (the `session` field of an act, `session_id` in the API) is that path. A `session.<date>-<n>` address still resolves when it is unique, as in the test fixture; when it is not, the first declared wins (the index reports the duplicates).
+- **Sessions are addressed by their id**, which is unique across Jah: `session.<slug>.<YYYY-MM-DD>-<NNN>`, where `<slug>` is the folder name of the context the session was born in (`session.jah.2026-12-23-004`; folder `items/sessions/jah.2026-12-23-004/`). What Jah writes (the `session` field of an act, `session_id` in the API) is that id. Before 1.0.0 (the old layout), session ids repeated across projects, so sessions were addressed by their path; `migrate-storage` gives every session its unique id.
 - A selection is an address. A suggestion points at an address. An act changes what an address holds.
 
 In code, `addresses/grammar.py`:
@@ -77,7 +78,7 @@ BLOCK_ID_RE
 
 ### The id index
 
-Ids resolve to paths through an index. The index is built from **declared structure only**: instance fields with `id` and `storage`, followed from the principal's `instance.yaml` down, plus the frontmatter of pages in `page_dirs()`. It never walks every file: a principal's tree can hold millions of files under code folders. When two instances claim one id, the duplicate is reported and the first wins. The index is rebuilt from files and never stored as truth, so a page that moves keeps its id and every link to it.
+Ids resolve to paths through an index. The index is built from **declared structure only**: instance fields with `id` and `storage`, followed from the principal's `instance.yaml` down (through `personal`, `projects`, `items` and `setup`), plus the frontmatter of pages in `page_dirs()`. It never walks every file: a principal's tree can hold millions of files under code folders. Derived fields (a context's `items.yaml`) are not instances, and the index skips them. When two instances claim one id, the duplicate is reported and the first wins. The index is rebuilt from files and never stored as truth, so a page that moves keeps its id and every link to it; an old path resolves through `setup/moved.yaml`.
 
 In code, `addresses/index.py`:
 
@@ -90,7 +91,7 @@ tracked_file(path: Path) -> str | None                          # the address to
 watch_roots(principal: str | None = None) -> list[Path]
 ```
 
-`tracked_file` and `watch_roots` decide what the daemon watches (§4). Both prune hidden folders, `node_modules`, `.next`, `.venv`, `.git` and `activity/`.
+`tracked_file` and `watch_roots` decide what the daemon watches (§4). Both prune hidden folders, `node_modules`, `.next`, `.venv`, `.git` and the activity store.
 
 ## 3. The record
 
@@ -151,7 +152,7 @@ An agent can never make `accept`, `reject` or `answer`. Only the principal's cli
 
 - **Pages:** `before` and `after` carry the block's text. When only a block's shape changed (a box ticked, a heading level), they carry its markdown instead (`- [ ] x` → `- [x] x`). Optional fields: `index`, `depth` and `md` on `insert`; `index` and `md` on `delete`; `depth_before` and `depth_after` on a `move` that changes depth. A changed page title is a `rename`; any other changed frontmatter key is an `edit` at `<page>#<key>`.
 - **Other files:** `diff` (unified, up to 20 KB) replaces `before` and `after`; above that, `summary` only (`"+12 −3 lines"`).
-- **Sensitive instances** (any instance with `sensitivity` set, `personal/profile.md`, anything under `personal/documents/`): the act records the address and the op only, never content. `append_act` strips `before`, `after` and `diff` from such acts, whoever sends them: from change ops and from the act a `suggest` proposes; a `message`'s text is kept. A target whose id the index does not know counts as not sensitive; an index that fails counts as sensitive, so nothing leaks.
+- **Sensitive instances** (whatever `layout.is_sensitive` names: `sensitivity` set on the instance, on the field that declares it, or on any `instance.yaml` above it; this covers the profile, everything under `personal/documents/` and every session's `compiled_context.md`, which embeds the profile): the act records the address and the op only, never content. `append_act` strips `before`, `after` and `diff` from such acts, whoever sends them: from change ops and from the act a `suggest` proposes; a `message`'s text is kept. A target whose id the index does not know counts as not sensitive; an index that fails counts as sensitive, so nothing leaks.
 
 In code, `activity/model.py`:
 
@@ -180,7 +181,7 @@ PRINCIPAL_OPS   # accept, reject, answer
 
 **The record stays small without deleting anything.** Typing is one act per block per pause, not one per keystroke. A look is one `view` per visit. A selection becomes an act only if it lasts or a chat turn follows it.
 
-**The watcher.** The daemon watches `watch_roots()` and records acts only for files that `tracked_file` knows: pages, declared document fields, `instance.yaml`. Everything else is ignored, and `activity/`, hidden folders, `node_modules`, `.next`, `.venv` and `.git` are never watched.
+**The watcher.** The daemon watches `watch_roots()` and records acts only for files that `tracked_file` knows: pages, declared document fields, `instance.yaml`. Everything else is ignored (derived files such as `items.yaml` included), and the activity store, hidden folders, `node_modules`, `.next`, `.venv` and `.git` are never watched.
 
 - A changed page is diffed block by block with `pages.diff_blocks`. Any other file is recorded by file, as `diff` or `summary`.
 - A file is recorded as Jah's (`actor: jah`) when an agent's host reports the write through `POST /api/attribute` before or soon after the watcher sees it (`api.md`). Otherwise it is `external`.
@@ -213,7 +214,7 @@ Everything here except `seen` can be rebuilt from the record:
 
 While the daemon runs, it keeps `current.yaml` by applying each act as it is written. With the daemon off, the engines update it the same way.
 
-In code, `activity/current.py`:
+In code, `current.py` in the activity engine:
 
 ```python
 load_current() -> dict
@@ -229,7 +230,7 @@ This `apply_act` updates the present. `pages.apply_act` (§8) applies an accepte
 - **Prompt hook** (`UserPromptSubmit`, in Claude Code and Codex). It reads `current.yaml` and the acts after `seen[<host>]`, and renders a short note within the host's cap: Claude Code 10,000 characters, Codex about 2,500 tokens. The note puts the current view and selection first, then the acts in time order, grouped by instance, cut to the cap, pointing to `jah_activity` for the rest. Then it moves `seen[<host>]` to the last act the note covers: through `POST /api/seen` when the daemon runs, otherwise directly. When nothing is new, it says nothing.
 - **MCP `jah_activity(since?)`:** the same content, in full.
 - **MCP `jah_act(fields)`:** makes an act. It is limited to `AGENT_OPS`, so a change to a page that Jah was not asked for goes in as a `suggest` (§7).
-- **`compile-context`:** a **Recent activity** section, with the acts of the last 3 days (by `env.now()`) on the session project's instances and pages, rendered short; and a **Related pages** section, with the pages and blocks whose `about` names the project.
+- **`compile-context`:** a **Recent activity** section, with the acts of the last 3 days (by `env.now()`) on the instances and pages of the session's context, rendered short; and a **Related pages** section, with the pages and blocks whose `in` names that context.
 
 In code, `activity/note.py`:
 
@@ -288,22 +289,24 @@ interface   how you see a type           shows:       type.page
 
 ### Where interfaces live
 
-Interfaces live where workflows live (`improvement_protocol.md`):
+Interfaces live where workflows live (`improvement_protocol.md`), by the storage rule (`storage_rules.md`): something declared by an instance lives inside it; everything else lives in its type's home and is linked with `in`.
 
-| Place | Applies | Registered in |
-|-------|---------|---------------|
-| `types/<type>/interfaces/<name>/` | everywhere, as the type's default | the type package's `instance.yaml` (`fields.interfaces`) |
-| `personal/interfaces/<name>/` | everywhere, by the principal's choice | `personal/instance.yaml` (`fields.interfaces`) |
-| `projects/<name>/interfaces/<name>/` | inside that project | the project's `instance.yaml` (`fields.interfaces`) |
-| anywhere, standalone (no `shows`) | itself | its parent instance, like any instance |
+| Place | Applies | Declared by |
+|-------|---------|-------------|
+| `setup/types/<type>/interfaces/<name>/` | everywhere, as the type's default | the type package's `instance.yaml` (`fields.interfaces`) |
+| `setup/interfaces/<name>/` with no `in`, or `in: [personal.main]` | everywhere, by the principal's choice, unless `applies_to` narrows it | `setup/interfaces/`, the home of `type.interface` |
+| `setup/interfaces/<name>/` with `in: [project.<name>]` | inside that project only | `setup/interfaces/` |
+| standalone (no `shows`), declared by an instance | itself | its owner, like any declared instance |
+
+A context declares no interfaces: a project's interfaces are setup items linked to it with `in`. A nested project does not inherit its parent's.
 
 ### Which interface opens
 
 To open an instance of type T:
 
-1. Collect the active interfaces whose `shows` names T or an ancestor of T, from the instance's project, from personal, and from the type packages.
+1. Collect the active interfaces whose `shows` names T or an ancestor of T: those linked to the instance's context (its `in`; for a declared instance, its owner's context; no `in` means `personal.main`), the personal ones, and those of the type packages.
 2. **The most specific type wins:** an interface for `page` beats one for `base`.
-3. On a tie, **the nearest scope wins** (project, then personal, then the type package), then `default: true`.
+3. On a tie, **the nearest scope wins** (the instance's context, then personal, then the type package), then `default: true`.
 4. The rest are **alternatives**, named in the header (writer · reader, table · board).
 
 An interface with no `shows` opens as itself. Every other instance, an interface with `shows` included, opens in its resolved interface.
@@ -324,7 +327,7 @@ An interface whose `renderer` is a path to its own code (a `search-interface`) o
 
 ### Actions
 
-An instance's buttons are the **active workflows whose `operates_on` is its type or an ancestor**, from personal and from the instance's project. Interfaces declare no actions of their own. A button starts a session with the open instance as its `target` (`POST /api/sessions` in `api.md`).
+An instance's buttons are the **active workflows whose `operates_on` is its type or an ancestor** and that apply where the instance is: the personal ones (no `in`, or `in: [personal.main]`), unless `applies_to` narrows them, and those whose `in` names the instance's context. A nested context does not inherit its parent's workflows. Interfaces declare no actions of their own. A button starts a session with the open instance as its `target` (`POST /api/sessions` in `api.md`).
 
 In code, `interfaces/lib.py`:
 
@@ -337,7 +340,12 @@ actions_for(target: Path) -> list[dict]   # {id, name, inputs}
 
 ### Pages
 
-A page is one markdown file: frontmatter (`id`, `type: page`, `title`, `created`, `about`), then blocks. Its format is in the page type's README. The pages engine reads and changes pages for the writer, the watcher and accepted suggestions.
+A page is one markdown file: frontmatter (`id`, `type: page`, `title`, `created`, `in`), then blocks. Its format is in the page type's README. The pages engine reads and changes pages for the writer, the watcher and accepted suggestions.
+
+- **Where pages live.** In their home, `items/pages/<id without "page.">.md`, unless an instance declares them. Images go in `items/pages/files/<YYYY-MM>/`. **Now** is the page whose id is `page.now-<YYYY-MM-DD>` (`items/pages/now-<YYYY-MM-DD>.md`).
+- **`in`** says where a page or some of its blocks belong: a list of context ids, or a map (`{project.ausna: all}`, `{project.ausna: [k3f9]}`). A page with no `in` belongs to `personal.main`.
+- **New pages** are created through `POST /api/pages` (`api.md`): the daemon picks the path through `layout`, Now included. No interface code builds a path.
+- **Links.** A page write that creates a page or changes its `in` rebuilds the `items.yaml` of each context involved (`layout.refresh_items`).
 
 In code, `pages/lib.py`:
 
@@ -349,8 +357,8 @@ write_page(path: Path, frontmatter: dict, body: str) -> None
 ensure_block_id(page: Page, index: int) -> tuple[str, str]   # new body, id
 diff_blocks(before: Page | None, after: Page) -> list[dict]   # act fields for insert, edit, move, delete
 apply_act(act: Act) -> None                                   # applies an accepted content act to its page
-about_map(page: Page) -> dict
-page_dirs(principal: str | None = None) -> list[Path]
+about_map(page: Page) -> dict                                 # the page's in, as a map
+page_dirs(principal: str | None = None) -> list[Path]         # every declared page collection (layout.collections("page"))
 ```
 
 `diff_blocks` matches blocks by id, then by position and text, so a dragged block is one `move` and a changed line is one `edit`.
@@ -374,12 +382,14 @@ Jah learns from what the principal does, not only from what they tell it.
 In code, `env.py`:
 
 ```python
-repo_root()          # honours JAH_ROOT
-now() -> datetime    # honours JAH_NOW
+repo_root()                                   # honours JAH_ROOT
+now() -> datetime                             # honours JAH_NOW
+machine_dir(principal: str | None = None) -> Path   # honours JAH_STATE
 ```
 
 - **`JAH_ROOT`:** when set, `repo_root()` returns that folder, resolved. Code still loads from its own checkout; `jah.yaml`, `users/` and `system/agent/` are read from `JAH_ROOT`. Tests and read-only checks use it.
 - **`JAH_NOW`:** when set (ISO 8601), `now()` returns it instead of the local time. Everything that says "today" or "the last 3 days" uses `now()`.
+- **`JAH_STATE`:** per-machine state (`daemon.json`) lives in `machine_dir()`: `$JAH_STATE/<principal>-<hash>/` when `JAH_STATE` is set, else `~/.jah/<principal>-<hash>/`, where `<hash>` is the first 8 hex digits of the SHA-256 of the resolved Jah root. It is outside the repo, and a copy or clone of a Jah never shares a running daemon's folder. Tests set `JAH_STATE` to a temporary folder.
 
 ## Commands
 
@@ -397,7 +407,8 @@ Run via `python3 system/engines/cli.py <command>`. Until its part lands, each an
 ## Do not
 
 - Rewrite or delete a line of the record. Correct with a new act.
-- Write to `activity/` beside a running daemon. Go through its API.
+- Write to the activity store beside a running daemon. Go through its API.
+- Build a path from folder names. Find where a thing lives through declarations (`layout.py`, the id index), and create pages through `POST /api/pages`.
 - Put content in an act about a sensitive instance.
 - Change a page Jah was not asked to change. Suggest it.
 - Accept, reject or answer on the principal's behalf.
@@ -411,7 +422,8 @@ Run via `python3 system/engines/cli.py <command>`. Until its part lands, each an
 - `agency.md` — a request in words is the approval
 - `permission_model.md` — levels; what lands directly
 - `type_system.md` — types, `requires_approval`, `sensitivity`
-- `knowledge_base.md` — the other protocol store
+- `storage_rules.md` — where things live: the storage rule, the layout, `in`, `items.yaml`
+- `knowledge_base.md` — knowledge, the other core store beside activity
 - `improvement_protocol.md` — where workflows live
 - `proactive_capture.md` — Capture, where the growth loop runs
 - `context_compilation.md` — Recent activity and Related pages

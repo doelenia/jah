@@ -1,6 +1,6 @@
 id: registry.seed
 version: 1
-description: "Starter type registry — copied to users/<id>/registry.yaml on bootstrap."
+description: "Starter type registry — copied to users/<id>/setup/registry.yaml on bootstrap. Entry paths are relative to the folder of this file (path: types/<name>)."
 types:
   base:
     id: type.base
@@ -73,5 +73,25 @@ types:
   workflow:
     id: type.workflow
     path: types/workflow
+    extends: base
+  items:
+    id: type.items
+    path: types/items
+    extends: base
+  setup:
+    id: type.setup
+    path: types/setup
+    extends: base
+  knowledge:
+    id: type.knowledge
+    path: types/knowledge
+    extends: base
+  act:
+    id: type.act
+    path: types/act
+    extends: base
+  issue:
+    id: type.issue
+    path: types/issue
     extends: base
 aliases: {}

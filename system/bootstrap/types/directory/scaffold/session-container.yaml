@@ -4,6 +4,5 @@ name: "{Name} Sessions"
 description: "Temporary working sessions for {name} tasks."
 role: container
 content_type: session
-instances: "YYYY-MM-DD-NNN/instance.yaml"
-protocol: types/session/README.md
+instances: "<slug>.<YYYY-MM-DD>-<NNN>/instance.yaml"
 requires_approval: true

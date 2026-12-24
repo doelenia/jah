@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.14** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.15** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -21,21 +21,26 @@ Current system version: **0.8.14** (see [system/release/VERSION](system/release/
    ```bash
    python3 system/release/scripts/init_jah.py <your-id>
    ```
-   Init scaffolds types, registry, personal scope, and `knowledge-base/` automatically.
+   Init writes `users/<your-id>/`: `personal/` and `projects/` (your contexts), `items/` (sessions, tasks, pages, sources, issues, knowledge, activity) and `setup/` (registry, types, interfaces, workflows, rules, preferences, connectors). It refuses if the principal already exists.
 3. **Install** Python deps: `pip install -r requirements.txt` in a virtualenv.
 4. **Read** [system/agent/protocol.md](system/agent/protocol.md) and [system/bootstrap/SETUP.md](system/bootstrap/SETUP.md).
 
 ## How to use Jah
 
-Every task runs in a **session** under a project.
+Every task runs in a **session** in one context: a project, or personal. Sessions live in `items/sessions/` and name their context with `in`.
 
 ```bash
-# Create a session
-python3 system/engines/cli.py new-session users/<id>/projects/<project> "Your goal"
+# Create a session (a project name, a context id such as personal.main, or a project path)
+python3 system/engines/cli.py new-session <project> "Your goal"
 
 # Compile context
-python3 system/engines/cli.py compile-context users/<id>/projects/<project>/sessions/YYYY-MM-DD-NNN
+python3 system/engines/cli.py compile-context users/<id>/items/sessions/<project>.YYYY-MM-DD-NNN
+
+# Everything linked to a context
+python3 system/engines/cli.py list-items <project>
 ```
+
+Where things live: something declared by an instance lives inside it; everything else lives in its type's home under `items/` or `setup/` and is linked with `in`. See [system/agent/storage_rules.md](system/agent/storage_rules.md).
 
 Work inside the session folder. End with `output.md`, `evaluation.md`, `trace.md`, and `patch.md`.
 
@@ -44,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.15 (2026-12-24)
+- Storage switch S2 (bootstrap and docs): new principals get the new layout (items.seed, setup.seed, registry seed with items, setup, knowledge, act, issue); init_jah.py refuses an existing principal, honours JAH_ROOT and never deletes; every agent doc, interface.md, api.md (tree, POST /api/pages, session ids, daemon.json), READMEs, CLAUDE.md and the Cursor rule describe the new layout
+
 ### 0.8.14 (2026-12-24)
 - Storage switch S1 (ground): layout.py finds every place through declarations on both layouts; new and changed type schemas (items, setup, knowledge, act, issue; role: context); fixtures root-v0 and root-v1 with old-layout-only markers; list-items and rebuild-links; machine_dir outside the repo
 
@@ -55,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.11 (2026-12-23)
 - Interface v1, J7: the shell (navigator with Now, main and side panes, header with alternative interfaces and workflow buttons, margin chips, saving with conflict handling, looking acts), the HTTP and WebSocket client, and an in-memory mock daemon
-
-### 0.8.10 (2026-12-23)
-- Interface v1, J9: chat runners for Codex (codex app-server over JSON-RPC, approvals handed to the caller) and Claude Code (claude -p --resume, refusals reported), tested on recorded fakes; live tests skipped until the CLIs are installed
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

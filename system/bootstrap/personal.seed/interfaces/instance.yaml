@@ -1,9 +1,0 @@
-id: directory.interfaces.personal
-type: directory
-name: Personal Interfaces
-description: "Interfaces the principal chose for everywhere. They win over type-package defaults for the same type."
-role: container
-content_type: interface
-instances: "<name>/instance.yaml"
-protocol: types/interface/README.md
-requires_approval: true
