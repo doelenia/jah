@@ -1,0 +1,9 @@
+id: directory.knowledge.items
+type: directory
+name: Knowledge
+description: "Curated knowledge entries (system/agent/knowledge_base.md): catalog index.yaml, topics.yaml, entries/<domain>/<name>.yaml."
+role: container
+content_type: knowledge
+catalog: index.yaml
+instances: "entries/<domain>/<name>.yaml"
+requires_approval: true

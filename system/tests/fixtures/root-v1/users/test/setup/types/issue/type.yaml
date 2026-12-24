@@ -1,0 +1,25 @@
+id: type.issue
+extends: type.base
+description: >
+  An open question or problem to settle: one folder with instance.yaml and its
+  question. Lives in the issues home and names its contexts with `in` (before
+  the storage switch: in a project's issues/ collection, with `project`).
+fields:
+  status:
+    type: scalar
+    cardinality: one
+    description: "open until settled, e.g. open, planning, settled, dropped."
+  scope:
+    type: scalar
+    cardinality: one
+    optional: true
+    allowed_values: [project, personal]
+  in:
+    type: scalar
+    cardinality: many
+    optional: true
+    description: "Context ids this issue belongs to, e.g. [project.jah]. None: personal."
+  question:
+    type: type.document
+    cardinality: one
+    storage: question.md

@@ -1,30 +1,24 @@
 id: type.personal
 extends: type.base
-description: "Personal memory container for profile, preferences, rules, and cross-project sources."
-role: container
+description: "The principal as a context: the profile, personal documents, designed parts and the derived items.yaml. Items with no `in` belong here; setup items with no `in` apply everywhere."
+role: context
 fields:
   profile:
     type: type.profile
     cardinality: one
     storage: profile.md
-  preferences:
-    type: type.directory
-    content_type: preference
-    cardinality: one
-    storage: preferences/
-  rules:
-    type: type.directory
-    content_type: rule
-    cardinality: one
-    storage: rules/
-  sources:
-    type: type.directory
-    content_type: source
-    cardinality: one
-    storage: sources/
-    catalog: index.md
+    sensitivity: high
   documents:
     type: type.directory
     content_type: document
     cardinality: one
+    optional: true
     storage: documents/
+    sensitivity: high
+  items:
+    type: scalar
+    cardinality: one
+    optional: true
+    derived: true
+    storage: items.yaml
+    description: "Generated from the `in` fields: what is linked to this context. Jah rebuilds it (rebuild-links); never edit by hand, and no engine reads it as truth."

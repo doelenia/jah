@@ -1,0 +1,10 @@
+id: issue.demo.notes_lose_block_ids
+type: issue
+name: Notes lose their block ids
+status: open
+scope: project
+in: [project.demo]
+fields:
+  question:
+    type: document
+    storage: question.md

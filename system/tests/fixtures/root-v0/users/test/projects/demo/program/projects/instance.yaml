@@ -1,0 +1,9 @@
+id: directory.projects.demo
+type: directory
+name: Program Projects
+description: "Projects the demo's program runs."
+role: container
+content_type: project
+instances: "<name>/instance.yaml"
+protocol: users/test/types/project/README.md
+requires_approval: true

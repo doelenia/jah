@@ -1,0 +1,11 @@
+id: rule.general.plain_words
+type: rule
+name: Plain Words
+scope: global
+priority: 50
+status: active
+activation_trigger:
+  - session_start
+  - pre_write
+rule: >
+  Write in plain words, and say when the fixture's data is made up.

@@ -1,0 +1,11 @@
+id: project.club
+type: project
+name: Club
+fields:
+  context:
+    id: context.club
+    type: context
+    storage: context.md
+  items:
+    storage: items.yaml
+    derived: true

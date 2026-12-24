@@ -1,0 +1,9 @@
+id: interface.outline
+type: interface
+in: [project.demo]
+name: Outline
+description: "The demo project's pages as outlines: nested lists in the writer."
+shows: [type.page]
+renderer: writer
+options: {mode: outline}
+status: active

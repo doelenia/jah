@@ -1,0 +1,88 @@
+id: registry.test
+version: 1
+types:
+  base:
+    id: type.base
+    path: types/base
+    extends: null
+  directory:
+    id: type.directory
+    path: types/directory
+    extends: base
+  document:
+    id: type.document
+    path: types/document
+    extends: base
+  context:
+    id: type.context
+    path: types/context
+    extends: document
+  page:
+    id: type.page
+    path: types/page
+    extends: base
+  interface:
+    id: type.interface
+    path: types/interface
+    extends: base
+  session:
+    id: type.session
+    path: types/session
+    extends: base
+  session_artifact:
+    id: type.session_artifact
+    path: types/session_artifact
+    extends: document
+  project:
+    id: type.project
+    path: types/project
+    extends: base
+  personal:
+    id: type.personal
+    path: types/personal
+    extends: base
+  principal:
+    id: type.principal
+    path: types/principal
+    extends: base
+  type_package:
+    id: type.type_package
+    path: types/type_package
+    extends: base
+  workflow:
+    id: type.workflow
+    path: types/workflow
+    extends: base
+  task:
+    id: type.task
+    path: types/task
+    extends: base
+  profile:
+    id: type.profile
+    path: types/profile
+    extends: document
+  preference:
+    id: type.preference
+    path: types/preference
+    extends: base
+  issue:
+    id: type.issue
+    path: types/issue
+    extends: base
+  items:
+    id: type.items
+    path: types/items
+    extends: base
+  setup:
+    id: type.setup
+    path: types/setup
+    extends: base
+  knowledge:
+    id: type.knowledge
+    path: types/knowledge
+    extends: base
+  act:
+    id: type.act
+    path: types/act
+    extends: base
+aliases: {}

@@ -14,6 +14,7 @@ from env import (
     load_registry,
     principal_root,
     resolve_type_key,
+    type_dir,
 )
 
 
@@ -41,8 +42,9 @@ def main() -> int:
             print(f"WARN: {key} missing path")
             issues += 1
             continue
-        type_yaml = root / str(path) / "type.yaml"
-        if not type_yaml.is_file():
+        tdir = type_dir(key, principal)
+        type_yaml = tdir / "type.yaml" if tdir else None
+        if type_yaml is None or not type_yaml.is_file():
             print(f"WARN: missing type.yaml for {key}: {type_yaml}")
             issues += 1
         parent = entry.get("extends")

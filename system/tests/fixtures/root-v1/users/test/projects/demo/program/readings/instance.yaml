@@ -1,0 +1,9 @@
+id: directory.readings.demo
+type: directory
+name: Program Readings
+description: "Readings of the demo's program, declared by the part (they stay inside it)."
+role: container
+content_type: source
+catalog: index.md
+binaries: files/
+requires_approval: true

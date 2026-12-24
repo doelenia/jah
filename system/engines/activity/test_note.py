@@ -7,7 +7,7 @@ import os
 import unittest
 import unittest.mock
 
-from fixtures import RootTestCase
+from fixtures import RootTestCase, old_layout_only
 
 from activity import current as cur
 from activity import note
@@ -21,6 +21,7 @@ def fits(test: unittest.TestCase, text: str, cap: int = CAP) -> None:
     test.assertLessEqual(len(text) / note.CHARS_PER_TOKEN, cap / note.CHARS_PER_TOKEN)
 
 
+@old_layout_only
 class NoteTest(RootTestCase):
     def test_the_fixture_note(self) -> None:
         text, last = note.render_note("claude-code", CAP)
@@ -116,6 +117,7 @@ class NoteTest(RootTestCase):
         self.assertEqual(note.HOST_CAPS["codex"] / note.CHARS_PER_TOKEN, TOKENS)
 
 
+@old_layout_only
 class HeavyNoteTest(RootTestCase):
     """A long day: far more than fits, many suggestions, a second device."""
 

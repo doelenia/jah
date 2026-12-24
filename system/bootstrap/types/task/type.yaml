@@ -17,11 +17,11 @@ fields:
     cardinality: one
     allowed_values: [project, personal]
     description: "project = scoped to one project; personal = cross-project backlog."
-  project:
+  in:
     type: scalar
-    cardinality: one
+    cardinality: many
     optional: true
-    description: "Project id when scope is project, e.g. project.jah."
+    description: "Context ids this task belongs to, e.g. [project.jah]. None: personal."
   session:
     type: scalar
     cardinality: one
@@ -34,6 +34,6 @@ fields:
 agent_protocol:
   - "Tasks live in a type.directory container (tasks/) — read tasks/instance.yaml first."
   - "Each task is a folder with instance.yaml (type: task) and description.md."
-  - "Register new tasks in tasks/index.md and parent project instance.yaml fields.tasks when present."
+  - "Register new tasks in the tasks catalog (index.md); name their contexts in `in`."
   - "When picking up a task, set status to in_progress and link the working session id."
   - "Propose new tasks in session patch.md; apply only after user approval."

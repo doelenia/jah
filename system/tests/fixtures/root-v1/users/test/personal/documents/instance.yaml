@@ -1,0 +1,9 @@
+id: directory.documents.personal
+type: directory
+name: Personal Documents
+description: "Personal documents. Sensitive by place: acts here record the address and op only."
+role: container
+content_type: document
+sensitivity: high
+instances: "<name>.<ext>"
+requires_approval: true

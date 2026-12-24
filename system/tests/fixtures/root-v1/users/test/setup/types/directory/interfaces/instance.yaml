@@ -1,0 +1,8 @@
+id: directory.interfaces.directory
+type: directory
+name: Directory Interfaces
+description: "Default interfaces for type.directory."
+role: container
+content_type: interface
+instances: "<name>/instance.yaml"
+requires_approval: true

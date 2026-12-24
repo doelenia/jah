@@ -1,0 +1,8 @@
+id: directory.sessions.items
+type: directory
+name: Sessions
+description: "Every session, named <slug>.<YYYY-MM-DD>-<NNN>/ after the context it was born in; `in` names that context."
+role: container
+content_type: session
+instances: "<slug>.<YYYY-MM-DD>-<NNN>/instance.yaml"
+requires_approval: true

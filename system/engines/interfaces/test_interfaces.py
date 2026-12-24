@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from fixtures import RootTestCase
+from fixtures import RootTestCase, old_layout_only
 
 from interfaces.lib import actions_for, describe_instance, list_interfaces, project_of, resolve_interface, type_chain
 
@@ -16,6 +16,7 @@ def ids(alternatives: list[dict]) -> list[str]:
     return [a["id"] for a in alternatives]
 
 
+@old_layout_only
 class ResolveTest(RootTestCase):
     def at(self, rel: str) -> Path:
         return self.principal_root / rel
@@ -95,6 +96,7 @@ class ResolveTest(RootTestCase):
         self.assertEqual(resolved.options, {"code": "types/search-interface/build.py"})
 
 
+@old_layout_only
 class ListAndActionsTest(RootTestCase):
     def at(self, rel: str) -> Path:
         return self.principal_root / rel

@@ -1,0 +1,19 @@
+# Generated from the `in` fields. Jah rebuilds it; never edit by hand.
+context: project.demo
+rebuilt: '2026-12-22T18:00:00-03:00'
+sessions:
+  - {id: session.demo.2026-12-22-001, path: items/sessions/demo.2026-12-22-001, title: Session 2026-12-22-001}
+tasks:
+  - {id: task.demo.collect_feedback, path: items/tasks/collect-feedback, title: Collect feedback}
+  - {id: task.demo.walk_demo, path: items/tasks/walk-demo, title: Walk the demo}
+pages:
+  - {id: page.demo-notes, path: items/pages/demo-notes.md, title: Demo notes}
+  - {id: page.issue-0-thoughts, path: items/pages/issue-0-thoughts.md, title: Issue 0 — thoughts}
+issues:
+  - {id: issue.demo.notes_lose_block_ids, path: items/issues/notes-lose-block-ids, title: Notes lose their block ids}
+interfaces:
+  - {id: interface.outline, path: setup/interfaces/outline, title: Outline}
+workflows:
+  - {id: workflow.demo.expand_page, path: setup/workflows/expand-page, title: Expand page}
+rules:
+  - {id: rule.demo.outline_first, path: setup/rules/writing/outline-first.yaml, title: Outline First}

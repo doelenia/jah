@@ -1,0 +1,25 @@
+id: workflow.demo.expand_page
+type: workflow
+name: Expand page
+description: "Turn a page's outline into steps, writing into the page only where the principal asked."
+scope: project
+in: [project.demo]
+operates_on: type.page
+inputs:
+  - target
+outputs:
+  - page
+status: active
+fields:
+  requirements:
+    type: document
+    storage: requirements.md
+  workflow:
+    type: document
+    storage: workflow.md
+  evaluation:
+    type: document
+    storage: evaluation.md
+  examples:
+    type: document
+    storage: examples.md

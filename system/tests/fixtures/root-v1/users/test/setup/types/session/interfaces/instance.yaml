@@ -1,0 +1,8 @@
+id: directory.interfaces.session
+type: directory
+name: Session Interfaces
+description: "Default interfaces for type.session."
+role: container
+content_type: interface
+instances: "<name>/instance.yaml"
+requires_approval: true

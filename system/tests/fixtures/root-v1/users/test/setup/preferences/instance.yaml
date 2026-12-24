@@ -1,0 +1,8 @@
+id: directory.preferences.setup
+type: directory
+name: Preferences
+description: "The principal's preferences: with no `in`, for everywhere."
+role: container
+content_type: preference
+instances: "<name>/instance.yaml"
+requires_approval: true

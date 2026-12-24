@@ -1,0 +1,19 @@
+id: workflow.personal.weekly_review
+type: workflow
+name: Weekly review
+description: "Look back on the week's sessions and Now pages, and name what carries over."
+scope: personal
+status: active
+fields:
+  requirements:
+    type: document
+    storage: requirements.md
+  workflow:
+    type: document
+    storage: workflow.md
+  evaluation:
+    type: document
+    storage: evaluation.md
+  examples:
+    type: document
+    storage: examples.md

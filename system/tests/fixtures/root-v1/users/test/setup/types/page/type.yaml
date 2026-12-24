@@ -1,0 +1,37 @@
+id: type.page
+extends: type.base
+description: >
+  The principal's own writing, big or small, in blocks: a way to record their voice.
+  Jah reads, links, places and suggests; it does not rewrite the principal's words
+  unless asked. Distinct from type.document, which is Jah's writing.
+  Full protocol: users/test/types/page/README.md
+requires_approval: true
+fields:
+  title:
+    type: scalar
+    cardinality: one
+    description: "Page title. For a Now page, the date (YYYY-MM-DD)."
+  created:
+    type: scalar
+    cardinality: one
+    description: "ISO 8601 timestamp with offset, set when the page is born."
+  in:
+    type: scalar
+    cardinality: many
+    optional: true
+    description: >
+      The contexts this page, or some of its blocks, belong to: a list of
+      context ids, or a map of context id → all, or → a list of block ids.
+      A facet, not a folder. None: personal.
+  content:
+    type: scalar
+    cardinality: one
+    storage: "{slug}.md"
+    description: "The body below the frontmatter. The frontmatter holds the fields above plus id and type."
+agent_protocol:
+  - "Read this type's README before creating, placing or changing a page."
+  - "A page is the principal's voice. requires_approval: true — a change by Jah to a page is a suggestion unless the principal asked for that change in words."
+  - "A page is a single markdown file: YAML frontmatter (id, type, title, created, in) then the body. No instance.yaml, no subpage folders."
+  - "Link to Jah instances by id (jah:<id>, jah:<id>#^<block>), never by relative path. URLs stay ordinary links."
+  - "Pasted images go in the page directory's files/YYYY-MM/ and are linked relative to the page."
+  - "Give a block an id (^xxxx) only when something points at it."

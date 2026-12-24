@@ -38,6 +38,7 @@ fields:
   protocol:
     type: scalar
     cardinality: one
+    optional: true
     description: "Path to content-type README (e.g. users/<principal>/types/source/README.md)."
   kind:
     type: scalar
@@ -102,11 +103,11 @@ content_type_layouts:
       - "*.pdf"
       - "*.yaml"
   session:
-    instances: "YYYY-MM-DD-NNN/instance.yaml"
+    instances: "<slug>.<YYYY-MM-DD>-<NNN>/instance.yaml"
     allowed_at_root:
       - instance.yaml
       - README.md
-      - "YYYY-MM-DD-NNN/"
+      - "<slug>.<YYYY-MM-DD>-<NNN>/"
     forbidden_at_root:
       - "*.pdf"
       - "*.md"

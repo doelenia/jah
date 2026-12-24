@@ -1,0 +1,9 @@
+id: directory.issues.demo
+type: directory
+name: Demo Issues
+description: "Open questions and problems of the demo project."
+role: container
+content_type: issue
+instances: "<name>/instance.yaml"
+protocol: users/test/types/issue/README.md
+requires_approval: true

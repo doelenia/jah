@@ -31,6 +31,9 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "resolve-id": ("addresses.cli", "main"),
     "resolve-interface": ("interfaces.cli", "resolve_main"),
     "list-actions": ("interfaces.cli", "actions_main"),
+    "list-items": ("links.cli", "list_main"),
+    "rebuild-links": ("links.cli", "rebuild_main"),
+    "migrate-storage": ("storage.migrate", "main"),
 }
 
 

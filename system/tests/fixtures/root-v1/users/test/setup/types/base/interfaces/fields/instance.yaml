@@ -1,0 +1,8 @@
+id: interface.fields
+type: interface
+name: Fields
+description: "Any instance, shown as its fields, each field in its own type's interface. The fallback for every type."
+shows: [type.base]
+renderer: fields
+default: true
+status: active

@@ -1,0 +1,76 @@
+id: type.session
+extends: type.base
+description: "Temporary working instance for one task."
+fields:
+  goal:
+    type: scalar
+    cardinality: one
+    description: "One-line session objective."
+  in:
+    type: scalar
+    cardinality: many
+    description: "Exactly one context id: the context the session was born in, e.g. [project.jah]. Replaces main_instance."
+  status:
+    type: scalar
+    cardinality: one
+    allowed_values: [created, in_progress, completed]
+  workflow_id:
+    type: scalar
+    cardinality: one
+    optional: true
+    description: "Explicit workflow id to invoke, e.g. workflow.us_taxes.tax_filing."
+  workflow:
+    type: scalar
+    cardinality: one
+    optional: true
+    description: "Workflow path relative to project, or auto for compile-time resolution."
+  target_type:
+    type: scalar
+    cardinality: one
+    optional: true
+    description: "Hint for auto resolution, e.g. type.blog_post."
+  target:
+    type: scalar
+    cardinality: one
+    optional: true
+    description: "Address of the instance or block the session was started on, e.g. page.issue-0-thoughts#^k3f9. Set by a workflow button in an interface; target_type stays the resolution hint."
+  host_thread:
+    type: scalar
+    cardinality: one
+    optional: true
+    description: "The chat host's thread or session id (a Codex thread, a Claude Code session), kept to resume the conversation."
+  task_id:
+    type: scalar
+    cardinality: one
+    optional: true
+    description: "Linked task id, e.g. task.jah.my_task. Also resolved from task.session field."
+  input:
+    type: type.session_artifact
+    cardinality: one
+    storage: input.md
+  compiled_context:
+    type: type.session_artifact
+    cardinality: one
+    storage: compiled_context.md
+    sensitivity: high
+  output:
+    type: type.session_artifact
+    cardinality: one
+    storage: output.md
+  evaluation:
+    type: type.session_artifact
+    cardinality: one
+    storage: evaluation.md
+  trace:
+    type: type.session_artifact
+    cardinality: one
+    storage: trace.md
+  patch:
+    type: type.session_artifact
+    cardinality: one
+    storage: patch.md
+  design_log:
+    type: type.session_artifact
+    cardinality: one
+    storage: design_log.md
+    description: "Live design tracking — open trajectories/issues, knowledge/thoughts provided, decisions made. Required for every session."

@@ -1,0 +1,58 @@
+id: type.setup
+extends: type.base
+description: >
+  How Jah works for this principal: the registry, type packages, interfaces,
+  workflows, rules, preferences and connectors, and the record of storage moves.
+  Each directory field is the home of one item type. A setup item with no `in`
+  (or `in: [personal.main]`) applies everywhere unless its applies_to narrows it;
+  one with a project's id applies to that project's sessions only.
+  Protocol: system/agent/storage_rules.md.
+role: container
+fields:
+  registry:
+    type: scalar
+    cardinality: one
+    storage: registry.yaml
+    description: "Authoritative type index. Entry paths are relative to this file's folder (path: types/<name>)."
+  types:
+    type: type.directory
+    content_type: type_package
+    cardinality: one
+    storage: types/
+    description: "Registered type packages (type.yaml + README.md per type)."
+  interfaces:
+    type: type.directory
+    content_type: interface
+    cardinality: one
+    storage: interfaces/
+  workflows:
+    type: type.directory
+    content_type: workflow
+    cardinality: one
+    storage: workflows/
+    catalog: index.md
+  rules:
+    type: type.directory
+    content_type: rule
+    cardinality: one
+    storage: rules/
+  preferences:
+    type: type.directory
+    content_type: preference
+    cardinality: one
+    storage: preferences/
+  connectors:
+    type: scalar
+    cardinality: one
+    storage: connectors/
+    description: "Plain storage: external services, devices, MCP configs and personal automations (system/agent/connectors.md)."
+  moved:
+    type: scalar
+    cardinality: one
+    storage: moved.yaml
+    description: "Plain storage: old path → new path (paths:) and old id → new id (ids:, directory ids only), written by migrate-storage."
+  migrations:
+    type: scalar
+    cardinality: one
+    storage: migrations/
+    description: "Plain storage: one manifest per migration, which migrate-storage reverse undoes."

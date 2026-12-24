@@ -9,7 +9,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from fixtures import RootTestCase
+from fixtures import RootTestCase, old_layout_only
 
 CLI = Path(__file__).resolve().parents[1] / "cli.py"
 
@@ -19,6 +19,7 @@ def run(*args: str) -> subprocess.CompletedProcess:
                           env=dict(os.environ), timeout=60)
 
 
+@old_layout_only
 class ResolveIdCommandTest(RootTestCase):
     def test_resolve_id(self) -> None:
         result = run("resolve-id", "page.issue-0-thoughts")

@@ -1,0 +1,11 @@
+id: preference.health
+type: preference
+name: Health
+description: "Made-up health notes: the fixture's sensitive instance."
+scope: global
+sensitivity: high
+content_path: general.md
+fields:
+  content:
+    type: document
+    storage: general.md

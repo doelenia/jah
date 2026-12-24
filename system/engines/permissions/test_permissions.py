@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import unittest
 
-from fixtures import RootTestCase
+from fixtures import RootTestCase, old_layout_only
 
 from permissions.lib import requires_approval
 
 
+@old_layout_only
 class RequiresApprovalTest(RootTestCase):
     def test_pages_require_approval(self) -> None:
         for rel in ("personal/pages/issue-0-thoughts.md", "personal/now/2026-12-22.md",

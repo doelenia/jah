@@ -1,0 +1,53 @@
+# Old path → new path (from the principal root; a folder covers everything under it)
+# and retired directory ids → the ids that replace them. Written by hand for the
+# fixture (switch-plan §1.6); migrate-storage writes the real one.
+paths:
+  registry.yaml: setup/registry.yaml
+  types: setup/types
+  connectors: setup/connectors
+  knowledge-base: items/knowledge
+  activity: items/activity
+  personal/now/2026-12-22.md: items/pages/now-2026-12-22.md
+  personal/pages/issue-0-thoughts.md: items/pages/issue-0-thoughts.md
+  personal/pages/files: items/pages/files
+  personal/preferences/health: setup/preferences/health
+  personal/rules/general/plain-words.yaml: setup/rules/general/plain-words.yaml
+  personal/sources/index.md: items/sources/index.md
+  personal/workflows/weekly-review: setup/workflows/weekly-review
+  personal/workflows/index.md: setup/workflows/index.md
+  projects/demo/interfaces/outline: setup/interfaces/outline
+  projects/demo/issues/notes-lose-block-ids: items/issues/notes-lose-block-ids
+  projects/demo/pages/demo-notes.md: items/pages/demo-notes.md
+  projects/demo/rules/writing/outline-first.yaml: setup/rules/writing/outline-first.yaml
+  projects/demo/sessions/2026-12-22-001: items/sessions/demo.2026-12-22-001
+  projects/demo/sources/index.md: items/sources/index.md
+  projects/demo/tasks/collect-feedback: items/tasks/collect-feedback
+  projects/demo/tasks/walk-demo: items/tasks/walk-demo
+  projects/demo/tasks/index.md: items/tasks/index.md
+  projects/demo/workflows/expand-page: setup/workflows/expand-page
+  projects/demo/workflows/index.md: setup/workflows/index.md
+  projects/demo/program/projects/club/rules/meetings/agenda-first.yaml: setup/rules/meetings/agenda-first.yaml
+  projects/demo/program/projects/club/sessions/2026-12-20-001: items/sessions/club.2026-12-20-001
+  projects/demo/program/projects/club/sources/index.md: items/sources/index.md
+  projects/demo/program/projects/club/workflows/index.md: setup/workflows/index.md
+ids:
+  knowledge_base.test: directory.knowledge.items
+  directory.now.personal: directory.pages.items
+  directory.pages.personal: directory.pages.items
+  directory.pages.demo: directory.pages.items
+  directory.sessions.demo: directory.sessions.items
+  directory.sessions.club: directory.sessions.items
+  directory.tasks.demo: directory.tasks.items
+  directory.sources.personal: directory.sources.items
+  directory.sources.demo: directory.sources.items
+  directory.sources.club: directory.sources.items
+  directory.issues.demo: directory.issues.items
+  directory.interfaces.personal: directory.interfaces.setup
+  directory.interfaces.demo: directory.interfaces.setup
+  directory.workflows.personal: directory.workflows.setup
+  directory.workflows.demo: directory.workflows.setup
+  directory.workflows.club: directory.workflows.setup
+  directory.rules.personal: directory.rules.setup
+  directory.rules.demo: directory.rules.setup
+  directory.rules.club: directory.rules.setup
+  directory.preferences.personal: directory.preferences.setup
