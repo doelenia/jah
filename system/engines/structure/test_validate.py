@@ -195,6 +195,18 @@ class StructureNewLayoutTest(StructureTestCase):
                                                                    encoding="utf-8")
         self.assertEqual(self.issues(), [])
 
+    def test_a_sessions_history_and_a_type_packages_parts_are_not_checked(self) -> None:
+        # A rule copy kept in a session's folder is history; a template in a type package is the package's.
+        rule = self.p("setup/rules/general/plain-words.yaml")
+        before = self.p("items/sessions/demo.2026-12-22-001/rules-before")
+        before.mkdir()
+        shutil.copy(rule, before / rule.name)
+        shutil.copy(rule, self.p("setup/types/page/interfaces/writer") / "rule.template.yaml")
+        self.assertEqual(self.issues(), [])
+        # The same copy anywhere else is still reported.
+        shutil.copy(rule, self.p("projects/demo/program") / rule.name)
+        self.assertIssue(f"projects/demo/program/{rule.name} (rule) is not declared by an owner")
+
     # -- a session has exactly one context; every `in` names a declared context
     def test_session_without_in(self) -> None:
         self.edit_yaml("items/sessions/club.2026-12-20-001/instance.yaml", lambda d: d.pop("in"))

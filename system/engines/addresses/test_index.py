@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-from fixtures import RootTestCase, selected_layout
+from fixtures import PRINCIPAL, RootTestCase, selected_layout
 
 from addresses.grammar import Address, parse_address
 from addresses.index import (
@@ -411,6 +411,8 @@ class NewLayoutTest(_Index):
             with self.subTest(old=old):
                 self.assertEqual(moved_path(old), new)
                 self.assertEqual(self.rel(resolve_path(Address(old))), new)
+                # Written from the Jah root, as much session history is.
+                self.assertEqual(moved_path(f"users/{PRINCIPAL}/{old}"), new)
         self.assertEqual(self.rel(resolve_path(Address("projects/demo/sessions/2026-12-22-001", field="trace"))),
                          "items/sessions/demo.2026-12-22-001/trace.md")
         self.assertIsNone(moved_path("projects/demo/context.md"))

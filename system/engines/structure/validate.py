@@ -9,7 +9,8 @@ whose content_type matches), and nothing undeclared at its root.
 On the new layout (`layout.version() == "v1"`) also:
 - no context declares an instance of an item type (a collection, a list, or a single field);
 - each item type has at most one home;
-- every item not declared by an owner sits in its type's home;
+- every item not declared by an owner sits in its type's home (what a session's
+  folder or a type package holds is theirs and not checked);
 - a session names exactly one context in `in`;
 - every `in` names a declared context;
 - context folder names (the session slugs) are unique;
@@ -377,9 +378,16 @@ class Placement:
                         yield path, data
 
     def check_items(self) -> None:
+        # What a session's folder holds is its history (never rewritten, Q6), and what a type
+        # package holds is its own (templates, starter interfaces): placement is not checked there.
+        held = [p for p in (layout.store_named("types", principal=self.principal),) if p is not None]
         for path, data in self.instances():
+            if any(path != h and _within(path, h) for h in held):
+                continue
             rel = self.rel(path)
             type_name = data.get("type")
+            if self.is_session(type_name) and path.is_dir():
+                held.append(path)
             if "in" in data:
                 for cid in _ids(data.get("in")):
                     if cid not in self.context_ids:

@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.24] - 2026-12-24
+
+### Added
+
+- Storage switch, rehearsal fixes: items.yaml keeps titles with commas or brackets intact; resolve-id follows moved.yaml for paths written as users/<id>/…; the placement check leaves a session's folder and a type package's own files alone.
+
+
 ## [0.8.23] - 2026-12-24
 
 ### Added

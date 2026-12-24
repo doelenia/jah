@@ -242,13 +242,18 @@ def moved_path(rel: str, principal: str | None = None) -> str | None:
     """Where an old path (from the principal root) moved to, through the `moved` store's `paths`, or None.
 
     A moved folder covers everything under it; the longest match wins, and a
-    path that moved again is followed. None on the old layout (no `moved`
-    store) and for a path that never moved.
+    path that moved again is followed. A path written from the Jah root
+    (`users/<id>/…`, the form much session history uses) is read from the
+    principal root. None on the old layout (no `moved` store) and for a path
+    that never moved.
     """
     paths = _moved(principal).get("paths")
     if not isinstance(paths, dict):
         return None
     text = str(rel or "").strip().replace("\\", "/").strip("/")
+    owner = f"users/{_principal_root(principal).name}/"
+    if text.startswith(owner):
+        text = text[len(owner):]
     found = None
     seen: set[str] = set()
     while text and text not in seen and len(seen) < 32:

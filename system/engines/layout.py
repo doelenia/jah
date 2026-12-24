@@ -883,8 +883,11 @@ def _render_items(doc: dict) -> str:
         if isinstance(value, list):
             lines.append(f"{key}:")
             for entry in value:
-                parts = ", ".join(f"{k}: {scalar(v)}" for k, v in entry.items())
-                lines.append(f"  - {{{parts}}}")
+                # Dumped as one flow mapping, so a value is quoted for the flow context it
+                # sits in (a title with ", " or brackets stays one string).
+                flow = yaml.safe_dump(dict(entry), allow_unicode=True, width=1_000_000,
+                                      default_flow_style=True, sort_keys=False).strip()
+                lines.append(f"  - {flow}")
         else:
             lines.append(f"{key}: {scalar(value)}")
     return "\n".join(lines) + "\n"

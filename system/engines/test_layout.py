@@ -555,6 +555,17 @@ class NewLayoutTest(_Layout):
         self.assertEqual(layout.stale_items(), [])
         self.assertEqual(layout.refresh_items("project.nowhere"), [])
 
+    def test_a_title_with_flow_characters_stays_current(self) -> None:
+        # A comma or brackets in a title must not break the flow mapping it is written in.
+        edit_yaml(self.p("items/tasks/collect-feedback/instance.yaml"),
+                  lambda d: d.update({"title": "Collect feedback, then decide [v2] {now}: yes"}))
+        demo_file = layout.items_file("project.demo")
+        self.assertEqual(layout.refresh_items("project.demo"), [demo_file])
+        self.assertEqual(layout.stale_items(), [])
+        self.assertEqual(layout.refresh_items(), [])
+        listed = {e["id"]: e for e in yaml.safe_load(demo_file.read_text(encoding="utf-8"))["tasks"]}
+        self.assertEqual(listed["task.demo.collect_feedback"]["title"], "Collect feedback, then decide [v2] {now}: yes")
+
     def test_a_new_item_is_listed_after_refresh(self) -> None:
         new = self.p("items/sessions/demo.2026-12-22-002")
         new.mkdir()
