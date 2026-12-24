@@ -1,25 +1,39 @@
 #!/usr/bin/env python3
-"""Archive and unarchive project instances under projects/archive/."""
+"""Archive and unarchive project instances (switch-plan Q7; protocol: system/agent/archive.md).
+
+Archiving moves a top-level project folder into the archive field of the
+principal's projects directory (`kind: project_archive`), found through
+declarations (`layout.field_path`, `env.project_archive_path`). The
+project's id does not change, so items linked to it with `in` stay where
+they are. On v0, where sessions live inside the project, the `main_instance`
+of the sessions inside the moved folder is rewritten, as before the switch;
+on v1 there is nothing to rewrite. Either way the project's `items.yaml` is
+rebuilt (`layout.refresh_items`; nothing on v0).
+"""
 
 from __future__ import annotations
 
 import argparse
+import re
 import shutil
 import sys
-from datetime import datetime, timezone
+from datetime import timezone
 from pathlib import Path
 
 import yaml
 
+import layout
 from env import (
     active_principal,
     find_project_path,
     is_archived_project,
     is_project_archive_container,
     is_project_instance,
+    now,
     principal_root,
     project_archive_path,
     repo_root,
+    type_dir,
 )
 
 
@@ -54,26 +68,66 @@ def project_meta(project_path: Path) -> dict:
     return meta
 
 
+def _within(path: Path, folder: Path) -> bool:
+    try:
+        path.resolve().relative_to(folder.resolve())
+    except ValueError:
+        return False
+    return True
+
+
+def rewrite_main_instance_text(text: str, old: str, new: str) -> str:
+    """Rewrite `old` to `new` in `main_instance` lines only, where `old` ends the value or a path step
+    (a path from the Jah root, or inside an absolute one)."""
+    pattern = re.compile(
+        r"^(main_instance:[ \t]*[\"']?[^\n]*?)" + re.escape(old) + r"(?=/|[\"']|[ \t]*$)",
+        re.MULTILINE,
+    )
+    return pattern.sub(lambda m: m.group(1) + new, text)
+
+
 def rewrite_session_main_instance(project_path: Path, old: str, new: str) -> int:
-    sessions_dir = project_path / "sessions"
-    if not sessions_dir.is_dir():
-        return 0
+    """v0: rewrite `main_instance` in every session inside the moved project (its own session
+    collection and those of contexts nested in its designed parts). v1 sessions live in their
+    home and name the project by id, so none is found here."""
     updated = 0
-    for child in sessions_dir.iterdir():
-        instance = child / "instance.yaml"
-        if not instance.is_file():
+    for sessions_dir in layout.collections("session"):
+        if not sessions_dir.is_dir() or not _within(sessions_dir, project_path):
             continue
-        text = instance.read_text(encoding="utf-8")
-        if old not in text:
-            continue
-        instance.write_text(text.replace(old, new), encoding="utf-8")
-        updated += 1
+        for child in sorted(sessions_dir.iterdir()):
+            instance = child / "instance.yaml"
+            if not instance.is_file():
+                continue
+            text = instance.read_text(encoding="utf-8")
+            changed = rewrite_main_instance_text(text, old, new)
+            if changed == text:
+                continue
+            instance.write_text(changed, encoding="utf-8")
+            updated += 1
     return updated
 
 
+def projects_dir(proot: Path) -> Path:
+    """The principal's declared `projects` directory."""
+    folder = layout.field_path(proot, "projects")
+    if folder is None:
+        raise ValueError(f"{rel_posix(proot)}/instance.yaml declares no projects field")
+    return folder
+
+
+def directory_protocol(type_name: str) -> dict:
+    """v0 directory instances name their content type's README (`protocol:`); v1 ones do not."""
+    if layout.version() != "v0":
+        return {}
+    folder = type_dir(type_name)
+    if folder is None:
+        return {}
+    return {"protocol": rel_posix(folder / "README.md")}
+
+
 def ensure_archive_container(proot: Path, principal_id: str) -> Path:
-    projects = proot / "projects"
-    projects.mkdir(exist_ok=True)
+    projects = projects_dir(proot)
+    projects.mkdir(parents=True, exist_ok=True)
 
     projects_instance = projects / "instance.yaml"
     data = load_yaml(projects_instance)
@@ -89,7 +143,7 @@ def ensure_archive_container(proot: Path, principal_id: str) -> Path:
             "role": "container",
             "content_type": "project",
             "instances": "<name>/instance.yaml",
-            "protocol": f"users/{principal_id}/types/project/README.md",
+            **directory_protocol("project"),
             "requires_approval": True,
             "fields": {},
         }
@@ -126,7 +180,7 @@ def ensure_archive_container(proot: Path, principal_id: str) -> Path:
                 "role": "container",
                 "content_type": "project",
                 "instances": "<name>/instance.yaml",
-                "protocol": f"users/{principal_id}/types/project/README.md",
+                **directory_protocol("project"),
                 "requires_approval": True,
             },
         )
@@ -134,7 +188,7 @@ def ensure_archive_container(proot: Path, principal_id: str) -> Path:
 
 
 def _is_active_project_child(src: Path, proot: Path) -> bool:
-    projects = (proot / "projects").resolve()
+    projects = projects_dir(proot).resolve()
     try:
         rel = src.resolve().relative_to(projects)
     except ValueError:
@@ -168,11 +222,12 @@ def archive_project(src: Path) -> Path:
 
     meta = load_yaml(dest / "instance.yaml")
     meta["status"] = "archived"
-    meta["archived_at"] = datetime.now(timezone.utc).isoformat()
+    meta["archived_at"] = now().astimezone(timezone.utc).isoformat()
     meta["archived_from"] = old_rel
     dump_yaml(dest / "instance.yaml", meta)
 
     n = rewrite_session_main_instance(dest, old_rel, new_rel)
+    refresh_links(meta)
     print(new_rel)
     if n:
         print(f"Updated main_instance on {n} session(s).", file=sys.stderr)
@@ -186,13 +241,17 @@ def unarchive_project(src: Path) -> Path:
 
     archive_dir = project_archive_path(principal_id)
     try:
-        src.resolve().relative_to(archive_dir)
+        inside = src.resolve().relative_to(archive_dir)
     except ValueError as exc:
         raise ValueError(
             f"Can only unarchive from the project archive: {rel_posix(src)}"
         ) from exc
+    if len(inside.parts) != 1:  # a project nested inside an archived one moves with its parent
+        raise ValueError(
+            f"Can only unarchive a project directly in the project archive: {rel_posix(src)}"
+        )
 
-    dest = proot / "projects" / src.name
+    dest = projects_dir(proot) / src.name
     if dest.exists():
         raise ValueError(f"Destination exists: {rel_posix(dest)}")
     if is_project_archive_container(dest):
@@ -210,10 +269,17 @@ def unarchive_project(src: Path) -> Path:
     dump_yaml(dest / "instance.yaml", meta)
 
     n = rewrite_session_main_instance(dest, old_rel, new_rel)
+    refresh_links(meta)
     print(new_rel)
     if n:
         print(f"Updated main_instance on {n} session(s).", file=sys.stderr)
     return dest
+
+
+def refresh_links(meta: dict) -> None:
+    """Rebuild the moved project's `items.yaml` (v1; nothing on v0)."""
+    if meta.get("id"):
+        layout.refresh_items(str(meta["id"]))
 
 
 def _resolve_arg(raw: str) -> Path:
@@ -225,7 +291,7 @@ def _resolve_arg(raw: str) -> Path:
 
 def archive_main() -> int:
     parser = argparse.ArgumentParser(
-        description="Move a project from projects/<name>/ to projects/archive/<name>/."
+        description="Move a top-level project into the projects directory's archive (projects/archive/<name>/)."
     )
     parser.add_argument(
         "project_path",
@@ -243,7 +309,7 @@ def archive_main() -> int:
 
 def unarchive_main() -> int:
     parser = argparse.ArgumentParser(
-        description="Move a project from projects/archive/<name>/ back to projects/<name>/."
+        description="Move a project from the projects directory's archive back into the projects directory."
     )
     parser.add_argument(
         "project_path",

@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.19] - 2026-12-24
+
+### Added
+
+- Storage switch S4: new-session, compile-context, archive and instances find files through layout.py on both layouts; sessions get ids per context on the new layout; personal type-scoped workflows are offered only for their type or by id.
+
+
 ## [0.8.18] - 2026-12-24
 
 ### Added
