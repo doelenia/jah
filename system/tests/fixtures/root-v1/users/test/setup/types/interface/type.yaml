@@ -38,6 +38,6 @@ fields:
     description: "Only active interfaces are resolved, as with workflows."
 agent_protocol:
   - "Read this type's README before creating, changing or resolving an interface."
-  - "Interfaces live where workflows live: types/<type>/interfaces/ (the type's default), personal/interfaces/ (everywhere), projects/<name>/interfaces/ (that project), or standalone anywhere."
-  - "To open an instance of type T: collect active interfaces whose shows names T or an ancestor; the most specific type wins, then the nearest scope (project, personal, type package), then default: true."
+  - "Interfaces live in setup/interfaces/ (no in: everywhere; in: [project.x]: that project), in a type package's interfaces/ (the type's default), or standalone inside the designed part that declares them."
+  - "To open an instance of type T: collect active interfaces whose shows names T or an ancestor; the most specific type wins, then the nearest scope (the instance's project, personal, type package), then default: true."
   - "Never put protocol logic in an interface or a renderer; call the engines (system/interface/README.md)."

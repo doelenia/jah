@@ -1,6 +1,6 @@
 id: type.type_package
 extends: type.base
-description: "Living container for a registered type — schema, protocol, templates, and workflows."
+description: "Living container for a registered type — schema, protocol, templates, workflow outlines and default interfaces; never the principal's data. Lives in setup/types/<name>/."
 role: container
 fields:
   type_schema:

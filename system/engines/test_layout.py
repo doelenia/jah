@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import os
 import subprocess
+import tempfile
 import sys
 import unittest
 from pathlib import Path
@@ -746,11 +747,13 @@ class NewFixtureIsValidTest(RootTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("| items | base | setup/types/items |", result.stdout)
 
-    def test_migrate_storage_is_not_built_yet(self) -> None:
-        for args in ((), ("plan", str(self.root), "--out", "x.json")):
-            result = run_cli("migrate-storage", *args)
-            self.assertEqual(result.returncode, 2)
-            self.assertIn("not built yet", result.stderr)
+    def test_migrate_storage_refuses_a_root_on_the_new_layout(self) -> None:
+        self.assertEqual(run_cli("migrate-storage").returncode, 2)
+        with tempfile.TemporaryDirectory() as out:
+            result = run_cli("migrate-storage", "plan", str(self.root), "--out", str(Path(out) / "plan.json"))
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("already on the new layout", result.stdout + result.stderr)
+            self.assertFalse((Path(out) / "plan.json").exists())
 
 
 @old_layout_only
