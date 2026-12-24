@@ -189,6 +189,46 @@ class CompileTest(RootTestCase):
         for field in ("rules", "sources", "pages", "interfaces", "issues"):
             self.assertNotIn(f"### Project field: `{field}`", grown)
 
+    def test_grown_fields_stay_within_the_limits(self) -> None:
+        """A designed part with a large file, many matched files, a code repository and node_modules:
+        the section stays bounded and lists paths with counts for what it does not show."""
+        program = layout.context_path("project.demo") / "program"
+        notes = program / "notes"
+        notes.mkdir()
+        big = notes / "outline-draft.md"  # matches the goal ("Expand the demo outline into steps")
+        big.write_text("".join(f"big line {i}\n" for i in range(20000)), encoding="utf-8")
+        (notes / "outline-minified.md").write_text("x" * 50000 + "\n", encoding="utf-8")  # one long line
+        for i in range(40):
+            (notes / f"steps-{i:02d}.md").write_text("".join(f"step {i} line {j}\n" for j in range(400)),
+                                                     encoding="utf-8")
+        repo = program / "repo" / "app"
+        (repo / ".git").mkdir(parents=True)
+        (repo / "README.md").write_text("repo readme outline\n", encoding="utf-8")
+        (repo / "outline-in-repo.md").write_text("inside the repository\n", encoding="utf-8")
+        modules = program / "web" / "node_modules" / "pkg"
+        modules.mkdir(parents=True)
+        (modules / "outline-module.md").write_text("inside node_modules\n", encoding="utf-8")
+
+        _, text = self.compile()
+        grown = split_sections(text)["Grown Project Fields"]
+        joined = "\n".join(grown)
+        bound = compile_context.GROWN_TOTAL_LINES + 2 * compile_context.GROWN_LIST_ROWS + 30  # one part
+        self.assertLess(len(grown), bound)
+        shown = [line for line in grown if line.startswith("big line ")]
+        self.assertEqual(len(shown), compile_context.GROWN_FILE_LINES)
+        self.assertIn(f"*Showing the first {compile_context.GROWN_FILE_LINES} of 20000 lines", joined)
+        self.assertIn("| `notes/` | 42 | 36001 | 0 | — |", joined)
+        self.assertLess(max(len(line) for line in grown), compile_context.GROWN_LINE_CHARS + 50)
+        self.assertIn("*(line cut)*", joined)
+        self.assertIn("| `repo/` | 0 | 0 | 0 | 1 code repository |", joined)
+        self.assertIn("Not shown (over the line limits)", joined)
+        self.assertRegex(joined, r"- `[^`]*program/notes/steps-\d\d\.md` — 400 lines")
+        self.assertRegex(joined, r"- \*… and \d+ more files? \(\d+ lines\)\.\*")
+        for absent in ("inside the repository", "repo readme outline", "inside node_modules", "outline-module"):
+            self.assertNotIn(absent, joined)
+        self.assertNotIn("club", joined)
+        self.assertIn("### Project field: `program` (`program/`)", joined)
+
     def test_boundaries_profile_and_connectors(self) -> None:
         _, text = self.compile()
         sections = split_sections(text)
@@ -316,6 +356,9 @@ class SameSectionsOnBothLayoutsTest(unittest.TestCase):
                 with self.subTest(context=context_id, section=title):
                     if title == "Linked Items":  # the items.yaml line exists on v1 only
                         self.assertEqual(linked_counts(v0[title]), linked_counts(v1[title]))
+                    elif title == "Grown Project Fields":  # counts follow the fixtures' files
+                        self.assertEqual([re.sub(r"\d+", "<n>", x) for x in shape(v0[title])],
+                                         [re.sub(r"\d+", "<n>", x) for x in shape(v1[title])])
                     elif title == "Directory Boundaries":
                         # v0: personal's and the context's own collections; v1: the homes, which every
                         # context shares (club declares no tasks on v0, and writes to the tasks home on v1).

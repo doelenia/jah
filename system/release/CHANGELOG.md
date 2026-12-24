@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.23] - 2026-12-24
+
+### Added
+
+- compile-context: Grown Project Fields lists each designed part with counts and shows matched files within line limits (150 per file, 1,500 per section); code repositories, node_modules and hidden folders are counted, never read.
+
+
 ## [0.8.22] - 2026-12-24
 
 ### Added

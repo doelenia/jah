@@ -21,7 +21,7 @@ At every session start it first rebuilds that context's `items.yaml` (the genera
 3. **Scoped types** — types referenced by the context, session, workflows, and linked task (not the full registry)
 4. Personal profile (`personal/profile.md`) and the **preferences that apply** to the session's context (below)
 5. The **rules that apply** to the session's context (below)
-6. The context's `context.md` (projects), `instance.yaml`, and **designed parts** matched to the goal (e.g. `design/`)
+6. The context's `context.md` (projects), `instance.yaml`, and **designed parts** (e.g. `design/`): Grown Project Fields lists what each part holds, with counts, and shows each part's `instance.yaml`, `index.md` or `README.md` and the files matched to the goal, within line limits (150 per file, 1,500 for the section). Code repositories, `node_modules` and hidden folders are counted, never read
 7. **Linked task** — from session `task_id` or task `session` field
 8. **Related tasks** and **related sessions** — items whose `in` names the context, matched to the goal
 9. **Matched knowledge** — goal keyword match against `items/knowledge/` entries (topic, summary, `applies_to`)
