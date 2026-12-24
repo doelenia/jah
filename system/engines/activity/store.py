@@ -241,10 +241,14 @@ def path_is_sensitive(path: Path, *, principal: str | None = None) -> bool:
     """The path rules of `is_sensitive`, for a path (absolute, or from the principal root).
 
     `layout.is_sensitive` decides, for the active principal's declarations. A
-    relative path that does not exist but moved (the `moved` store) is
-    decided where it lives now.
+    relative path written from the Jah root (`users/<id>/…`) is read from the
+    principal root. A relative path that does not exist but moved (the `moved`
+    store) is decided where it lives now.
     """
     proot = env.principal_root(principal)
+    parts = path.parts
+    if not path.is_absolute() and len(parts) > 2 and parts[0] == "users" and parts[1] == proot.name:
+        path = Path(*parts[2:])
     full = path if path.is_absolute() else proot / path
     if not path.is_absolute() and not full.exists():
         from addresses.index import moved_path

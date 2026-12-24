@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.21** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.22** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.22 (2026-12-24)
+- Storage switch, step 1 integrated: tests run on the new layout by default (the old one still with JAH_TEST_LAYOUT=v0); layout.py reads YAML with libyaml and reuses its walk while nothing it read has changed (compile-context on a large Jah 5.8 s to 1.7 s); acts on a sensitive path written from the Jah root carry no content.
+
 ### 0.8.21 (2026-12-24)
 - Storage switch S7: migrate-storage plan, apply and reverse move a Jah from the old layout to the new one and back; starter-type prose is updated only where it is still the old starter text.
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.18 (2026-12-24)
 - Storage switch, coordinator fixes for step 1: the new-layout test data takes the migration tool's README files and seed wording; starter catalogs head their section with the context id (personal.main); a new principal's items.yaml lists what the seeds link to it.
-
-### 0.8.17 (2026-12-24)
-- Storage switch S5: rules, check-write, knowledge, validate-structure and connectors find files through layout.py on both layouts; validate-structure checks the placement rule on the new layout.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

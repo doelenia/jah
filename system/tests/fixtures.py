@@ -8,14 +8,14 @@ temporary folder, links its `system` to this checkout's `system/`, sets
 `JAH_ROOT`, `JAH_NOW` (`FIXTURE_NOW`) and `JAH_STATE` (a temporary folder for
 machine state), and returns the resolved path. `layout` is `v0` (the layout
 before the storage switch) or `v1` (switch-plan §1.2); None reads
-`JAH_TEST_LAYOUT` (default `v0` until step 1's integration). A test that needs
+`JAH_TEST_LAYOUT` (default `v1` since step 1's integration). A test that needs
 more data adds it to its own copy. Tests reach the fixtures only through
 `make_root` (or `use_root` / `RootTestCase`), never by folder path.
 `run.py` puts this folder on `sys.path`.
 
 `@old_layout_only` marks a test (or a class) that still assumes the old
-layout: it is skipped when `JAH_TEST_LAYOUT=v1`. Each step-1 lane removes it
-from the tests it switches.
+layout: it is skipped when `JAH_TEST_LAYOUT=v1`. Since step 1's integration no
+test carries it; it stays for a test that must assume the old layout.
 
 Both fixtures hold the same instances (see their files for the details):
 - types base, directory, document, context, page, interface, session (with
@@ -55,7 +55,7 @@ from pathlib import Path
 SYSTEM_DIR = Path(__file__).resolve().parents[1]
 FIXTURES_DIR = SYSTEM_DIR / "tests" / "fixtures"
 LAYOUTS = ("v0", "v1")
-DEFAULT_LAYOUT = "v0"
+DEFAULT_LAYOUT = "v1"  # the new layout, from step 1's integration; v0 still runs with JAH_TEST_LAYOUT=v0
 FIXTURE_ROOTS = {layout: FIXTURES_DIR / f"root-{layout}" for layout in LAYOUTS}
 FIXTURE_ROOT = FIXTURE_ROOTS["v0"]  # the fixture before the switch (kept for older callers)
 FIXTURE_NOW = "2026-12-22T18:00:00-03:00"

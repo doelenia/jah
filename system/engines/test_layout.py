@@ -670,7 +670,7 @@ class FixtureMechanismTest(unittest.TestCase):
             self.assertEqual(selected_layout(), "v1")
             self.assertEqual(fixture_root(), FIXTURE_ROOTS["v1"])
         with mock.patch.dict(os.environ, {"JAH_TEST_LAYOUT": ""}):
-            self.assertEqual(selected_layout(), "v0")
+            self.assertEqual(selected_layout(), "v1")
         with mock.patch.dict(os.environ, {"JAH_TEST_LAYOUT": "v3"}), self.assertRaises(ValueError):
             selected_layout()
 
@@ -756,12 +756,30 @@ class NewFixtureIsValidTest(RootTestCase):
             self.assertFalse((Path(out) / "plan.json").exists())
 
 
-@old_layout_only
-class MarkerSmokeTest(unittest.TestCase):
-    """Runs only under the old layout: the marker itself, end to end."""
+class WalkCacheTest(RootTestCase):
+    """The declared tree is reused across calls only while nothing it read has changed."""
 
-    def test_runs_under_v0(self) -> None:
-        self.assertEqual(selected_layout(), "v0")
+    layout = "v1"
+
+    def test_the_next_call_sees_a_new_folder_and_an_edited_file(self) -> None:
+        self.assertNotIn("project.extra", dict(layout.contexts()))
+        extra = self.principal_root / "projects" / "extra"
+        extra.mkdir()
+        inst = extra / "instance.yaml"
+        inst.write_text("id: project.extra\ntype: project\nname: Extra\n", encoding="utf-8")
+        self.assertIn("project.extra", dict(layout.contexts()))
+        inst.write_text("id: project.extra2\ntype: project\nname: Extra, renamed\n", encoding="utf-8")
+        ids = dict(layout.contexts())
+        self.assertIn("project.extra2", ids)
+        self.assertNotIn("project.extra", ids)
+
+    def test_a_registry_change_is_seen(self) -> None:
+        layout.contexts()
+        registry = layout.registry_file()
+        text = registry.read_text(encoding="utf-8")
+        registry.write_text(text + "\n# touched\n", encoding="utf-8")
+        hit = layout._walk_cache.get(os.fspath(self.principal_root))
+        self.assertTrue(hit is None or not layout._still(hit[1]))
 
 
 if __name__ == "__main__":

@@ -12,6 +12,13 @@ from typing import Any
 
 import yaml
 
+# libyaml's safe loader when PyYAML has it; the same documents, about four times faster.
+_SafeLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def _yaml_text(text: str) -> Any:
+    return yaml.load(text, Loader=_SafeLoader)  # a safe loader: plain data only
+
 
 def repo_root() -> Path:
     """Jah root (directory that contains jah.yaml).
@@ -60,7 +67,7 @@ def load_jah_config() -> dict[str, Any]:
     path = jah_config_path()
     if not path.is_file():
         _fail_uninitialized()
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = _yaml_text(path.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
 
 
@@ -93,7 +100,7 @@ def load_registry(principal: str | None = None) -> dict[str, Any]:
     if not path.is_file():
         print(f"Error: registry not found: {path}", file=sys.stderr)
         sys.exit(1)
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = _yaml_text(path.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
 
 
@@ -173,7 +180,7 @@ def _load_instance_yaml(path: Path) -> dict[str, Any]:
     instance = path / "instance.yaml" if path.is_dir() else path
     if not instance.is_file():
         return {}
-    data = yaml.safe_load(instance.read_text(encoding="utf-8"))
+    data = _yaml_text(instance.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
 
 

@@ -254,6 +254,15 @@ class SensitiveTest(RootTestCase):
             "projects/demo/program/projects/club/sessions/2026-12-20-001"
         self.assert_no_content(self.edit(club + "/compiled_context.md"))
 
+    def test_a_path_written_from_the_jah_root(self) -> None:
+        # Agents often write users/<id>/…; the content rule must not depend on the form.
+        club = "items/sessions/club.2026-12-20-001" if selected_layout() == "v1" else \
+            "projects/demo/program/projects/club/sessions/2026-12-20-001"
+        self.assertTrue(store.path_is_sensitive(Path(f"users/{PRINCIPAL}/personal/profile.md")))
+        self.assert_no_content(self.edit(f"users/{PRINCIPAL}/personal/documents/insurance.md"))
+        self.assert_no_content(self.edit(f"users/{PRINCIPAL}/{club}/compiled_context.md"))
+        self.assertFalse(store.path_is_sensitive(Path(f"users/{PRINCIPAL}/projects/demo/context.md")))
+
     def test_the_sensitive_path_rules_follow_declarations(self) -> None:
         # No path is named in code: mark a field sensitive where it is declared and its acts lose content.
         self.assertTrue(store.path_is_sensitive(Path("personal/profile.md")))

@@ -32,6 +32,7 @@ functions only, so the two never import each other at load.
 from __future__ import annotations
 
 import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator
@@ -87,7 +88,55 @@ class SessionContext:
 
 # ---------------------------------------------------------------- reading
 
+# libyaml's safe loader when PyYAML has it (about four times faster); same documents.
+_SafeLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def _yaml(text: str) -> Any:
+    return yaml.load(text, Loader=_SafeLoader)  # a safe loader: plain data only
+
+
 _yaml_cache: dict[str, tuple[int, int, Any]] = {}
+_walk_cache: "dict[str, tuple[_Walk, dict[str, Any]]]" = {}
+
+# What the file system said, per path, while a walk runs: (mode, mtime_ns, size)
+# or None when missing. A cached walk is reused only while every path still says
+# the same (see `_Layout.walk`).
+_CHANGED = ("changed",)
+_recording: "dict[str, Any] | None" = None
+
+
+def _sig(key: str) -> Any:
+    try:
+        st = os.stat(key)
+    except OSError:
+        return None
+    return (st.st_mode, st.st_mtime_ns, st.st_size)
+
+
+def _note(key: str, sig: Any) -> Any:
+    if _recording is not None and _recording.setdefault(key, sig) != sig:
+        _recording[key] = _CHANGED
+    return sig
+
+
+def _probe(path: Path) -> Any:
+    key = os.fspath(path)
+    return _note(key, _sig(key))
+
+
+def _is_file(path: Path) -> bool:
+    sig = _probe(path)
+    return sig is not None and stat.S_ISREG(sig[0])
+
+
+def _is_dir(path: Path) -> bool:
+    sig = _probe(path)
+    return sig is not None and stat.S_ISDIR(sig[0])
+
+
+def _still(probes: dict) -> bool:
+    return all(_sig(key) == sig for key, sig in probes.items())
 
 
 def _load(path: Path) -> Any:
@@ -95,13 +144,15 @@ def _load(path: Path) -> Any:
     try:
         st = os.stat(key)
     except OSError:
+        _note(key, None)
         return None
+    _note(key, (st.st_mode, st.st_mtime_ns, st.st_size))
     hit = _yaml_cache.get(key)
     if hit and hit[0] == st.st_mtime_ns and hit[1] == st.st_size:
         return hit[2]
     try:
         with open(key, encoding="utf-8") as fh:
-            data = yaml.safe_load(fh.read())
+            data = _yaml(fh.read())
     except Exception:  # unreadable or invalid YAML declares nothing
         data = None
     if len(_yaml_cache) > 20000:
@@ -137,7 +188,7 @@ def _frontmatter(path: Path) -> dict:
     except (OSError, UnicodeDecodeError):
         return {}
     try:
-        data = yaml.safe_load("".join(lines))
+        data = _yaml("".join(lines))
     except yaml.YAMLError:
         return {}
     return data if isinstance(data, dict) else {}
@@ -266,6 +317,8 @@ class _Layout:
         self._registry: dict | None = None
         self._walk: _Walk | None = None
         self._contexts: list[tuple[str, Path]] | None = None
+        self._ancestors: dict[str, list[str]] = {}
+        self._type_yaml: dict[str, dict] = {}
 
     # -- the principal and its stores
     def doc(self) -> dict:
@@ -320,6 +373,12 @@ class _Layout:
 
     def ancestors(self, name: object) -> list[str]:
         """The type and its ancestors, nearest first."""
+        memo = _norm_type(name)
+        if memo not in self._ancestors:
+            self._ancestors[memo] = self._find_ancestors(name)
+        return list(self._ancestors[memo])
+
+    def _find_ancestors(self, name: object) -> list[str]:
         types = self.registry().get("types")
         types = types if isinstance(types, dict) else {}
         key = self.type_key(name)
@@ -333,6 +392,11 @@ class _Layout:
         return chain
 
     def type_yaml(self, key: str) -> dict:
+        if key not in self._type_yaml:
+            self._type_yaml[key] = self._find_type_yaml(key)
+        return self._type_yaml[key]
+
+    def _find_type_yaml(self, key: str) -> dict:
         types = self.registry().get("types")
         entry = types.get(key) if isinstance(types, dict) else None
         if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
@@ -393,8 +457,26 @@ class _Layout:
 
     # -- the declared tree
     def walk(self) -> "_Walk":
+        """The declared tree, read once per call; reused across calls while every
+        file and folder it read is unchanged (mode, mtime and size)."""
         if self._walk is None:
-            self._walk = _Walk(self).run()
+            global _recording
+            key = os.fspath(self.root)
+            hit = _walk_cache.get(key)
+            if hit is not None and _still(hit[1]):
+                self._walk = hit[0]
+                return self._walk
+            outer, _recording = _recording, {}
+            try:
+                _probe(self.registry_file())
+                walk = _Walk(self).run()
+            finally:
+                probes, _recording = _recording, outer
+            if _CHANGED not in probes.values():
+                if len(_walk_cache) > 8:
+                    _walk_cache.clear()
+                _walk_cache[key] = (walk, probes)
+            self._walk = walk
         return self._walk
 
     def contexts(self) -> list[tuple[str, Path]]:
@@ -677,7 +759,7 @@ class _Walk:
             if not isinstance(item, dict):
                 continue
             rel = _clean_rel(item.get("storage"))
-            if rel and (folder / rel / "instance.yaml").is_file():
+            if rel and _is_file(folder / rel / "instance.yaml"):
                 self._visit(folder / rel, _doc(folder / rel), item.get("id"))
 
     def _field(self, folder: Path, name: str, spec: dict) -> None:
@@ -685,13 +767,14 @@ class _Walk:
         if rel is None:
             return
         path = folder / rel
-        ddata = _doc(path)
+        is_folder = _is_dir(path)
+        ddata = _doc(path) if is_folder else {}  # a file or a missing path declares nothing
         content_type = spec.get("content_type") or ddata.get("content_type")
         is_dir = str(spec.get("type") or "") in DIRECTORY_TYPES or bool(content_type) or _is_directory(ddata)
         if is_dir and content_type:
             self.collections.append(
                 _Collection(path, self.layout.type_key(content_type), folder, name, ddata or spec, False))
-        if path in self._leaves or not path.is_dir():
+        if path in self._leaves or not is_folder:
             return
         if ddata:
             self._visit(path, ddata, spec.get("id"))
@@ -702,18 +785,21 @@ class _Walk:
             self._items(path, spec)
 
     def _items(self, folder: Path, data: dict) -> None:
-        if folder in self._leaves or (folder / ".git").exists():
+        if folder in self._leaves or _probe(folder / ".git") is not None:
+            return
+        if _probe(folder) is None:  # the folder's mtime changes when an entry comes or goes
             return
         try:
-            names = sorted(os.listdir(folder))
+            with os.scandir(folder) as found:
+                names = sorted(entry.name for entry in found if entry.is_dir())
         except OSError:
             return
-        for name in names:
+        for name in names:  # only folders can hold an instance.yaml
             if _pruned(name):
                 continue
             child = folder / name
             inst = child / "instance.yaml"
-            if inst.is_file():
+            if _is_file(inst):
                 self._visit(child, _read(inst), None)
 
 
@@ -812,7 +898,7 @@ def _without_rebuilt(data: object) -> object:
 
 def _read_fresh(path: Path) -> object:
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        return _yaml(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError):
         return None
 
