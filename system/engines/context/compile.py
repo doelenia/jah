@@ -1,19 +1,34 @@
 #!/usr/bin/env python3
-"""Compile session context from Jah dependencies (goal-aware)."""
+"""Compile session context from Jah dependencies (goal-aware).
+
+Every file comes through declarations (`layout.py`), on either layout: the
+session's context from `layout.session_context`; workflows and preferences
+from `layout.collections` filtered by `layout.in_scope` (personal ones
+everywhere, a project's in its own sessions, never a parent's), plus the
+workflows of type packages; tasks and related sessions by membership
+(`layout.linked_items`); profile, knowledge, connectors and the context's own
+fields through the declared fields and stores. The session's context's
+`items.yaml` is rebuilt first (`layout.refresh_items`). Protocol:
+system/agent/context_compilation.md.
+"""
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import sys
 from pathlib import Path
 
 import yaml
 
+import layout
 from env import (
     active_principal,
     agent_dir,
     all_registry_type_names,
+    extends_chain,
+    is_project_instance,
     principal_root,
     repo_root,
     type_readme_paths,
@@ -25,7 +40,6 @@ from rules.lib import (
     format_rule_bundle,
     format_rule_index_table,
     load_rules,
-    project_id_from_path,
     resolve_bundle,
 )
 
@@ -47,12 +61,48 @@ CORE_TYPE_NAMES = {
 }
 SKIP_FIELD_DIRS = {"sessions", "workflows", "tasks", "context"}
 CONTENT_EXTENSIONS = {".md", ".yaml", ".yml"}
+# The types switch-plan §1.2 gives a home (type names, not folders). On v1 a home decides
+# (`layout.store_for`); v0 has no homes, so a context's collection of one of these types is an
+# item collection there, shown in its own sections rather than as a grown field.
+ITEM_TYPE_NAMES = (
+    "session", "task", "page", "source", "issue", "knowledge", "act",
+    "interface", "workflow", "rule", "preference",
+)
+# Collections listed under Directory Boundaries, in this order (each group: homes and
+# personal first, then the session's own context and its designed parts).
+BOUNDARY_TYPES = ("source", "rule", "preference", "document", "workflow", "session", "task")
+SESSION_NUMBER = re.compile(r"(\d{4}-\d{2}-\d{2})-(\d+)$")
+
+
+def rel(path: Path) -> str:
+    """A path from the Jah root (as written in compiled context)."""
+    root = repo_root()
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        try:
+            return path.resolve().relative_to(root).as_posix()
+        except ValueError:
+            return Path(os.path.relpath(path, root)).as_posix()
+
+
+def rel_principal(path: Path) -> str:
+    """A path from the principal root (as in `items.yaml`)."""
+    proot = principal_root()
+    try:
+        return path.relative_to(proot).as_posix()
+    except ValueError:
+        return rel(path)
+
+
+def _norm(path: Path) -> str:
+    return os.path.normpath(os.fspath(path))
 
 
 def read_text(path: Path) -> str:
     if path.is_file():
         return path.read_text(encoding="utf-8")
-    return f"*(missing: {path.relative_to(repo_root())})*"
+    return f"*(missing: {rel(path)})*"
 
 
 def load_yaml_file(path: Path) -> dict:
@@ -64,14 +114,12 @@ def load_yaml_file(path: Path) -> dict:
 
 def load_yaml_block(path: Path) -> str:
     content = read_text(path)
-    rel = path.relative_to(repo_root()).as_posix()
-    return f"### `{rel}`\n\n```yaml\n{content.strip()}\n```\n"
+    return f"### `{rel(path)}`\n\n```yaml\n{content.strip()}\n```\n"
 
 
 def load_md_block(path: Path, heading: str | None = None) -> str:
     content = read_text(path)
-    rel = path.relative_to(repo_root()).as_posix()
-    title = heading or rel
+    title = heading or rel(path)
     return f"### {title}\n\n{content.strip()}\n\n"
 
 
@@ -118,39 +166,184 @@ def discover_leaf_instances(container_dir: Path) -> list[dict]:
 discover_workflows = discover_leaf_instances
 
 
-def type_scoped_workflows(principal: Path) -> list[dict]:
-    types_dir = principal / "types"
-    if not types_dir.is_dir():
-        return []
-    result = []
+def public(meta: dict) -> dict:
+    """An instance's fields without the `_path` / `_container` keys added here."""
+    return {k: v for k, v in meta.items() if not str(k).startswith("_")}
+
+
+def _ids(value: object) -> list[str]:
+    if isinstance(value, dict):
+        value = list(value.keys())
+    if isinstance(value, (list, tuple)):
+        return [str(v) for v in value if v is not None]
+    return [str(value)] if value else []
+
+
+_chains: dict[str, list[str]] = {}
+
+
+def type_chain(type_name: object) -> list[str]:
+    """The type and its ancestors, as registry keys."""
+    key = normalize_type_name(str(type_name or "")) or ""
+    if key not in _chains:
+        _chains[key] = extends_chain(key) if key else []
+    return _chains[key]
+
+
+def is_of_type(meta: dict, type_key: str) -> bool:
+    """True when an instance is of the type or a subtype (an untyped one takes its collection's type)."""
+    if not meta.get("type"):
+        return True
+    return type_key in type_chain(meta["type"])
+
+
+# ---------------------------------------------------------------- the session and its context
+
+
+def personal_context() -> tuple[str, Path] | None:
+    """Personal's id and folder: the principal's declared `personal` field."""
+    folder = layout.field_path(principal_root(), "personal")
+    if folder is None or not folder.is_dir():
+        return None
+    return str(load_yaml_file(folder / "instance.yaml").get("id") or "personal.main"), folder
+
+
+def session_context_of(session_path: Path) -> tuple[Path, layout.SessionContext]:
+    """The session folder (resolved) and its context (`layout.session_context`)."""
+    session_path = session_path.resolve()
+    if not session_path.is_dir():
+        raise FileNotFoundError(f"Session not found: {session_path}")
+    ctx = layout.session_context(session_path)
+    if ctx.context_path is None or not (ctx.context_path / "instance.yaml").is_file():
+        raise FileNotFoundError(f"Context {ctx.context_id!r} of session {rel(session_path)} not found")
+    return session_path, ctx
+
+
+def parse_session(session_path: Path) -> tuple[Path, Path, str, dict]:
+    """(session folder, its context's folder, goal, session instance), through `layout.session_context`."""
+    session_path, ctx = session_context_of(session_path)
+    session = dict(ctx.doc)
+    return session_path, ctx.context_path, str(session.get("goal") or ""), session
+
+
+def session_ref(session_path: Path, session: dict | None = None) -> str:
+    """The session's id (`session.<folder>` when its instance names none)."""
+    if session and session.get("id"):
+        return str(session["id"])
+    return f"session.{session_path.name}"
+
+
+def session_arg(raw: str) -> Path:
+    """The session folder named on the command line: from the Jah root, the principal root, or absolute."""
+    p = Path(raw).expanduser()
+    if p.is_absolute():
+        return p
+    for base in (repo_root(), principal_root()):
+        if (base / p).is_dir():
+            return base / p
+    return repo_root() / p
+
+
+# ---------------------------------------------------------------- items by membership
+
+
+Links = dict[str, list[dict]]  # `layout.linked_items(context_id)`: item type → [{id, path, title}]
+
+
+def linked_entries(context_id: str, type_key: str, linked: Links | None = None) -> list[dict]:
+    """The entries linked to the context whose item type is the type or a subtype.
+
+    `linked` is `layout.linked_items(context_id)` read once by the caller
+    (each call of it reads the declarations again); None reads it here.
+    """
+    if linked is None:
+        linked = layout.linked_items(context_id, type_key)
+    return [entry for key, entries in linked.items() if type_key in type_chain(key) for entry in entries]
+
+
+def linked_instances(context_id: str, type_key: str, linked: Links | None = None) -> list[dict]:
+    """Folder instances of a type linked to the context (`layout.linked_items`), with `_path`."""
+    proot = principal_root()
+    out: list[dict] = []
+    for entry in linked_entries(context_id, type_key, linked):
+        folder = proot / entry["path"]
+        instance = folder / "instance.yaml"
+        if folder.is_dir() and instance.is_file():
+            meta = load_yaml_file(instance)
+            meta["_path"] = folder
+            meta["_container"] = folder.parent
+            out.append(meta)
+    return out
+
+
+def context_tasks(context_id: str, linked: Links | None = None) -> list[dict]:
+    """The tasks linked to the context, by folder name."""
+    return sorted(linked_instances(context_id, "task", linked), key=lambda t: (t["_path"].name, str(t["_path"])))
+
+
+def session_order(meta: dict) -> tuple:
+    """Newest first: the `<YYYY-MM-DD>-<NNN>` that ends a session's folder name, then the name."""
+    name = meta["_path"].name
+    match = SESSION_NUMBER.search(name)
+    if match:
+        return (match.group(1), int(match.group(2)), name)
+    return ("", 0, name)
+
+
+def scoped_instances(
+    type_key: str,
+    context_id: str,
+    personal_id: str,
+    links: dict[str, Links] | None = None,
+) -> list[dict]:
+    """Instances of a setup item type (workflow, preference) that apply in the context.
+
+    Reads every collection of the type (`layout.collections`) and keeps what
+    `layout.in_scope` accepts (switch-plan §1.1). The context's own items come
+    first, then the others (personal), each in collection order.
+
+    `in_scope` reads the declarations again on every call, so it is asked
+    only about candidates, a superset of what it can accept: items linked to
+    the context or to personal (`layout.linked_items`, one read each), items
+    whose `applies_to` names the context, items with no id, and, on v1, items
+    outside the type's home (designed parts, which `linked_items` does not read).
+    `links` maps a context id to its `layout.linked_items` when the caller has read it.
+    """
+    proot = principal_root()
+    links = links or {}
+    own: set[str] = set()
+    linked: set[str] = set()
+    for cid in dict.fromkeys((context_id, personal_id)):
+        paths = {_norm(proot / e["path"]) for e in linked_entries(cid, type_key, links.get(cid))}
+        linked |= paths
+        if cid == context_id:
+            own |= paths
+    home = layout.store_for(type_key)
+    v1 = layout.version() == "v1"
+    mine: list[dict] = []
+    others: list[dict] = []
     seen: set[str] = set()
-    for type_dir in sorted(types_dir.iterdir()):
-        if not type_dir.is_dir():
-            continue
-        wf_dir = type_dir / "workflows"
-        for wf in discover_leaf_instances(wf_dir):
-            wf_id = wf.get("id", "")
-            if wf_id and wf_id in seen:
+    for collection in layout.collections(type_key):
+        outside_links = v1 and (home is None or _norm(collection) != _norm(home))
+        for meta in discover_leaf_instances(collection):
+            key = _norm(meta["_path"])
+            if key in seen or not is_of_type(meta, type_key):
                 continue
-            if wf_id:
-                seen.add(wf_id)
-            result.append(wf)
-    return result
+            seen.add(key)
+            data = public(meta)
+            candidate = (
+                key in linked
+                or outside_links
+                or not data.get("id")
+                or context_id in _ids(data.get("applies_to"))
+            )
+            if not candidate or not layout.in_scope(data, context_id, meta["_path"]):
+                continue
+            (mine if key in own else others).append(meta)
+    return mine + others
 
 
-def all_project_workflows(project_path: Path) -> list[dict]:
-    wf_dir = project_path / "workflows"
-    return discover_leaf_instances(wf_dir) if wf_dir.is_dir() else []
-
-
-def personal_workflows(principal: Path) -> list[dict]:
-    container = principal / "personal" / "workflows"
-    return discover_leaf_instances(container)
-
-
-def all_project_tasks(project_path: Path) -> list[dict]:
-    tasks_dir = project_path / "tasks"
-    return discover_leaf_instances(tasks_dir) if tasks_dir.is_dir() else []
+# ---------------------------------------------------------------- workflows
 
 
 def workflow_status(wf: dict) -> str:
@@ -165,52 +358,97 @@ def workflow_summary(wf: dict) -> str:
     return str(wf.get("description") or wf.get("name") or wf.get("id") or wf["_path"].name)
 
 
-def personal_applies(wf: dict, project_path: Path, target_type: str | None) -> bool:
-    if wf.get("scope") != "personal":
-        return False
-    applies_to = wf.get("applies_to") or []
-    if not applies_to:
-        return True
-    project_name = project_path.name.replace("-", "_")
-    project_id = f"project.{project_name}"
-    candidates = {project_id, project_path.as_posix(), target_type or ""}
-    return any(item in candidates for item in applies_to)
+def type_package_workflow_fields() -> list[str]:
+    """Where a type package keeps its workflows: the storage of the `type_package` schema's workflow fields."""
+    found: list[str] = []
+    for path in type_yaml_paths("type_package"):
+        fields = load_yaml_file(path).get("fields")
+        for spec in (fields or {}).values() if isinstance(fields, dict) else []:
+            if not isinstance(spec, dict) or not spec.get("storage"):
+                continue
+            if normalize_type_name(str(spec.get("content_type") or "")) == "workflow":
+                storage = str(spec["storage"]).strip().strip("/")
+                if storage and storage not in found:
+                    found.append(storage)
+    return found
+
+
+def type_scoped_workflows(principal: Path | None = None) -> list[dict]:
+    """The workflows inside the principal's type packages (`layout.types_root()`), deduplicated by id."""
+    types_dir = layout.types_root()
+    if not types_dir.is_dir():
+        return []
+    storages = type_package_workflow_fields()
+    result = []
+    seen: set[str] = set()
+    for type_dir in sorted(types_dir.iterdir()):
+        if not type_dir.is_dir():
+            continue
+        for storage in storages:
+            for wf in discover_leaf_instances(type_dir / storage):
+                wf_id = wf.get("id", "")
+                if wf_id and wf_id in seen:
+                    continue
+                if wf_id:
+                    seen.add(wf_id)
+                result.append(wf)
+    return result
 
 
 def goal_matches(goal: str, input_text: str, wf: dict) -> bool:
     return text_matches_goal(goal, input_text, wf, wf["_path"])
 
 
-def resolve_workflow_path(project_path: Path, rel_path: str) -> dict | None:
-    rel_path = rel_path.strip().strip('"').strip("'")
-    if not rel_path:
+def resolve_workflow_path(context_path: Path, rel_path: str, collections: list[Path] | None = None) -> dict | None:
+    """The workflow folder a session's `workflow` field names.
+
+    Read as a path from the Jah root, the principal root or the context, or
+    inside a workflow collection (a leading collection folder name is accepted:
+    `workflows/expand-page`).
+    """
+    text = rel_path.strip().strip('"').strip("'").strip()
+    if not text:
         return None
-    rel_path = rel_path.removeprefix("workflows/")
-    candidate = project_path / "workflows" / rel_path
-    instance = candidate / "instance.yaml"
-    if instance.is_file():
-        meta = load_yaml_file(instance)
-        meta["_path"] = candidate
-        meta["_container"] = candidate.parent
-        return meta
+    given = Path(text).expanduser()
+    candidates: list[Path] = []
+    if given.is_absolute():
+        candidates.append(given)
+    else:
+        candidates += [repo_root() / given, principal_root() / given, context_path / given]
+        for collection in collections or []:
+            candidates.append(collection / given)
+            prefix = collection.name + "/"
+            if text.startswith(prefix):
+                candidates.append(collection / text[len(prefix):])
+    for candidate in candidates:
+        instance = candidate / "instance.yaml"
+        if instance.is_file():
+            meta = load_yaml_file(instance)
+            meta["_path"] = candidate
+            meta["_container"] = candidate.parent
+            return meta
     return None
 
 
 def resolve_workflows(
     principal: Path,
     session_path: Path,
-    project_path: Path,
+    context_path: Path,
     goal: str,
     session: dict,
     input_text: str,
+    context_id: str | None = None,
+    personal_id: str | None = None,
+    links: dict[str, Links] | None = None,
 ) -> tuple[list[dict], list[dict]]:
-    project_wfs = all_project_workflows(project_path)
-    personal_wfs = [
-        wf for wf in personal_workflows(principal)
-        if personal_applies(wf, project_path, session.get("target_type"))
-    ]
+    if context_id is None:
+        context_id = layout.session_context(session_path).context_id
+    if personal_id is None:
+        found = personal_context()
+        personal_id = found[0] if found else "personal.main"
+    scoped = scoped_instances("workflow", context_id, personal_id, links)
     type_wfs = type_scoped_workflows(principal)
-    all_wfs = project_wfs + personal_wfs + type_wfs
+    all_wfs = scoped + type_wfs
     active_wfs = [wf for wf in all_wfs if is_active(wf)]
 
     workflow_id = session.get("workflow_id")
@@ -222,7 +460,8 @@ def resolve_workflows(
     if workflow_id:
         invoked = [wf for wf in all_wfs if wf.get("id") == workflow_id]
     elif workflow and str(workflow).strip().lower() != "auto":
-        found = resolve_workflow_path(project_path, str(workflow))
+        collections = sorted({wf["_container"] for wf in all_wfs}, key=str)
+        found = resolve_workflow_path(context_path, str(workflow), collections)
         invoked = [found] if found else []
     elif target_type:
         invoked = [wf for wf in active_wfs if wf.get("operates_on") == target_type]
@@ -243,22 +482,22 @@ def resolve_workflows(
     return invoked, available
 
 
-def session_ref(session_path: Path) -> str:
-    return f"session.{session_path.name}"
+# ---------------------------------------------------------------- tasks and sessions
 
 
 def resolve_linked_task(
-    project_path: Path,
+    context_id: str,
     session_path: Path,
     session: dict,
+    tasks: list[dict] | None = None,
 ) -> dict | None:
     task_id = session.get("task_id")
-    all_tasks = all_project_tasks(project_path)
+    all_tasks = context_tasks(context_id) if tasks is None else tasks
     if task_id:
         matched = [t for t in all_tasks if t.get("id") == task_id]
         if matched:
             return matched[0]
-    current_ref = session_ref(session_path)
+    current_ref = session_ref(session_path, session)
     for task in all_tasks:
         if str(task.get("session") or "") == current_ref:
             return task
@@ -266,48 +505,42 @@ def resolve_linked_task(
 
 
 def resolve_related_tasks(
-    project_path: Path,
+    context_id: str,
     goal: str,
     input_text: str,
     linked: dict | None,
     limit: int = 5,
+    tasks: list[dict] | None = None,
 ) -> list[dict]:
     linked_id = linked.get("id") if linked else None
+    all_tasks = context_tasks(context_id) if tasks is None else tasks
     matched = [
-        t for t in all_project_tasks(project_path)
+        t for t in all_tasks
         if t.get("id") != linked_id and text_matches_goal(goal, input_text, t, t["_path"])
     ]
     return matched[:limit]
 
 
 def resolve_related_sessions(
-    project_path: Path,
+    context_id: str,
     session_path: Path,
     goal: str,
     input_text: str,
     linked_task: dict | None,
     limit: int = 5,
+    session: dict | None = None,
+    linked: Links | None = None,
 ) -> list[dict]:
-    sessions_dir = project_path / "sessions"
-    if not sessions_dir.is_dir():
-        return []
-    current_name = session_path.name
+    """Sessions linked to the context, newest first, matched to the goal (the current one and the linked task's aside)."""
+    skip_ids = {session_ref(session_path, session)}
+    if linked_task and str(linked_task.get("session") or "").startswith("session."):
+        skip_ids.add(str(linked_task["session"]))
+    current = _norm(session_path)
     related: list[dict] = []
-    seen: set[str] = {current_name}
-
-    if linked_task:
-        linked_session = str(linked_task.get("session") or "")
-        if linked_session.startswith("session."):
-            seen.add(linked_session.removeprefix("session."))
-
-    for child in sorted(sessions_dir.iterdir(), reverse=True):
-        if not child.is_dir() or child.name in seen:
+    for meta in sorted(linked_instances(context_id, "session", linked), key=session_order, reverse=True):
+        if _norm(meta["_path"]) == current or session_ref(meta["_path"], meta) in skip_ids:
             continue
-        if not (child / "instance.yaml").is_file():
-            continue
-        meta = load_yaml_file(child / "instance.yaml")
-        meta["_path"] = child
-        if text_matches_goal(goal, input_text, meta, child):
+        if text_matches_goal(goal, input_text, meta, meta["_path"]):
             related.append(meta)
             if len(related) >= limit:
                 break
@@ -356,6 +589,9 @@ def compile_related_sessions(sessions: list[dict]) -> str:
     return "\n".join(parts)
 
 
+# ---------------------------------------------------------------- the context's fields and types
+
+
 def iter_project_fields(project_instance: dict) -> list[tuple[str, dict]]:
     fields = project_instance.get("fields") or {}
     items: list[tuple[str, dict]] = []
@@ -382,7 +618,9 @@ def collect_scoped_type_names(
     session: dict,
     invoked: list[dict],
     linked_task: dict | None,
+    linked_types: list[str] | tuple[str, ...] = (),
 ) -> set[str]:
+    """Core types, the types the context declares, the types of items linked to it, and the session's."""
     names = set(CORE_TYPE_NAMES)
     for _, spec in iter_project_fields(project_instance):
         for key in ("type", "content_type"):
@@ -390,6 +628,10 @@ def collect_scoped_type_names(
                 normalized = normalize_type_name(str(spec[key]))
                 if normalized:
                     names.add(normalized)
+    for type_key in linked_types:
+        normalized = normalize_type_name(str(type_key))
+        if normalized:
+            names.add(normalized)
     names.add(normalize_type_name(str(session.get("type") or "session")) or "session")
     for wf in invoked:
         if wf.get("operates_on"):
@@ -411,30 +653,42 @@ def compile_scoped_types(type_names: set[str]) -> str:
         for yaml_path in type_yaml_paths(name):
             parts.append(load_yaml_block(yaml_path))
         for readme_path in type_readme_paths(name):
-            rel = readme_path.relative_to(repo_root()).as_posix()
-            parts.append(load_md_block(readme_path, f"{rel} — Agent protocol"))
+            parts.append(load_md_block(readme_path, f"{rel(readme_path)} — Agent protocol"))
     if not parts:
         return "*No scoped types resolved.*\n"
     return "\n".join(parts)
 
 
-def compile_personal_preferences(principal: Path) -> str:
-    prefs_root = principal / "personal" / "preferences"
-    if not prefs_root.is_dir():
+def compile_personal_preferences(preferences: list[dict]) -> str:
+    """The preferences that apply in the session's context: each collection's instance.yaml, then each preference."""
+    if not preferences:
         return "*No preferences found.*\n"
     parts = []
-    instance = prefs_root / "instance.yaml"
-    if instance.is_file():
-        parts.append(load_yaml_block(instance))
-    for pref_dir in sorted(prefs_root.iterdir()):
-        if not pref_dir.is_dir():
-            continue
-        pref_instance = pref_dir / "instance.yaml"
-        if pref_instance.is_file():
-            parts.append(load_yaml_block(pref_instance))
+    shown: set[str] = set()
+    for pref in preferences:
+        container = pref["_container"]
+        if _norm(container) not in shown:
+            shown.add(_norm(container))
+            instance = container / "instance.yaml"
+            if instance.is_file():
+                parts.append(load_yaml_block(instance))
+        pref_dir = pref["_path"]
+        parts.append(load_yaml_block(pref_dir / "instance.yaml"))
         for md_file in sorted(pref_dir.glob("*.md")):
             parts.append(load_md_block(md_file, f"Preference: {pref_dir.name}/{md_file.name}"))
-    return "\n".join(parts) if parts else "*No preferences found.*\n"
+    return "\n".join(parts)
+
+
+def is_item_collection(spec: dict) -> bool:
+    """A field that holds items of an item type (they have their own sections), not a designed part."""
+    content_type = normalize_type_name(str(spec.get("content_type") or ""))
+    if not content_type:
+        return False
+    if layout.store_for(content_type) is not None:
+        return True
+    if layout.version() == "v1":
+        return False
+    return any(key in ITEM_TYPE_NAMES for key in type_chain(content_type))
 
 
 def compile_grown_project_fields(
@@ -442,11 +696,20 @@ def compile_grown_project_fields(
     project_instance: dict,
     goal: str,
     input_text: str,
+    nested_contexts: list[Path] | None = None,
 ) -> str:
+    """The context's own declared folders (designed parts, documents), matched to the goal.
+
+    Item collections (on v0) and derived fields are left out; so is anything
+    inside a nested context (it is a context of its own).
+    """
+    own = Path(_norm(project_path))
+    nested = [Path(_norm(p)) for p in (nested_contexts or [])]
+    nested = [p for p in nested if own in p.parents]  # contexts inside this one, never an ancestor
     parts = []
     for field_name, spec in iter_project_fields(project_instance):
         storage = str(spec.get("storage") or "").strip()
-        if not storage or field_name in SKIP_FIELD_DIRS:
+        if not storage or field_name in SKIP_FIELD_DIRS or spec.get("derived") or is_item_collection(spec):
             continue
         if storage.endswith(".md"):
             continue
@@ -465,6 +728,7 @@ def compile_grown_project_fields(
             f for f in path.rglob("*")
             if f.is_file() and f.suffix in CONTENT_EXTENSIONS
             and f.name not in ("index.md", "README.md", "instance.yaml")
+            and not any(n in Path(_norm(f)).parents for n in nested)
         )
         matched = [f for f in content_files if text_matches_goal(goal, input_text, {"name": f.stem}, f)]
         if not matched and field_name == "design":
@@ -479,6 +743,28 @@ def compile_grown_project_fields(
     return "\n".join(parts) if parts else "*No additional grown project fields matched the goal.*\n"
 
 
+def compile_linked_items(context_id: str, linked: dict[str, list[dict]]) -> str:
+    """Counts by type of what is linked to the context, and where its `items.yaml` is."""
+    lines = []
+    if linked:
+        lines += ["| type | count |", "|------|-------|"]
+        for type_key in sorted(linked):
+            lines.append(f"| {type_key} | {len(linked[type_key])} |")
+    else:
+        lines.append("*Nothing is linked to this context.*")
+    lines.append("")
+    target = layout.items_file(context_id)
+    live = f"`python3 system/engines/cli.py list-items {context_id}`"
+    if target is not None:
+        lines.append(f"List: `{rel_principal(target)}` (rebuilt at session start). Live list: {live}.")
+    else:
+        lines.append(f"This layout keeps no `items.yaml`. Live list: {live}.")
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------- workflow sections
+
+
 def format_workflow_meta(wf: dict) -> str:
     parts = [
         f"**id:** {wf.get('id', '*(unknown)*')}",
@@ -486,8 +772,12 @@ def format_workflow_meta(wf: dict) -> str:
     ]
     if wf.get("operates_on"):
         parts.append(f"**operates_on:** {wf['operates_on']}")
-    if wf.get("project"):
-        parts.append(f"**project:** {wf['project']}")
+    membership = layout.membership(public(wf), wf.get("_path"))
+    if not membership:  # no membership: personal (switch-plan §1.3)
+        found = personal_context()
+        membership = [found[0]] if found else []
+    if membership:
+        parts.append(f"**in:** {', '.join(membership)}")
     if wf.get("status"):
         parts.append(f"**status:** {wf['status']}")
     return " | ".join(parts)
@@ -525,21 +815,7 @@ def compile_available_workflows(available: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def parse_session(session_path: Path) -> tuple[Path, Path, str, dict]:
-    root = repo_root()
-    session_path = session_path.resolve()
-    if not session_path.is_dir():
-        raise FileNotFoundError(f"Session not found: {session_path}")
-
-    session = load_yaml_file(session_path / "instance.yaml")
-    goal = str(session.get("goal") or "")
-    main_instance = str(session.get("main_instance") or "")
-    project_path = root / main_instance if main_instance else session_path.parent.parent
-    if not (project_path / "instance.yaml").is_file():
-        fallback = session_path.parent.parent
-        if (fallback / "instance.yaml").is_file():
-            project_path = fallback
-    return session_path, project_path, goal, session
+# ---------------------------------------------------------------- rules, boundaries, knowledge, connectors
 
 
 def compile_session_start_bundle(
@@ -547,48 +823,112 @@ def compile_session_start_bundle(
     project_path: Path,
     goal: str,
     session: dict,
+    context_id: str | None = None,
 ) -> str:
     all_rules = load_rules(principal, project_path)
     matched = resolve_bundle(
         all_rules,
         trigger="session_start",
         goal=goal,
-        project_id=project_id_from_path(project_path),
+        project_id=context_id or str(load_yaml_file(project_path / "instance.yaml").get("id") or ""),
         workflow_id=str(session.get("workflow_id") or ""),
     )
     return format_rule_bundle(matched)
 
 
-def compile_directory_boundaries(principal: Path, project_path: Path) -> str:
+def boundary_collections(context_id: str, personal_id: str | None) -> list[tuple[str, Path]]:
+    """(content type, folder) of each collection a session in the context may write into.
+
+    First the homes and personal's collections, then those of the context
+    and its designed parts (never another context's), each group in
+    BOUNDARY_TYPES order.
+    """
+    shared: list[tuple[str, Path]] = []
+    own: list[tuple[str, Path]] = []
+    seen: set[str] = set()
+    for type_key in BOUNDARY_TYPES:
+        for folder in layout.collections(type_key):
+            key = _norm(folder)
+            if key in seen:
+                continue
+            seen.add(key)
+            place = layout.membership({}, folder)
+            if not place or place == [personal_id]:
+                shared.append((type_key, folder))
+            elif context_id in place:
+                own.append((type_key, folder))
+    return shared + own
+
+
+CATALOG_SECTION = re.compile(r"^## (\S+)\s*$")
+
+
+def catalog_sections(text: str, keep: set[str], known: set[str]) -> str:
+    """A merged catalog cut to the sections of `keep`.
+
+    A catalog merged from several contexts holds one section per origin
+    context, headed `## <context id>` (storage_rules.md § Catalog merges).
+    Sections of other contexts are left out; a catalog with no such heading
+    is returned as it is.
+    """
+    lines = text.splitlines()
+    heads = [i for i, line in enumerate(lines)
+             if (m := CATALOG_SECTION.match(line)) and m.group(1) in known]
+    if not heads:
+        return text
+    out = lines[: heads[0]]
+    kept = 0
+    for n, start in enumerate(heads):
+        end = heads[n + 1] if n + 1 < len(heads) else len(lines)
+        if CATALOG_SECTION.match(lines[start]).group(1) in keep:
+            out += lines[start:end]
+            kept += 1
+    if not kept:
+        out.append("*No entries for this context.*")
+    return "\n".join(out)
+
+
+def _catalog_block(path: Path, heading: str, keep: set[str], known: set[str]) -> str:
+    if path.suffix in (".yaml", ".yml"):
+        return load_yaml_block(path)
+    text = catalog_sections(read_text(path), keep, known)
+    return f"### {heading}\n\n{text.strip()}\n\n"
+
+
+def compile_directory_boundaries(
+    principal: Path,
+    project_path: Path,
+    context_id: str | None = None,
+    context_ids: set[str] | None = None,
+) -> str:
+    if context_id is None:
+        context_id = str(load_yaml_file(project_path / "instance.yaml").get("id") or "")
+    found = personal_context()
+    personal_id = found[0] if found else None
+    known = context_ids if context_ids is not None else {cid for cid, _ in layout.contexts()}
+    keep = {cid for cid in (context_id, personal_id) if cid}
     parts = []
-    containers = [
-        (principal / "knowledge-base", "Knowledge base"),
-        (principal / "personal" / "sources", "Personal — sources/"),
-        (principal / "personal" / "rules", "Personal — rules/"),
-        (principal / "personal" / "preferences", "Personal — preferences/"),
-        (principal / "personal" / "documents", "Personal — documents/"),
-        (principal / "personal" / "workflows", "Personal — workflows/"),
-        (project_path / "sources", f"{project_path.name} — sources/"),
-        (project_path / "rules", f"{project_path.name} — rules/"),
-        (project_path / "workflows", f"{project_path.name} — workflows/"),
-        (project_path / "sessions", f"{project_path.name} — sessions/"),
-        (project_path / "tasks", f"{project_path.name} — tasks/"),
-    ]
-    for path, heading in containers:
+    knowledge = layout.store_named("knowledge")
+    containers: list[tuple[str, Path]] = []
+    if knowledge is not None:
+        containers.append(("knowledge", knowledge))
+    containers += boundary_collections(context_id, personal_id)
+    for type_key, path in containers:
         instance = path / "instance.yaml"
         if not instance.is_file():
             continue
+        heading = f"{type_key} — `{rel_principal(path)}/`"
         parts.append(f"### {heading}\n")
         parts.append(load_yaml_block(instance))
-        if path.name == "knowledge-base":
-            for name in ("topics.yaml", "index.yaml"):
-                f = path / name
-                if f.is_file():
-                    parts.append(load_yaml_block(f))
-        if path.name in ("sources", "workflows", "tasks"):
-            index = path / "index.md"
-            if index.is_file():
-                parts.append(load_md_block(index, f"{heading} index.md"))
+        # The knowledge store's topics and index (knowledge_base.md), then any declared catalog.
+        catalogs: list[str] = ["topics.yaml", "index.yaml"] if type_key == "knowledge" else []
+        declared = load_yaml_file(instance).get("catalog")
+        if isinstance(declared, str) and declared.strip() and declared.strip() not in catalogs:
+            catalogs.append(declared.strip())
+        for name in catalogs:
+            catalog = path / name
+            if catalog.is_file():
+                parts.append(_catalog_block(catalog, f"{heading} {name}", keep, known))
     return "\n".join(parts) if parts else "*No directory containers with instance.yaml found.*\n"
 
 
@@ -599,7 +939,7 @@ def compile_matched_knowledge(
         return "*Knowledge scripts not installed.*\n"
     kb = knowledge_base_dir()
     if not kb.is_dir():
-        return "*No knowledge-base/ found for this principal.*\n"
+        return "*No knowledge base found for this principal.*\n"
     entries = match_entries(goal, input_md, project_name=project_name, limit=8)
     if not entries:
         return "*No knowledge entries matched the session goal.*\n"
@@ -625,9 +965,9 @@ def compile_matched_knowledge(
     return "\n".join(parts) + "\n"
 
 
-def compile_connectors(principal: Path) -> str:
-    connectors_dir = principal / "connectors"
-    if not connectors_dir.is_dir():
+def compile_connectors(principal: Path | None = None) -> str:
+    connectors_dir = layout.store_named("connectors")
+    if connectors_dir is None or not connectors_dir.is_dir():
         return "*No connectors configured for this principal.*\n"
     parts = [
         "Read connector docs before external service calls. MCP config is per-agent; these docs are canonical.",
@@ -638,7 +978,7 @@ def compile_connectors(principal: Path) -> str:
     if index.is_file():
         parts.append(load_md_block(index, "Connectors Index"))
     else:
-        parts.append("*Missing connectors index: `users/<id>/connectors/README.md`*\n")
+        parts.append(f"*Missing connectors index: `{rel(index)}`*\n")
     parts.append(compile_connector_routes(connectors_dir / "routes.yaml"))
     return "\n".join(parts)
 
@@ -646,8 +986,7 @@ def compile_connectors(principal: Path) -> str:
 def compile_connector_routes(routes: Path) -> str:
     """Render the route map so agents pick the right route per host before declaring a service unavailable."""
     if not routes.is_file():
-        return "*No connector route map (`users/<id>/connectors/routes.yaml`).*\n"
-    import yaml
+        return f"*No connector route map (`{rel(routes)}`).*\n"
 
     data = yaml.safe_load(routes.read_text(encoding="utf-8")) or {}
     lines = [
@@ -670,8 +1009,26 @@ def compile_connector_routes(routes: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+def compile_profile() -> str:
+    """The profile: personal's declared `profile` field."""
+    found = personal_context()
+    profile = layout.field_path(found[1], "profile") if found else None
+    if profile is None:
+        return "*No profile declared for this principal.*\n"
+    return load_md_block(profile, "Personal Profile")
+
+
+def compile_context_doc(context_path: Path, title: str) -> str:
+    """The context's `context` field (a project's context.md)."""
+    doc = layout.field_path(context_path, "context")
+    if doc is None:
+        return "*This context declares no context document.*\n"
+    return load_md_block(doc, title)
+
+
 def compile_operation_preamble(project_path: Path, goal: str) -> str:
     project_name = project_path.name
+    kind = "project" if is_project_instance(project_path) else "context"
     goal_line = goal.strip() if goal.strip() else "(see Session Goal below)"
     decision = agency_decision_block()
     return f"""## Agency (read first — do not skip)
@@ -685,7 +1042,7 @@ def compile_operation_preamble(project_path: Path, goal: str) -> str:
 ### 1. Orient (mandatory before writes)
 
 - Read **Agency** and **Constitution** in this compiled context — then Agent Protocol, project instance, grown fields, matched knowledge. The Agency bullets above outrank a conflicting task file or rule.
-- Run **scope expansion** for project `{project_name}` (`system/agent/discovery_protocol.md` § Scope expansion).
+- Run **scope expansion** for {kind} `{project_name}` (`system/agent/discovery_protocol.md` § Scope expansion).
 - Resolve types for every instance you will touch (`system/agent/type_system.md`).
 - For type-system work (create, register, patch, design types or typed instances): survey full registry (`list-types`); log `## Type coherence review` in `trace.md` before writes.
 
@@ -696,7 +1053,7 @@ Write **Session plan** in `trace.md` before any implementation write:
 | Item | Path or note |
 |------|----------------|
 | Goal | {goal_line} |
-| Files to read | (from scope expansion — design/, knowledge-base/, types/, …) |
+| Files to read | (from scope expansion — designed parts, linked items, knowledge, type packages, …) |
 | Files likely to update | (stable targets this session may touch) |
 | Open questions | |
 
@@ -719,33 +1076,51 @@ Diff plan vs outcome in `evaluation.md`. Update stable targets the plan identifi
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Compile session context for Jah.")
-    parser.add_argument("session_path", help="e.g. users/katakuchi/projects/jah/sessions/YYYY-MM-DD-001")
+    parser.add_argument(
+        "session_path",
+        help="the session folder, from the Jah root or the principal root, e.g. users/<id>/items/sessions/jah.YYYY-MM-DD-001",
+    )
     args = parser.parse_args()
 
-    root = repo_root()
     principal = principal_root()
-    session_path = root / args.session_path
 
     try:
-        session_path, project_path, goal, session = parse_session(session_path)
+        session_path, ctx = session_context_of(session_arg(args.session_path))
     except FileNotFoundError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
+    context_id, project_path = ctx.context_id, ctx.context_path
+    session = dict(ctx.doc)
+    goal = str(session.get("goal") or "")
+    context_slug = layout.context_slug(context_id)
+    found = personal_context()
+    personal_id = found[0] if found else "personal.main"
+
+    layout.refresh_items(context_id)
 
     input_md = read_text(session_path / "input.md")
     if input_md.startswith("*(missing"):
         input_md = ""
 
     project_instance = load_yaml_file(project_path / "instance.yaml")
+    linked = layout.linked_items(context_id)
+    links = {context_id: linked}
+    if personal_id != context_id:
+        links[personal_id] = layout.linked_items(personal_id)
     invoked, available = resolve_workflows(
-        principal, session_path, project_path, goal, session, input_md
+        principal, session_path, project_path, goal, session, input_md,
+        context_id=context_id, personal_id=personal_id, links=links,
     )
-    linked_task = resolve_linked_task(project_path, session_path, session)
-    related_tasks = resolve_related_tasks(project_path, goal, input_md, linked_task)
+    tasks = context_tasks(context_id, linked)
+    linked_task = resolve_linked_task(context_id, session_path, session, tasks)
+    related_tasks = resolve_related_tasks(context_id, goal, input_md, linked_task, tasks=tasks)
     related_sessions = resolve_related_sessions(
-        project_path, session_path, goal, input_md, linked_task
+        context_id, session_path, goal, input_md, linked_task, session=session, linked=linked
     )
-    scoped_types = collect_scoped_type_names(project_instance, session, invoked, linked_task)
+    scoped_types = collect_scoped_type_names(project_instance, session, invoked, linked_task, list(linked))
+    preferences = scoped_instances("preference", context_id, personal_id, links)
+    contexts = layout.contexts()
+    nested = [path for _, path in contexts]
 
     pid = active_principal()
 
@@ -780,10 +1155,10 @@ def main() -> int:
         compile_scoped_types(scoped_types),
         "## Personal Profile",
         "",
-        load_md_block(principal / "personal/profile.md", "Personal Profile"),
+        compile_profile(),
         "## Personal Preferences",
         "",
-        compile_personal_preferences(principal),
+        compile_personal_preferences(preferences),
         "## Rule Index",
         "",
         "Metadata for all active rules. Resolve bodies on demand — see Constitution C7.",
@@ -793,16 +1168,19 @@ def main() -> int:
         "",
         "Rules matching `session_start` for this goal. Resolve others on demand — see Rule Index.",
         "",
-        compile_session_start_bundle(principal, project_path, goal, session),
+        compile_session_start_bundle(principal, project_path, goal, session, context_id),
         "## Project Context",
         "",
-        load_md_block(project_path / "context.md", project_path.name),
+        compile_context_doc(project_path, context_slug),
         "## Project Instance",
         "",
         load_yaml_block(project_path / "instance.yaml"),
         "## Grown Project Fields",
         "",
-        compile_grown_project_fields(project_path, project_instance, goal, input_md),
+        compile_grown_project_fields(project_path, project_instance, goal, input_md, nested),
+        "## Linked Items",
+        "",
+        compile_linked_items(context_id, linked),
         "## Linked Task",
         "",
         compile_task_section(
@@ -822,12 +1200,12 @@ def main() -> int:
         compile_related_sessions(related_sessions),
         "## Matched Knowledge",
         "",
-        compile_matched_knowledge(principal, goal, input_md, project_path.name),
+        compile_matched_knowledge(principal, goal, input_md, context_slug),
         "## Directory Boundaries",
         "",
         f"Active principal: `{pid}`. Read each container's `instance.yaml` before writing.",
         "",
-        compile_directory_boundaries(principal, project_path),
+        compile_directory_boundaries(principal, project_path, context_id, {cid for cid, _ in contexts}),
         "## Principal Connectors",
         "",
         compile_connectors(principal),
@@ -853,7 +1231,7 @@ def main() -> int:
         "**Session folder (L2):** write freely inside this session.",
         "",
         "**Principal (L3):** agents may update existing principal instances and type definitions without asking.",
-        "Record changes in `trace.md`. Includes `knowledge-base/` entries and index.",
+        "Record changes in `trace.md`. Includes knowledge entries and their index.",
         "",
         "**Standing contracts (L4–L7):** profile, new registry entries, `system/`, external services, publish, send, delete, pay.",
         "A clear request that names the action is the approval. Pause only for a warning (`system/agent/agency.md`).",
@@ -864,7 +1242,7 @@ def main() -> int:
     output = "\n".join(sections) + "\n"
     out_path = session_path / "compiled_context.md"
     out_path.write_text(output, encoding="utf-8")
-    print(out_path.relative_to(root).as_posix())
+    print(rel(out_path))
     return 0
 
 

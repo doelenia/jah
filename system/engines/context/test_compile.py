@@ -1,0 +1,255 @@
+"""compile-context on both fixtures: the session's context, scope, membership, Linked Items, and the
+same sections on both layouts."""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+import yaml
+
+import layout
+from context import compile as compile_context
+from fixtures import FIXTURE_NOW, RootTestCase, use_root
+
+CLI = Path(__file__).resolve().parents[1] / "cli.py"
+
+SECTIONS = [
+    "Session Goal", "Agency (read first — do not skip)", "Operation Checklist (read first — do not skip)",
+    "Constitution", "Agent Protocol", "System Principles", "Scoped Types", "Personal Profile",
+    "Personal Preferences", "Rule Index", "Session-start Rules", "Project Context", "Project Instance",
+    "Grown Project Fields", "Linked Items", "Linked Task", "Related Tasks", "Related Sessions",
+    "Matched Knowledge", "Directory Boundaries", "Principal Connectors", "Resolved Workflows",
+    "Available Workflows", "Session Input", "Required Output Files", "Approval Boundaries",
+]
+# S5's sections (rules and knowledge): compared by the coordinator once S5 is merged (switch-plan §4, S4).
+S5_SECTIONS = {"Rule Index", "Session-start Rules", "Matched Knowledge"}
+DEMO_LINKED = {"interface": 1, "issue": 1, "page": 2, "rule": 1, "session": 1, "task": 2, "workflow": 1}
+CLUB_LINKED = {"rule": 1, "session": 1}
+
+
+def run(*args: str, **env: str) -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(CLI), *args], capture_output=True, text=True,
+                          env={**os.environ, **env}, timeout=120)
+
+
+def session_folder(principal_root: Path, context_id: str) -> Path:
+    """The fixture's one session linked to a context, found through layout."""
+    (entry,) = layout.linked_items(context_id, "session")["session"]
+    return principal_root / entry["path"]
+
+
+def split_sections(text: str) -> dict[str, list[str]]:
+    """The compiled context by top-level section (catalogs embedded in it may hold `## ` lines of their own)."""
+    out: dict[str, list[str]] = {}
+    current = None
+    for line in text.splitlines():
+        title = line[3:] if line.startswith("## ") else None
+        if title in SECTIONS and title not in out:
+            current = title
+            out[current] = []
+        elif current is not None:
+            out[current].append(line)
+    return out
+
+
+PATH = re.compile(r"(users/test/|items/|setup/|personal/|projects/)[^\s`'\")|]*")
+SESSION_ID = re.compile(r"session\.(?:demo\.|club\.)?(\d{4}-\d{2}-\d{2}-\d+)")
+
+
+def shape(lines: list[str]) -> list[str]:
+    """A section with paths aside: paths and session ids normalized, and the YAML embedded from
+    instance files left out (the fixtures' files differ by layout: `in` for `project`, directory ids)."""
+    out: list[str] = []
+    in_yaml = False
+    for line in lines:
+        if line.startswith("```yaml"):
+            in_yaml = True
+            out.append("```yaml …")
+            continue
+        if in_yaml:
+            in_yaml = line != "```"
+            continue
+        line = SESSION_ID.sub(r"session.\1", PATH.sub("<path>", line))
+        out.append(line)
+    return out
+
+
+def linked_counts(lines: list[str]) -> dict[str, int]:
+    counts = {}
+    for line in lines:
+        match = re.match(r"\| (\w+) \| (\d+) \|$", line)
+        if match:
+            counts[match.group(1)] = int(match.group(2))
+    return counts
+
+
+class CompileTest(RootTestCase):
+    def compile(self, context_id: str = "project.demo") -> tuple[Path, str]:
+        folder = session_folder(self.principal_root, context_id)
+        result = run("compile-context", folder.relative_to(self.root).as_posix())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.root / result.stdout.strip(), folder / "compiled_context.md")
+        return folder, (folder / "compiled_context.md").read_text(encoding="utf-8")
+
+    def test_sections_in_order(self) -> None:
+        _, text = self.compile()
+        self.assertEqual(list(split_sections(text)), SECTIONS)
+        self.assertIn("Expand the demo outline into steps", text)
+        self.assertIn("### Invoked: workflow.demo.expand_page", text)
+        self.assertIn("Run **scope expansion** for project `demo`", text)
+
+    def test_session_path_from_the_principal_root(self) -> None:
+        folder = session_folder(self.principal_root, "project.demo")
+        result = run("compile-context", folder.relative_to(self.principal_root).as_posix())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((folder / "compiled_context.md").read_text(encoding="utf-8").startswith("# Compiled Context"))
+
+    def test_linked_items(self) -> None:
+        _, text = self.compile()
+        lines = split_sections(text)["Linked Items"]
+        self.assertEqual(linked_counts(lines), DEMO_LINKED)
+        joined = "\n".join(lines)
+        self.assertIn("list-items project.demo", joined)
+        if layout.version() == "v1":
+            self.assertIn("List: `projects/demo/items.yaml` (rebuilt at session start)", joined)
+        else:
+            self.assertIn("This layout keeps no `items.yaml`", joined)
+        _, club = self.compile("project.club")
+        self.assertEqual(linked_counts(split_sections(club)["Linked Items"]), CLUB_LINKED)
+
+    def test_refreshes_the_contexts_items_yaml(self) -> None:
+        items_file = layout.items_file("project.demo")
+        if layout.version() != "v1":
+            self.assertIsNone(items_file)
+            self.compile()
+            self.assertFalse((self.principal_root / "projects/demo/items.yaml").exists())
+            return
+        items_file.write_text("# stale\ncontext: project.demo\n", encoding="utf-8")
+        self.assertEqual(layout.stale_items("project.demo"), [items_file])
+        self.compile()
+        self.assertEqual(layout.stale_items(), [])
+        stored = yaml.safe_load(items_file.read_text(encoding="utf-8"))
+        self.assertEqual(stored["context"], "project.demo")
+        self.assertIn("session.demo.2026-12-22-001", [e["id"] for e in stored["sessions"]])
+
+    def test_workflows_follow_scope(self) -> None:
+        # Personal workflows apply everywhere; a project's in its own sessions; nested contexts do not inherit.
+        _, demo = self.compile()
+        sections = split_sections(demo)
+        self.assertIn("### Invoked: workflow.demo.expand_page", "\n".join(sections["Resolved Workflows"]))
+        self.assertIn("| workflow.personal.weekly_review |", "\n".join(sections["Available Workflows"]))
+        self.assertIn("**in:** project.demo", "\n".join(sections["Resolved Workflows"]))
+        _, club = self.compile("project.club")
+        self.assertNotIn("workflow.demo.expand_page", club)
+        self.assertIn("### Invoked: workflow.personal.weekly_review", club)
+        self.assertIn("**in:** personal.main", club)
+
+    def test_preferences_apply_everywhere(self) -> None:
+        for context_id in ("project.demo", "project.club"):
+            with self.subTest(context=context_id):
+                _, text = self.compile(context_id)
+                prefs = "\n".join(split_sections(text)["Personal Preferences"])
+                self.assertIn("id: preference.health", prefs)
+                self.assertIn("### Preference: health/general.md", prefs)
+
+    def test_tasks_by_membership(self) -> None:
+        _, demo = self.compile()
+        sections = split_sections(demo)
+        self.assertIn("### task.demo.walk_demo", "\n".join(sections["Linked Task"]))
+        _, club = self.compile("project.club")
+        sections = split_sections(club)
+        self.assertIn("*No task linked.", "\n".join(sections["Linked Task"]))
+        self.assertNotIn("task.demo", "\n".join(sections["Related Tasks"]))
+
+    def test_related_sessions_by_membership(self) -> None:
+        made = run("new-session", "demo", "Expand the outline once more")
+        self.assertEqual(made.returncode, 0, made.stderr)
+        made = run("new-session", "club", "Expand the club outline")
+        self.assertEqual(made.returncode, 0, made.stderr)
+        demo_first = self.principal_root / (
+            "items/sessions/demo.2026-12-22-001" if layout.version() == "v1" else "projects/demo/sessions/2026-12-22-001")
+        result = run("compile-context", demo_first.relative_to(self.root).as_posix())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        related = "\n".join(split_sections((demo_first / "compiled_context.md").read_text(encoding="utf-8"))["Related Sessions"])
+        self.assertIn("2026-12-22-002 | Expand the outline once more | created |", related)
+        self.assertNotIn("Expand the club outline", related)
+        self.assertNotIn("| 2026-12-22-001 |", related.replace("demo.", ""))  # the session itself
+
+    def test_grown_fields_leave_out_nested_contexts_and_items(self) -> None:
+        _, text = self.compile()
+        grown = "\n".join(split_sections(text)["Grown Project Fields"])
+        self.assertIn("### Project field: `program` (`program/`)", grown)
+        self.assertIn("first-reading.md", grown)
+        self.assertNotIn("club", grown)
+        for field in ("rules", "sources", "pages", "interfaces", "issues"):
+            self.assertNotIn(f"### Project field: `{field}`", grown)
+
+    def test_boundaries_profile_and_connectors(self) -> None:
+        _, text = self.compile()
+        sections = split_sections(text)
+        boundaries = "\n".join(sections["Directory Boundaries"])
+        for type_key in ("knowledge", "source", "rule", "preference", "document", "workflow", "session", "task"):
+            self.assertIn(f"### {type_key} — `", boundaries)
+        self.assertIn("### source — `projects/demo/program/readings/`", boundaries)
+        self.assertNotIn("club", boundaries)
+        self.assertIn("topics.yaml", boundaries)
+        self.assertNotIn("*(missing", "\n".join(sections["Personal Profile"]))
+        self.assertIn("### Connector Routes", "\n".join(sections["Principal Connectors"]))
+        self.assertNotIn("knowledge-base", "\n".join(sections["Approval Boundaries"] + sections["Operation Checklist (read first — do not skip)"]))
+
+    def test_parse_session_names_the_context(self) -> None:
+        for context_id, rel in (("project.demo", "projects/demo"), ("project.club", "projects/demo/program/projects/club")):
+            with self.subTest(context=context_id):
+                folder = session_folder(self.principal_root, context_id)
+                path, context_path, goal, session = compile_context.parse_session(folder)
+                self.assertEqual(path, folder.resolve())
+                self.assertEqual(context_path, self.principal_root / rel)
+                self.assertEqual(session["id"], layout.linked_items(context_id, "session")["session"][0]["id"])
+        with self.assertRaises(FileNotFoundError):
+            compile_context.parse_session(self.principal_root / "no-such-session")
+
+
+class SameSectionsOnBothLayoutsTest(unittest.TestCase):
+    """The demo session's compiled context on root-v1 matches root-v0 section by section, paths aside
+    (switch-plan §4, S4 done-when), S5's rules and knowledge sections aside."""
+
+    def compiled(self, fixture: str, context_id: str) -> dict[str, list[str]]:
+        root = use_root(self, FIXTURE_NOW, fixture)
+        folder = session_folder(root / "users/test", context_id)
+        result = run("compile-context", folder.relative_to(root).as_posix())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return split_sections((folder / "compiled_context.md").read_text(encoding="utf-8"))
+
+    def test_same_sections(self) -> None:
+        for context_id in ("project.demo", "project.club"):
+            v0 = self.compiled("v0", context_id)
+            v1 = self.compiled("v1", context_id)
+            self.assertEqual(list(v0), SECTIONS)
+            self.assertEqual(list(v1), SECTIONS)
+            for title in SECTIONS:
+                if title in S5_SECTIONS:
+                    continue
+                with self.subTest(context=context_id, section=title):
+                    if title == "Linked Items":  # the items.yaml line exists on v1 only
+                        self.assertEqual(linked_counts(v0[title]), linked_counts(v1[title]))
+                    elif title == "Directory Boundaries":
+                        # v0: personal's and the context's own collections; v1: the homes, which every
+                        # context shares (club declares no tasks on v0, and writes to the tasks home on v1).
+                        kinds = [set(re.findall(r"^### (\w+) — `", "\n".join(v), re.M)) for v in (v0[title], v1[title])]
+                        self.assertLessEqual(kinds[0], kinds[1])
+                        if context_id == "project.demo":
+                            self.assertEqual(kinds[0], kinds[1])
+                        for v in (v0[title], v1[title]):
+                            other = "project.club" if context_id == "project.demo" else "project.demo"
+                            self.assertNotIn(f"## {other}", v)
+                    else:
+                        self.assertEqual(shape(v0[title]), shape(v1[title]))
+
+
+if __name__ == "__main__":
+    unittest.main()

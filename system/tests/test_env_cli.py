@@ -13,7 +13,8 @@ from pathlib import Path
 from unittest import mock
 
 import env
-from fixtures import PRINCIPAL, RootTestCase, make_root, remove_root, old_layout_only
+import layout
+from fixtures import PRINCIPAL, RootTestCase, make_root, remove_root
 
 ENGINES = Path(__file__).resolve().parents[1] / "engines"
 CLI = ENGINES / "cli.py"
@@ -50,7 +51,6 @@ class RepoRootTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"JAH_ROOT": ""}):
             self.assertEqual(env.repo_root(), ENGINES.parents[1])
 
-    @old_layout_only
     def test_jah_root_is_resolved(self) -> None:
         root = make_root()
         try:
@@ -99,7 +99,6 @@ class NowTest(unittest.TestCase):
             env.now()
 
 
-@old_layout_only
 class FixtureRootTest(RootTestCase):
     def test_make_root(self) -> None:
         self.assertEqual(os.environ["JAH_ROOT"], str(self.root))
@@ -108,7 +107,7 @@ class FixtureRootTest(RootTestCase):
         self.assertTrue((self.root / "system").is_symlink())
         self.assertEqual((self.root / "system").resolve(), ENGINES.parent)
         self.assertEqual(env.active_principal(), PRINCIPAL)
-        self.assertTrue((self.principal_root / "activity" / "current.yaml").is_file())
+        self.assertTrue((layout.store_named("activity") / "current.yaml").is_file())
 
     def test_remove_root_keeps_system(self) -> None:
         root = make_root()
@@ -117,7 +116,6 @@ class FixtureRootTest(RootTestCase):
         self.assertTrue((ENGINES / "cli.py").is_file())
 
 
-@old_layout_only
 class CliTest(RootTestCase):
     def test_usage_lists_the_new_commands(self) -> None:
         result = run_cli("--help")
@@ -150,7 +148,8 @@ class CliTest(RootTestCase):
                 self.assertIn(passed, result.stdout)
 
     def test_existing_engines_run_on_the_fixture(self) -> None:
-        session = "users/test/projects/demo/sessions/2026-12-22-001"
+        (entry,) = layout.linked_items("project.demo", "session")["session"]
+        session = f"users/test/{entry['path']}"
         result = run_cli("compile-context", session)
         self.assertEqual(result.returncode, 0, result.stderr)
         compiled = (self.root / session / "compiled_context.md").read_text(encoding="utf-8")
