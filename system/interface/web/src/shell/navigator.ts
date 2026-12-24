@@ -1,12 +1,16 @@
 // The navigator: Jah's world as declared (`GET /api/tree`), with today's Now
-// pinned on top (`interface-v3.md` §7). Pages appear in their scope. A click
-// opens the item in the main pane; the triangle folds a branch.
+// pinned on top (`interface-v3.md` §7). Below it the `Now` root (the Now pages),
+// then personal, then the projects; under each context its designed parts, then
+// the items whose `in` names it, by type. A click opens the item; the triangle
+// folds a branch. A virtual node (`Now`, a by-type group) is no instance: a
+// click on it folds it too.
 
 import type { Tree, TreeNode } from '../api/types'
 import { targetOf } from '../util/address'
 
 export type NavigatorOptions = {
-  onOpen(address: string): void
+  /** An instance was clicked; `node` is its node in the tree. */
+  onOpen(address: string, node?: TreeNode): void
   /** Where the folded state is kept (default none). */
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null
 }
@@ -63,6 +67,9 @@ export function mountNavigator(host: HTMLElement, opts: NavigatorOptions): Navig
     return find(tree.roots) ? path : []
   }
 
+  /** The nodes drawn, by address, for clicks. */
+  let drawn = new Map<string, TreeNode>()
+
   const item = (label: string, address: string, extra = ''): HTMLButtonElement => {
     const b = document.createElement('button')
     b.type = 'button'
@@ -71,6 +78,13 @@ export function mountNavigator(host: HTMLElement, opts: NavigatorOptions): Navig
     b.textContent = label
     b.title = address
     return b
+  }
+
+  const toggle = (address: string) => {
+    if (open.has(address)) open.delete(address)
+    else open.add(address)
+    keep()
+    draw()
   }
 
   const drawNodes = (nodes: TreeNode[], depth: number): HTMLUListElement => {
@@ -90,19 +104,20 @@ export function mountNavigator(host: HTMLElement, opts: NavigatorOptions): Navig
         twisty.textContent = isOpen ? '▾' : '▸'
         twisty.setAttribute('aria-label', `${isOpen ? 'fold' : 'unfold'} ${n.title}`)
         twisty.setAttribute('aria-expanded', String(isOpen))
-        twisty.addEventListener('click', () => {
-          if (open.has(n.address)) open.delete(n.address)
-          else open.add(n.address)
-          keep()
-          draw()
-        })
+        twisty.addEventListener('click', () => toggle(n.address))
         row.append(twisty)
       } else {
         const space = document.createElement('span')
         space.className = 'nav-twisty-space'
         row.append(space)
       }
-      row.append(item(n.title, n.address))
+      drawn.set(n.address, n)
+      const label = item(n.title, n.address, n.virtual ? ' nav-group' : '')
+      if (n.virtual) {
+        label.dataset.virtual = 'true'
+        label.title = n.path
+      }
+      row.append(label)
       li.append(row)
       if (kids.length && open.has(n.address)) li.append(drawNodes(kids, depth + 1))
       ul.append(li)
@@ -112,6 +127,7 @@ export function mountNavigator(host: HTMLElement, opts: NavigatorOptions): Navig
 
   const draw = () => {
     el.replaceChildren()
+    drawn = new Map()
     if (!tree) return
     const top = document.createElement('div')
     top.className = 'nav-now'
@@ -123,8 +139,10 @@ export function mountNavigator(host: HTMLElement, opts: NavigatorOptions): Navig
     top.append(now)
     el.append(top)
 
-    const personal = tree.roots.filter((r) => r.type !== 'type.project')
-    const projects = tree.roots.filter((r) => r.type === 'type.project')
+    // `Now` and personal first; then every other context, under "projects".
+    const isProject = (r: TreeNode) => r.kind === 'context' && r.type !== 'type.personal'
+    const personal = tree.roots.filter((r) => !isProject(r))
+    const projects = tree.roots.filter(isProject)
     if (personal.length) el.append(drawNodes(personal, 0))
     if (projects.length) {
       const label = document.createElement('div')
@@ -149,7 +167,11 @@ export function mountNavigator(host: HTMLElement, opts: NavigatorOptions): Navig
     const b = (e.target as Element).closest<HTMLElement>('.nav-item')
     if (!b?.dataset.address) return
     const address = b.dataset.address
-    opts.onOpen(address)
+    if (b.dataset.virtual) {
+      toggle(address)
+      return
+    }
+    opts.onOpen(address, drawn.get(address))
   })
 
   return {

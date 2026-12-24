@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.16] - 2026-12-24
+
+### Added
+
+- Storage switch S3 (web): the web app builds no path; POST /api/pages in the client and the mock (idempotent Now page); tree nodes carry kind, in and virtual; the project of an instance comes from in; mock, fixtures, dev pages and tests on the new layout and session ids
+
+
 ## [0.8.15] - 2026-12-24
 
 ### Added

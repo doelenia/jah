@@ -1,8 +1,10 @@
 // A small Jah for the dev pages and tests of the collection, fields and session
-// renderers: the demo project of the shared test fixture
-// (`system/tests/fixtures/root/users/test/`), as `GET /api/instance` would give
-// it, plus what these renderers read beyond `InstanceView` (a directory's
-// `items` and `item_fields`; `api.instance`; `api.sessions.get`).
+// renderers: the demo project of the shared test fixture in the new layout
+// (`system/tests/fixtures/root-v1/users/test/`, storage switch plan §1.2), as
+// `GET /api/instance` would give it, plus what these renderers read beyond
+// `InstanceView` (a directory's `items` and `item_fields`; `api.instance`;
+// `api.sessions.get`). Demo declares its context and its designed part; its
+// tasks, pages and sessions live in the homes under `items/` and name it in `in`.
 //
 // `createWorldApi()` is the fake API (`createFakeApi`) with those added, and a
 // session host the page or test can script (`emit`).
@@ -32,7 +34,7 @@ export const TASK_FIELDS: Record<string, FieldDecl> = {
   status: { type: 'scalar', cardinality: 'one', allowed_values: ['pending', 'in_progress', 'done', 'cancelled'] },
   priority: { type: 'scalar', cardinality: 'one', optional: true, allowed_values: ['low', 'medium', 'high'] },
   scope: { type: 'scalar', cardinality: 'one', allowed_values: ['project', 'personal'] },
-  project: { type: 'scalar', cardinality: 'one', optional: true },
+  in: { type: 'scalar', cardinality: 'many', optional: true },
   session: { type: 'scalar', cardinality: 'one', optional: true },
   description: { type: 'type.document', cardinality: 'one', storage: 'description.md' },
 }
@@ -40,7 +42,7 @@ export const TASK_FIELDS: Record<string, FieldDecl> = {
 export const PAGE_FIELDS: Record<string, FieldDecl> = {
   title: { type: 'scalar', cardinality: 'one' },
   created: { type: 'scalar', cardinality: 'one' },
-  about: { type: 'scalar', cardinality: 'many', optional: true },
+  in: { type: 'scalar', cardinality: 'many', optional: true },
   content: { type: 'scalar', cardinality: 'one', storage: '{slug}.md' },
 }
 
@@ -68,7 +70,7 @@ id: page.demo-notes
 type: page
 title: Demo notes
 created: 2026-12-20T15:30-03:00
-about:
+in:
   project.demo: all
 ---
 
@@ -94,9 +96,9 @@ const walkDemo = {
   name: 'Walk the demo',
   status: 'in_progress',
   scope: 'project',
-  project: 'project.demo',
+  in: ['project.demo'],
   priority: 'high',
-  session: 'session.2026-12-22-001',
+  session: 'session.demo.2026-12-22-001',
   fields: { description: { type: 'document', storage: 'description.md' } },
 }
 
@@ -106,18 +108,18 @@ const collectFeedback = {
   name: 'Collect feedback',
   status: 'pending',
   scope: 'project',
-  project: 'project.demo',
+  in: ['project.demo'],
   priority: 'medium',
   fields: { description: { type: 'document', storage: 'description.md' } },
 }
 
 const demoSession = {
-  id: 'session.2026-12-22-001',
+  id: 'session.demo.2026-12-22-001',
   type: 'session',
   name: 'Session 2026-12-22-001',
   status: 'in_progress',
   task_id: 'task.demo.walk_demo',
-  main_instance: 'users/test/projects/demo',
+  in: ['project.demo'],
   goal: 'Expand the demo outline into steps',
   workflow_id: 'workflow.demo.expand_page',
   target: 'page.demo-notes#^d1a2',
@@ -132,8 +134,8 @@ const demoSession = {
 
 const items = {
   tasks: [
-    { address: 'task.demo.walk_demo', id: 'task.demo.walk_demo', title: 'Walk the demo', type: 'type.task', path: 'projects/demo/tasks/walk-demo', fields: walkDemo },
-    { address: 'task.demo.collect_feedback', id: 'task.demo.collect_feedback', title: 'Collect feedback', type: 'type.task', path: 'projects/demo/tasks/collect-feedback', fields: collectFeedback },
+    { address: 'task.demo.walk_demo', id: 'task.demo.walk_demo', title: 'Walk the demo', type: 'type.task', path: 'items/tasks/walk-demo', fields: walkDemo },
+    { address: 'task.demo.collect_feedback', id: 'task.demo.collect_feedback', title: 'Collect feedback', type: 'type.task', path: 'items/tasks/collect-feedback', fields: collectFeedback },
   ] satisfies CollectionItem[],
   pages: [
     {
@@ -141,24 +143,27 @@ const items = {
       id: 'page.demo-notes',
       title: 'Demo notes',
       type: 'type.page',
-      path: 'projects/demo/pages/demo-notes.md',
-      fields: { id: 'page.demo-notes', type: 'page', title: 'Demo notes', created: '2026-12-20T15:30-03:00', about: { 'project.demo': 'all' } },
+      path: 'items/pages/demo-notes.md',
+      fields: { id: 'page.demo-notes', type: 'page', title: 'Demo notes', created: '2026-12-20T15:30-03:00', in: { 'project.demo': 'all' } },
     },
   ] satisfies CollectionItem[],
   sessions: [
-    { address: 'session.2026-12-22-001', id: 'session.2026-12-22-001', title: 'Session 2026-12-22-001', type: 'type.session', path: 'projects/demo/sessions/2026-12-22-001', fields: demoSession },
+    { address: 'session.demo.2026-12-22-001', id: 'session.demo.2026-12-22-001', title: 'Session 2026-12-22-001', type: 'type.session', path: 'items/sessions/demo.2026-12-22-001', fields: demoSession },
   ] satisfies CollectionItem[],
+  /** Today's Now page: a page like any other, in the same home. */
   now: [
     {
       address: 'page.now-2026-12-22',
       id: 'page.now-2026-12-22',
       title: '2026-12-22',
       type: 'type.page',
-      path: 'personal/now/2026-12-22.md',
+      path: 'items/pages/now-2026-12-22.md',
       fields: { id: 'page.now-2026-12-22', type: 'page', title: '2026-12-22', created: '2026-12-22T09:12-03:00' },
     },
   ] satisfies CollectionItem[],
 }
+
+const dir = (id: string, contentType: string, storage: string, extra: Record<string, unknown> = {}) => ({ id, type: 'directory', content_type: contentType, storage, ...extra })
 
 function directory(id: string, path: string, name: string, contentType: string, list: CollectionItem[] | undefined, itemFields?: Record<string, FieldDecl>, description = ''): CollectionView {
   return {
@@ -180,13 +185,11 @@ export function worldViews(): Record<string, InstanceView> {
           id: 'project.demo',
           type: 'project',
           name: 'Demo',
+          // A context declares its own parts only (§1.1); `items.yaml` lists what is linked to it.
           fields: {
             context: { id: 'context.demo', type: 'context', storage: 'context.md' },
-            rules: { id: 'directory.rules.demo', type: 'directory', content_type: 'rule', storage: 'rules/' },
-            workflows: [{ id: 'workflow.demo.expand_page', type: 'workflow', storage: 'workflows/expand-page/' }],
-            sessions: { id: 'directory.sessions.demo', type: 'directory', content_type: 'session', storage: 'sessions/' },
-            tasks: { id: 'directory.tasks.demo', type: 'directory', content_type: 'task', storage: 'tasks/', catalog: 'index.md' },
-            pages: { id: 'directory.pages.demo', type: 'directory', content_type: 'page', storage: 'pages/' },
+            program: { id: 'base.demo.program', type: 'base', storage: 'program/' },
+            items: { storage: 'items.yaml', derived: true },
           },
         },
         actions: [{ id: 'workflow.demo.expand_page', name: 'Expand page', inputs: ['target'] }],
@@ -194,26 +197,62 @@ export function worldViews(): Record<string, InstanceView> {
       'fields',
     ),
     view({ address: 'context.demo', type: 'type.context', path: 'projects/demo/context.md', content: CONTEXT_DEMO }, 'reader'),
-    directory('directory.rules.demo', 'projects/demo/rules', 'Demo Rules', 'rule', []),
-    directory('directory.tasks.demo', 'projects/demo/tasks', 'Demo Tasks', 'task', items.tasks, TASK_FIELDS, 'Planned work for the demo project.'),
-    directory('directory.sessions.demo', 'projects/demo/sessions', 'Demo Sessions', 'session', items.sessions, SESSION_FIELDS),
-    directory('directory.pages.demo', 'projects/demo/pages', 'Demo Pages', 'page', items.pages, PAGE_FIELDS),
-    directory('directory.now.personal', 'personal/now', 'Now', 'page', items.now, PAGE_FIELDS),
-    view({ address: 'task.demo.walk_demo', type: 'type.task', path: 'projects/demo/tasks/walk-demo', fields: walkDemo }, 'fields'),
-    view({ address: 'task.demo.collect_feedback', type: 'type.task', path: 'projects/demo/tasks/collect-feedback', fields: collectFeedback }, 'fields'),
-    view({ address: 'projects/demo/tasks/walk-demo/description.md', type: 'type.document', path: 'projects/demo/tasks/walk-demo/description.md', content: WALK_DEMO_DESCRIPTION }, 'reader'),
+    view(
+      {
+        address: 'base.demo.program',
+        type: 'type.base',
+        path: 'projects/demo/program',
+        fields: {
+          id: 'base.demo.program',
+          type: 'base',
+          name: 'Program',
+          fields: {
+            readings: dir('directory.readings.program', 'source', 'readings/'),
+            projects: dir('directory.projects.program', 'project', 'projects/'),
+          },
+        },
+      },
+      'fields',
+    ),
+    // The homes: `items` and `setup` declare one directory per item type.
+    view(
+      {
+        address: 'items.test',
+        type: 'type.items',
+        path: 'items',
+        fields: {
+          id: 'items.test',
+          type: 'items',
+          name: 'Items',
+          fields: {
+            sessions: dir('directory.sessions.items', 'session', 'sessions/'),
+            tasks: dir('directory.tasks.items', 'task', 'tasks/', { catalog: 'index.md' }),
+            pages: dir('directory.pages.items', 'page', 'pages/'),
+          },
+        },
+      },
+      'fields',
+    ),
+    view({ address: 'setup.test', type: 'type.setup', path: 'setup', fields: { id: 'setup.test', type: 'setup', name: 'Setup', fields: { rules: dir('directory.rules.setup', 'rule', 'rules/') } } }, 'fields'),
+    directory('directory.rules.setup', 'setup/rules', 'Rules', 'rule', []),
+    directory('directory.tasks.items', 'items/tasks', 'Tasks', 'task', items.tasks, TASK_FIELDS, 'Planned work, each task naming its context in `in`.'),
+    directory('directory.sessions.items', 'items/sessions', 'Sessions', 'session', items.sessions, SESSION_FIELDS),
+    directory('directory.pages.items', 'items/pages', 'Pages', 'page', [...items.pages, ...items.now], PAGE_FIELDS),
+    view({ address: 'task.demo.walk_demo', type: 'type.task', path: 'items/tasks/walk-demo', fields: walkDemo }, 'fields'),
+    view({ address: 'task.demo.collect_feedback', type: 'type.task', path: 'items/tasks/collect-feedback', fields: collectFeedback }, 'fields'),
+    view({ address: 'items/tasks/walk-demo/description.md', type: 'type.document', path: 'items/tasks/walk-demo/description.md', content: WALK_DEMO_DESCRIPTION }, 'reader'),
     view(
       {
         address: 'workflow.demo.expand_page',
         type: 'type.workflow',
-        path: 'projects/demo/workflows/expand-page',
+        path: 'setup/workflows/expand-page',
         fields: {
           id: 'workflow.demo.expand_page',
           type: 'workflow',
           name: 'Expand page',
           description: "Turn a page's outline into steps, writing into the page only where the principal asked.",
           scope: 'project',
-          project: 'project.demo',
+          in: ['project.demo'],
           operates_on: 'type.page',
           inputs: ['target'],
           outputs: ['page'],
@@ -223,17 +262,18 @@ export function worldViews(): Record<string, InstanceView> {
       },
       'fields',
     ),
-    view({ address: 'session.2026-12-22-001', type: 'type.session', path: 'projects/demo/sessions/2026-12-22-001', fields: demoSession }, 'session', [ref('fields')]),
-    view({ address: 'page.demo-notes', type: 'type.page', path: 'projects/demo/pages/demo-notes.md', fields: items.pages[0].fields, content: DEMO_NOTES }, 'writer', [ref('reader'), ref('fields')]),
+    view({ address: 'session.demo.2026-12-22-001', type: 'type.session', path: 'items/sessions/demo.2026-12-22-001', fields: demoSession }, 'session', [ref('fields')]),
+    view({ address: 'page.demo-notes', type: 'type.page', path: 'items/pages/demo-notes.md', fields: items.pages[0].fields, content: DEMO_NOTES }, 'writer', [ref('reader'), ref('fields')]),
     view(
       {
         address: 'interface.outline',
         type: 'type.interface',
-        path: 'projects/demo/interfaces/outline',
+        path: 'setup/interfaces/outline',
         fields: {
           id: 'interface.outline',
           type: 'interface',
           name: 'Outline',
+          in: ['project.demo'],
           description: "The demo project's pages as outlines: nested lists in the writer.",
           shows: ['type.page'],
           renderer: 'writer',

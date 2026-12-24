@@ -39,11 +39,9 @@ function hostOf(view: InstanceView): Host | null {
   return null
 }
 
-/** The session id, or null when the view is not a session. */
+/** The session id, or null when the view is not a session. Known by the type: the id is opaque. */
 function sessionIdOf(view: InstanceView): string | null {
-  const isSession = /(?:^|\.)session$/.test(view.type)
-  const id = view.id ?? view.address
-  return isSession || /^session\.[\w.-]+$/.test(id) ? id : null
+  return /(?:^|\.)session$/.test(view.type) ? view.id ?? view.address : null
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {

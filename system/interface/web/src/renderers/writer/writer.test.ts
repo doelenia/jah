@@ -28,7 +28,7 @@ function viewOf(text: string): InstanceView {
     address: id,
     id,
     type: 'type.page',
-    path: `personal/pages/${id.slice(5)}.md`,
+    path: `items/pages/${id.slice(5)}.md`,
     fields: frontmatter,
     content: text,
     interface: { id: 'interface.writer', renderer: 'writer', alternatives: [] },

@@ -11,7 +11,7 @@
 
 import { ApiError, type Current, type ShellApi, type ShellEvent, type Tree, type TreeNode } from '../api/types'
 import type { Act, InstanceView, SessionStartRequest } from '../renderers/types'
-import { targetOf } from '../util/address'
+import { contextIds, targetOf } from '../util/address'
 import { isoWithOffset } from '../util/time'
 import { chipsFor } from './chips'
 import { mountNavigator, type Navigator } from './navigator'
@@ -120,7 +120,7 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
 
   const navigator = mountNavigator(navHost, {
     storage,
-    onOpen: (address) => void open(address, address.startsWith('session.') ? 'side' : 'main'),
+    onOpen: (address, node) => void open(address, node?.type === 'type.session' ? 'side' : 'main'),
   })
   navHost.append(notice)
 
@@ -130,21 +130,33 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
   }
 
   // --- the tree and projects
+  //
+  // The project of an instance is its `in` (the tree node's, which the daemon
+  // resolves), never its path. A project is a context other than personal, at any depth.
 
-  const rootOf = (address: string): TreeNode | null => {
-    if (!tree) return null
+  const nodes = (): TreeNode[] => {
+    const all: TreeNode[] = []
+    const visit = (n: TreeNode) => {
+      all.push(n)
+      for (const c of n.children ?? []) visit(c)
+    }
+    for (const r of tree?.roots ?? []) visit(r)
+    return all
+  }
+  const nodeOf = (address: string): TreeNode | null => {
     const target = targetOf(address)
-    const has = (n: TreeNode): boolean => n.address === target || (n.children ?? []).some(has)
-    const byTree = tree.roots.find(has)
-    if (byTree) return byTree
-    const m = /^projects\/([^/]+)/.exec(target)
-    return m ? tree.roots.find((r) => r.type === 'type.project' && r.path === `projects/${m[1]}`) ?? null : null
+    return nodes().find((n) => !n.virtual && n.address === target) ?? null
   }
-  const projectOf = (address: string): string | null => {
-    const root = rootOf(address)
-    return root?.type === 'type.project' ? root.address : null
+  const projectNodes = () => nodes().filter((n) => n.kind === 'context' && n.type !== 'type.personal')
+  const projectOf = (address: string, fields?: Record<string, unknown>): string | null => {
+    const ids = new Set(projectNodes().map((n) => n.address))
+    const node = nodeOf(address)
+    if (node && ids.has(node.address)) return node.address
+    return (node?.in ?? contextIds(fields?.in)).find((id) => ids.has(id)) ?? null
   }
-  const projects = (): ProjectChoice[] => (tree?.roots ?? []).filter((r) => r.type === 'type.project').map((r) => ({ id: r.address, title: r.title }))
+  const projects = (): ProjectChoice[] => projectNodes().map((n) => ({ id: n.address, title: n.title }))
+  /** Sessions open in the side pane. Known by their type, never by the shape of their id. */
+  const paneFor = (address: string): PaneName => (nodeOf(address)?.type === 'type.session' ? 'side' : 'main')
   const recentProject = (): string | null => {
     for (const a of current?.recent ?? []) {
       const p = projectOf(a)
@@ -243,7 +255,7 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
     accept,
     reject,
     runAction: (action: Action, view: InstanceView) => runAction(action, view),
-    follow: (address: string, block: string | null) => void open(address, address.startsWith('session.') ? 'side' : 'main', { block }),
+    follow: (address: string, block: string | null) => void open(address, paneFor(address), { block }),
     opened: (pane: Pane, address: string | null) => {
       if (pane === main) navigator.setActive(address)
       syncLayout()
@@ -274,7 +286,7 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
     const target = view.id ?? targetOf(view.address)
     // A chat turn starts while this selection is current: it counts now.
     main.looking.flushSelection()
-    const inProject = projectOf(target)
+    const inProject = projectOf(target, view.fields)
     const title = String(view.fields?.title ?? view.fields?.name ?? target)
     const form = sessionForm({
       workflow: action,

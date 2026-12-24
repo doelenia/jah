@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.15** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.16** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.16 (2026-12-24)
+- Storage switch S3 (web): the web app builds no path; POST /api/pages in the client and the mock (idempotent Now page); tree nodes carry kind, in and virtual; the project of an instance comes from in; mock, fixtures, dev pages and tests on the new layout and session ids
+
 ### 0.8.15 (2026-12-24)
 - Storage switch S2 (bootstrap and docs): new principals get the new layout (items.seed, setup.seed, registry seed with items, setup, knowledge, act, issue); init_jah.py refuses an existing principal, honours JAH_ROOT and never deletes; every agent doc, interface.md, api.md (tree, POST /api/pages, session ids, daemon.json), READMEs, CLAUDE.md and the Cursor rule describe the new layout
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.12 (2026-12-23)
 - Interface v1, J8: the reader (pages and documents, sanitized links and images), collection (list, table, board), fields and session (streamed replies, approvals by click, stop, the Claude Code resume hint) renderers
-
-### 0.8.11 (2026-12-23)
-- Interface v1, J7: the shell (navigator with Now, main and side panes, header with alternative interfaces and workflow buttons, margin chips, saving with conflict handling, looking acts), the HTTP and WebSocket client, and an in-memory mock daemon
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

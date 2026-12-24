@@ -37,7 +37,7 @@ export type PaneContext = {
   follow(address: string, block: string | null, pane: Pane): void
   /** The pane now shows `address` (null: nothing). */
   opened(pane: Pane, address: string | null): void
-  /** A new page was created on its first save. */
+  /** A new page was made on its first save. */
   created(pane: Pane, id: string): void
 }
 
@@ -350,7 +350,7 @@ export class Pane {
       saver = new PageSaver({
         id,
         hash,
-        save: (pid, markdown, base, view) => this.ctx.api.savePage(pid, markdown, base, view),
+        save: async (pid, markdown, base, view) => this.ctx.api.savePage(pid, markdown, base ?? (await this.makePage(pid)), view),
         view: `${this.ctx.device}.${this.name}`,
         idleMs: this.ctx.idleMs,
         onState: (state, s) => this.saverState(state, s),
@@ -370,6 +370,21 @@ export class Pane {
     }
   }
 
+  /**
+   * Make the page a first save is for, through `POST /api/pages` (the daemon
+   * picks the path), and give the hash to save over. Only today's Now page is
+   * made here. If it exists already (another device made it), the save stops
+   * as a conflict, with the file's hash, so the principal keeps theirs or takes it.
+   */
+  private async makePage(id: string): Promise<string> {
+    if (!isNowId(id)) throw new Error(`${id} does not exist`)
+    const made = await this.ctx.api.createPage({ now: true })
+    if (made.id !== id) throw new Error(`today's Now page is ${made.id} now, not ${id}`)
+    const { hash } = await this.ctx.api.page(id)
+    if (!made.created) throw new ApiError(409, { error: 'this Now page was made elsewhere', hash })
+    return hash
+  }
+
   private newNowView(id: string): InstanceView {
     const date = NOW_ID.exec(id)![1]
     const created = this.ctx.iso(this.ctx.now()).replace(/:\d\d(?=[+-]\d\d:\d\d$|Z$)/, '')
@@ -378,7 +393,8 @@ export class Pane {
       address: id,
       id,
       type: 'type.page',
-      path: `personal/now/${date}.md`,
+      // Not on disk yet: the daemon picks the path when the first save makes it.
+      path: '',
       fields: { id, type: 'page', title: date, created },
       content,
       interface: { id: 'interface.writer', renderer: 'writer', alternatives: [] },

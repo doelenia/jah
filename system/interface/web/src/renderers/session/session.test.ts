@@ -15,7 +15,7 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 
-const ID = 'session.2026-12-22-001'
+const ID = 'session.demo.2026-12-22-001'
 const thread = 'thr_demo_0001'
 const ev = (kind: SessionEvent['kind'], data: Record<string, unknown> = {}): SessionEvent => ({ kind, thread, data })
 const tick = () => new Promise((r) => setTimeout(r, 0))
@@ -46,9 +46,9 @@ describe('session', () => {
     ])
     const files = [...root.querySelectorAll<HTMLAnchorElement>('.session-files a')].map((a) => [a.textContent, a.getAttribute('href')])
     expect(files).toEqual([
-      ['input', 'jah:projects/demo/sessions/2026-12-22-001/input.md'],
-      ['trace', 'jah:projects/demo/sessions/2026-12-22-001/trace.md'],
-      ['output', 'jah:projects/demo/sessions/2026-12-22-001/output.md'],
+      ['input', 'jah:items/sessions/demo.2026-12-22-001/input.md'],
+      ['trace', 'jah:items/sessions/demo.2026-12-22-001/trace.md'],
+      ['output', 'jah:items/sessions/demo.2026-12-22-001/output.md'],
     ])
     const seen: unknown[] = []
     root.addEventListener('jah:open', (e) => seen.push((e as CustomEvent).detail))
@@ -258,7 +258,7 @@ describe('session', () => {
     const api = createWorldApi()
     const { el, root, handle } = open(api)
     await handle.settled()
-    const other = { ...api.views[ID], address: 'session.2026-12-22-002', id: 'session.2026-12-22-002', fields: { goal: 'Another goal' } }
+    const other = { ...api.views[ID], address: 'session.demo.2026-12-22-002', id: 'session.demo.2026-12-22-002', fields: { goal: 'Another goal' } }
     handle.update(other)
     await handle.settled()
     expect(root.querySelector('.session-goal')?.textContent).toBe('Another goal')
@@ -267,7 +267,7 @@ describe('session', () => {
     handle.destroy()
     mounted.pop()
     expect(el.children).toHaveLength(0)
-    api.emit('session.2026-12-22-002', ev('text', { text: 'late' }))
+    api.emit('session.demo.2026-12-22-002', ev('text', { text: 'late' }))
   })
 
   it('does not take another instance for a session', () => {

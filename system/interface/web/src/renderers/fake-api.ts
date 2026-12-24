@@ -4,7 +4,9 @@
 // - upload: keeps the file in memory and gives `files/YYYY-MM/<random>.<ext>`.
 // - fileUrl: an uploaded file's object URL; any other path draws as a labelled placeholder.
 // - act: records the act with an id and a time.
-// - sessions: a fake host that streams back an echo of each message.
+// - sessions: a fake host that streams back an echo of each message. Its
+//   session ids have the daemon's shape (`session.<slug>.<date>-<NNN>`), but the
+//   renderers read nothing into them.
 //
 // It also exposes what happened (`acts`, `uploads`, `searches`, `messages`) for tests.
 
@@ -26,15 +28,16 @@ export type FakeRendererApi = RendererApi & {
   messages: { sessionId: string; text: string; attach?: string[] }[]
 }
 
+/** A few of Jah's instances, in the new layout: contexts in `projects/`, items in their type's home. */
 export const DEFAULT_INSTANCES: SearchHit[] = [
   { id: 'context.ausna', title: 'Ausna context', type: 'type.context', path: 'projects/ausna/context.md' },
   { id: 'project.ausna', title: 'Ausna', type: 'type.project', path: 'projects/ausna' },
   { id: 'project.jah', title: 'Jah', type: 'type.project', path: 'projects/jah' },
-  { id: 'page.issue-0-thoughts', title: 'Issue 0 — thoughts', type: 'type.page', path: 'personal/pages/issue-0-thoughts.md' },
-  { id: 'page.now-2026-12-22', title: '2026-12-22', type: 'type.page', path: 'personal/now/2026-12-22.md' },
-  { id: 'page.interface-v3', title: 'Jah Interface v3', type: 'type.page', path: 'projects/jah/pages/interface-v3.md' },
-  { id: 'session.2026-12-22-002', title: 'Session 2026-12-22-002', type: 'type.session', path: 'projects/jah/sessions/2026-12-22-002' },
-  { id: 'workflow.open-call', title: 'Open call', type: 'type.workflow', path: 'projects/ausna/workflows/open-call' },
+  { id: 'page.issue-0-thoughts', title: 'Issue 0 — thoughts', type: 'type.page', path: 'items/pages/issue-0-thoughts.md' },
+  { id: 'page.now-2026-12-22', title: '2026-12-22', type: 'type.page', path: 'items/pages/now-2026-12-22.md' },
+  { id: 'page.interface-v3', title: 'Jah Interface v3', type: 'type.page', path: 'items/pages/interface-v3.md' },
+  { id: 'session.jah.2026-12-22-002', title: 'Session 2026-12-22-002', type: 'type.session', path: 'items/sessions/jah.2026-12-22-002' },
+  { id: 'workflow.open-call', title: 'Open call', type: 'type.workflow', path: 'setup/workflows/open-call' },
 ]
 
 const EXT: Record<string, string> = {
@@ -133,7 +136,9 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeRendererApi {
       start(req: SessionStartRequest) {
         sessionCount += 1
         const d = now()
-        const session_id = `session.${localIso(d).slice(0, 10)}-${pad(sessionCount, 3)}`
+        // As the daemon would name it; the slug stands in for the context's folder name.
+        const slug = (req.project ?? 'personal.main').replace(/^[^.]+\./, '')
+        const session_id = `session.${slug}.${localIso(d).slice(0, 10)}-${pad(sessionCount, 3)}`
         const thread = `fake-thread-${sessionCount}`
         threads.set(session_id, thread)
         setTimeout(() => {

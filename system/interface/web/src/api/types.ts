@@ -4,21 +4,45 @@
 
 import type { Act, InstanceView, RendererApi, SessionEvent } from '../renderers/types'
 
+/** What a node of `GET /api/tree` is: a context, a designed part, a collection of items, or an item. */
+export type TreeNodeKind = 'context' | 'part' | 'collection' | 'item'
+
 /** A node of `GET /api/tree`. */
 export type TreeNode = {
-  /** Instance id when it has one, else the path from the principal root. */
+  /**
+   * Instance id when it has one, else the path from the principal root. A
+   * virtual node's address is `now` or `<context id>/<type key>`: no instance.
+   */
   address: string
   title: string
-  /** Type id, e.g. `type.page`. */
+  /** Type id, e.g. `type.page`. A virtual group's is the type it groups. */
   type: string
-  /** From the principal root. */
+  /** From the principal root. A virtual node's is its type's home. */
   path: string
-  /** Declared structure below it; omitted for a leaf. */
+  kind: TreeNodeKind
+  /**
+   * The contexts it belongs to, as context ids: an item's membership (a page's
+   * map reduced to its keys; none gives `personal.main`), the owner of a part or
+   * a collection, the context around a nested context (`[]` at the top).
+   */
+  in: string[]
+  /** The `Now` root and the by-type groups: no instance stands behind them, so they only fold. */
+  virtual?: boolean
+  /** Declared structure below it, then linked items by type; omitted for a leaf. */
   children?: TreeNode[]
 }
 
-/** `GET /api/tree`: today's Now page id (even before it exists), then personal and each project. */
+/**
+ * `GET /api/tree`. `now`: today's Now page id (even before it exists). `roots`:
+ * `Now` (the Now pages, newest first), then the top-level contexts, personal first.
+ */
 export type Tree = { now: string; roots: TreeNode[] }
+
+/** `POST /api/pages`. With `now: true`, today's Now page. */
+export type NewPage = { title?: string; in?: string[]; now?: boolean }
+
+/** What `POST /api/pages` answers: the page, and whether this call made it. */
+export type PageCreated = { id: string; path: string; created: boolean }
 
 /** `GET /api/page?id=`. */
 export type PageFile = {
@@ -90,10 +114,16 @@ export type ShellApi = RendererApi & {
   /** `GET /api/page?id=`. */
   page(id: string): Promise<PageFile>
   /**
-   * `PUT /api/page`. `baseHash: null` creates the page. A stale hash rejects
-   * with an `ApiError` of status 409 whose `body.hash` is the file's current hash.
+   * `PUT /api/page`: saves a page that exists. A stale hash, or a null one,
+   * rejects with an `ApiError` of status 409 whose `body.hash` is the file's
+   * current hash; an unknown id, with 404. It never creates a page.
    */
   savePage(id: string, markdown: string, baseHash: string | null, view?: string): Promise<{ hash: string }>
+  /**
+   * `POST /api/pages`: make a page; the daemon picks its id and path. With
+   * `now: true`, today's Now page, made only if it is missing (`created` says which).
+   */
+  createPage(page: NewPage): Promise<PageCreated>
   /** `GET /api/document?address=`. */
   document(address: string): Promise<DocumentFile>
   /** `GET /api/current`. */

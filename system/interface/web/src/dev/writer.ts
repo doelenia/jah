@@ -72,7 +72,8 @@ function viewFor(name: string): InstanceView {
     address: id,
     id,
     type: 'type.page',
-    path: id.startsWith('page.now-') ? `personal/now/${id.slice(9)}.md` : `personal/pages/${name}.md`,
+    // As the daemon would place it: every page in the pages home, under its id without `page.`.
+    path: `items/pages/${id.replace(/^page\./, '')}.md`,
     fields: frontmatter,
     content: text,
     interface: {

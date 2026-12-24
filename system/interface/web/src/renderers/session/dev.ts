@@ -8,7 +8,7 @@ import { createWorldApi } from '../fields/world'
 import type { SessionEvent } from '../types'
 import { session } from './index'
 
-const ID = 'session.2026-12-22-001'
+const ID = 'session.demo.2026-12-22-001'
 const codex = createWorldApi({ latency: 60 })
 codex.setSession({
   session_id: ID,

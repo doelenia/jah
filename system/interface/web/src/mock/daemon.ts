@@ -1,5 +1,6 @@
 // An in-memory daemon: every route of `system/interface/api.md` and every
-// `/ws` event, on the shared fixture's pages and record. It answers through a
+// `/ws` event, on the shared fixture's pages and record, in the new layout
+// (storage switch plan §1.2, §1.5). It answers through a
 // `fetch` and a `WebSocket` of its own, so the real client (`../api/http.ts`)
 // runs against it unchanged:
 //
@@ -11,13 +12,19 @@
 // table and the op lists follow `api.md`, so the client's mistakes show here
 // as they would on the daemon. Content is diffed and applied by line, which is
 // coarser than `pages.diff_blocks` and `pages.apply_act`; it is enough for the shell.
+//
+// The tree is built on every read, as the daemon builds it from the index: the
+// declared structure (`STRUCTURE`), with each context's linked items grouped by
+// type under it (items whose `in` names it; no `in` means `personal.main`), and
+// the Now pages in a `Now` root of their own. Like the daemon, the mock alone
+// picks paths and ids (`POST /api/pages`, `POST /api/sessions`).
 
 import { readFrontmatter, splitFrontmatter, writeFrontmatter } from '../markdown/frontmatter'
 import { placeholderImage } from '../renderers/fake-api'
 import type { Act, InstanceView, InterfaceRef, SearchHit, SessionEvent } from '../renderers/types'
-import type { Current, ErrorBody, SessionState, Tree, TreeNode } from '../api/types'
+import type { Current, ErrorBody, PageCreated, SessionState, Tree, TreeNode } from '../api/types'
 import type { WebSocketLike } from '../api/http'
-import { splitAddress } from '../util/address'
+import { contextIds, splitAddress } from '../util/address'
 import { dayOf, isoWithOffset } from '../util/time'
 import {
   DEMO_SUGGESTIONS,
@@ -26,14 +33,16 @@ import {
   FIXTURE_IMAGE,
   FIXTURE_NOW,
   FIXTURE_OFFSET,
+  HOMES,
   INTERFACES,
   OTHERS,
   PAGES,
   SESSIONS,
+  STRUCTURE,
   WORKFLOWS,
   fixtureActs,
   fixtureCurrent,
-  fixtureTree,
+  type Decl,
 } from './fixture'
 
 export type MockDaemonOptions = {
@@ -45,7 +54,7 @@ export type MockDaemonOptions = {
   latency?: number
   /** Milliseconds between a fake chat host's events (default 0). */
   streamDelay?: number
-  /** The daemon machine's name, for `PUT /api/page` without `view` (default `mac`). */
+  /** The daemon machine's name, for writes without `view` (default `mac`). */
   device?: string
   /** The agent credential (default `mock-agent-token`). */
   agentToken?: string
@@ -137,6 +146,25 @@ function slug(id: string): string {
   return id.replace(/^page\./, '')
 }
 
+const NOW_PAGE = /^page\.now-/
+
+/** An item's membership: its `in`, or `personal.main` when it names none. */
+function membership(fields: Record<string, unknown>): string[] {
+  const ids = contextIds(fields.in)
+  return ids.length ? ids : ['personal.main']
+}
+
+/** A page file's slug for a title: lower case, words joined by `-`. */
+function titleSlug(title: string): string {
+  return title
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+}
+
 // A block, for the line diff: one non-empty line of the body, without its list
 // marker, checkbox, quote marker and block id.
 const MARKER = /^\s*(?:>\s?)*(?:(?:[-*+]|\d+[.)])\s+)?(?:\[[ xX]\]\s+)?/
@@ -209,7 +237,6 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
   const pages = new Map<string, PageRecord>()
   const documents = new Map(DOCUMENTS.map((d) => [d.address, { ...d }]))
   const others = new Map(OTHERS.map((o) => [o.id, { ...o, fields: { ...o.fields } }]))
-  const roots: TreeNode[] = fixtureTree()
   const acts: Act[] = fixtureActs()
   const current: Current = fixtureCurrent()
   const sessions = new Map<string, SessionRecord>()
@@ -281,65 +308,113 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
 
   // --- the tree
 
-  const walk = (fn: (node: TreeNode, parent: TreeNode | null, root: TreeNode) => boolean | void) => {
-    const visit = (node: TreeNode, parent: TreeNode | null, root: TreeNode): boolean => {
-      if (fn(node, parent, root)) return true
-      return (node.children ?? []).some((c) => visit(c, node, root))
+  const home = (typeKey: string) => HOMES.find((h) => h.type === typeKey)!
+
+  /** Every instance of an item type, with its membership. */
+  const linkedItems = (): (TreeNode & { kind: 'item' })[] => {
+    const items: (TreeNode & { kind: 'item' })[] = []
+    for (const p of pages.values()) {
+      const fm = readFrontmatter(p.markdown).frontmatter
+      items.push({ address: p.id, title: titleOf(p.markdown, p.id), type: 'type.page', path: p.path, kind: 'item', in: membership(fm) })
     }
-    roots.some((r) => visit(r, null, r))
+    for (const o of others.values()) {
+      if (!HOMES.some((h) => `type.${h.type}` === o.type) || o.type === 'type.page') continue
+      const name = o.fields.title ?? o.fields.name
+      items.push({ address: o.id, title: typeof name === 'string' ? name : o.id, type: o.type, path: o.path, kind: 'item', in: membership(o.fields) })
+    }
+    return items.sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0))
   }
 
-  const findNode = (address: string): { node: TreeNode; parent: TreeNode | null; root: TreeNode } | null => {
-    let found: { node: TreeNode; parent: TreeNode | null; root: TreeNode } | null = null
-    walk((node, parent, root) => {
-      if (node.address === address) {
-        found = { node, parent, root }
-        return true
+  /** `GET /api/tree`'s roots: `Now`, then each top-level context with its parts and its linked items by type. */
+  const buildTree = (): TreeNode[] => {
+    const items = linkedItems()
+    const leaf = ({ children: _c, ...node }: TreeNode): TreeNode => node
+    const nowPages = items.filter((i) => NOW_PAGE.test(i.address)).sort((a, b) => (a.address < b.address ? 1 : -1))
+    const nowRoot: TreeNode = { address: 'now', title: 'Now', type: 'type.page', path: home('page').path, kind: 'collection', in: [], virtual: true, children: nowPages.map(leaf) }
+    const build = (d: Decl, context: string | null): TreeNode => {
+      const node: TreeNode = { address: d.address, title: d.title, type: d.type, path: d.path, kind: d.kind, in: context ? [context] : [] }
+      const own = d.kind === 'context' ? d.address : context
+      const children = (d.children ?? []).map((c) => build(c, own))
+      if (d.kind === 'context') {
+        for (const h of HOMES) {
+          const list = items.filter((i) => i.type === `type.${h.type}` && !NOW_PAGE.test(i.address) && i.in.includes(d.address))
+          if (list.length) children.push({ address: `${d.address}/${h.type}`, title: h.title, type: `type.${h.type}`, path: h.path, kind: 'collection', in: [d.address], virtual: true, children: list.map(leaf) })
+        }
       }
-      return false
-    })
-    return found
+      return children.length ? { ...node, children } : node
+    }
+    return [nowRoot, ...STRUCTURE.map((d) => build(d, null))]
   }
 
-  const nodeAtPath = (path: string): TreeNode | null => {
+  const walk = (fn: (node: TreeNode, parent: TreeNode | null) => boolean | void, roots = buildTree()) => {
+    const visit = (node: TreeNode, parent: TreeNode | null): boolean => {
+      if (fn(node, parent)) return true
+      return (node.children ?? []).some((c) => visit(c, node))
+    }
+    roots.some((r) => visit(r, null))
+  }
+
+  /** The node of an instance (never a virtual one). */
+  const findNode = (address: string): TreeNode | null => {
     let found: TreeNode | null = null
     walk((node) => {
-      if (node.path === path) {
-        found = node
-        return true
-      }
-      return false
+      if (node.virtual || node.address !== address) return false
+      found = node
+      return true
     })
     return found
   }
 
-  /** The project an address lies in, from the tree (null: personal, or unknown). */
+  const contexts = (): TreeNode[] => {
+    const list: TreeNode[] = []
+    walk((node) => {
+      if (node.kind === 'context') list.push(node)
+    })
+    return list
+  }
+  const isContext = (id: string) => contexts().some((c) => c.address === id)
+  /** A project is a context other than personal, at any depth. */
+  const projectIds = () => new Set(contexts().filter((c) => c.type !== 'type.personal').map((c) => c.address))
+  const isProject = (id: string) => projectIds().has(id)
+
+  /** The project an address belongs to, from its node's `in` (null: personal, or unknown). */
   const projectOf = (address: string | undefined): string | null => {
     if (!address) return null
-    const target = splitAddress(address).target
-    const hit = findNode(target)
-    if (hit) return hit.root.type === 'type.project' ? hit.root.address : null
-    const m = /^projects\/([^/]+)/.exec(target)
-    return m ? `project.${m[1]}` : null
+    const node = findNode(splitAddress(address).target)
+    if (!node) return null
+    const projects = projectIds()
+    if (projects.has(node.address)) return node.address
+    return node.in.find((id) => projects.has(id)) ?? null
   }
 
-  const isProject = (id: string) => roots.some((r) => r.type === 'type.project' && r.address === id)
+  /** The folder name of a context: the `<slug>` of the session ids born in it. */
+  const contextSlug = (id: string): string => {
+    const node = contexts().find((c) => c.address === id)
+    return node ? node.path.split('/').filter(Boolean).pop()! : id.replace(/^[^.]+\./, '')
+  }
 
   // --- instance views
 
-  const interfaceFor = (type: string, path: string): InstanceView['interface'] => {
+  const interfaceFor = (type: string, address: string): InstanceView['interface'] => {
     const { writer, outline, reader, fields, collection, session } = INTERFACES
     const make = (main: InterfaceRef, alternatives: InterfaceRef[]) => ({ ...main, alternatives })
-    if (type === 'type.page') return path.startsWith('projects/demo/') ? make(outline, [writer, reader, fields]) : make(writer, [reader, fields])
+    if (type === 'type.page') {
+      // The outline interface applies to the pages of the contexts its `in` names.
+      const outlineIn = contextIds(others.get(outline.id)?.fields.in)
+      const pageIn = findNode(splitAddress(address).target)?.in ?? []
+      return pageIn.some((c) => outlineIn.includes(c)) ? make(outline, [writer, reader, fields]) : make(writer, [reader, fields])
+    }
     if (['type.document', 'type.context', 'type.profile', 'type.session_artifact'].includes(type)) return make(reader, [fields])
     if (type === 'type.directory') return make(collection, [fields])
     if (type === 'type.session') return make(session, [fields])
     return make(fields, [])
   }
 
-  const actionsFor = (type: string, path: string): InstanceView['actions'] => {
-    const project = projectOf(path)
-    return WORKFLOWS.filter((w) => w.operates_on === type && (w.scope === 'personal' || w.scope === project)).map((w) => ({
+  const actionsFor = (type: string, address: string): InstanceView['actions'] => {
+    const project = projectOf(address)
+    // A personal workflow (no `in`, or `personal.main`) applies everywhere; a project's, to its own.
+    const applies = (w: (typeof WORKFLOWS)[number]) => !w.in.length || w.in.includes('personal.main') || (!!project && w.in.includes(project))
+    return WORKFLOWS.filter((w) => w.operates_on === type && applies(w)).map((w) => ({
       id: w.id,
       name: w.name,
       ...(w.inputs ? { inputs: w.inputs } : {}),
@@ -353,8 +428,8 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
     path: p.path,
     fields: readFrontmatter(p.markdown).frontmatter,
     content: p.markdown,
-    interface: interfaceFor('type.page', p.path),
-    actions: actionsFor('type.page', p.path),
+    interface: interfaceFor('type.page', p.id),
+    actions: actionsFor('type.page', p.id),
   })
 
   const instanceView = (address: string): InstanceView => {
@@ -370,19 +445,19 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
         path: doc.path,
         fields: doc.fields,
         content: doc.markdown,
-        interface: interfaceFor(doc.type, doc.path),
-        actions: actionsFor(doc.type, doc.path),
+        interface: interfaceFor(doc.type, doc.address),
+        actions: actionsFor(doc.type, doc.address),
       }
     }
     const other = others.get(target)
-    if (other) return { address, id: other.id, type: other.type, path: other.path, fields: other.fields, interface: interfaceFor(other.type, other.path), actions: actionsFor(other.type, other.path) }
+    if (other) return { address, id: other.id, type: other.type, path: other.path, fields: other.fields, interface: interfaceFor(other.type, other.id), actions: actionsFor(other.type, other.id) }
     return fail(404, `unknown address: ${address}`)
   }
 
   const searchHits = (): SearchHit[] => {
     const hits: SearchHit[] = []
     walk((node) => {
-      if (!node.address.includes('/')) hits.push({ id: node.address, title: node.title, type: node.type, path: node.path })
+      if (!node.virtual && !node.address.includes('/')) hits.push({ id: node.address, title: node.title, type: node.type, path: node.path })
     })
     return hits
   }
@@ -453,10 +528,12 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
 
   // --- pages
 
-  const pagePathFor = (id: string) => {
-    const m = /^page\.now-(\d{4}-\d{2}-\d{2})$/.exec(id)
-    return m ? `personal/now/${m[1]}.md` : `personal/pages/${slug(id)}.md`
-  }
+  /** Where a new page goes: its type's home, under its id without `page.` (the daemon asks `layout`). */
+  const pagePathFor = (id: string) => `${home('page').path}/${slug(id)}.md`
+
+  /** A new page's file: frontmatter only. */
+  const newPageMarkdown = (id: string, title: string, created: string, inIds: string[]) =>
+    `---\nid: ${id}\ntype: page\ntitle: ${JSON.stringify(title)}\ncreated: ${created}\n${inIds.length ? `in:\n${inIds.map((c) => `  - ${c}\n`).join('')}` : ''}---\n\n`
 
   const writePage = async (p: PageRecord, markdown: string) => {
     p.markdown = markdown
@@ -469,25 +546,6 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
     return t === undefined || t === null ? slug(id) : String(t)
   }
 
-  const setNodeTitle = (address: string, title: string) => {
-    const hit = findNode(address)
-    if (hit) hit.node.title = title
-  }
-
-  const addNode = (parentPath: string, node: TreeNode) => {
-    const parent = nodeAtPath(parentPath)
-    if (!parent) return
-    ;(parent.children ??= []).push(node)
-  }
-
-  const moveNode = (address: string, newParentPath: string, newPath: string) => {
-    const hit = findNode(address)
-    if (!hit) return
-    if (hit.parent?.children) hit.parent.children = hit.parent.children.filter((c) => c !== hit.node)
-    hit.node.path = newPath
-    addNode(newParentPath, hit.node)
-  }
-
   /** Apply an accepted act to a page (a coarse `pages.apply_act`). */
   const applyToPage = async (act: Record<string, unknown>) => {
     const at = String(act.at ?? '')
@@ -498,7 +556,6 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       const to = String(act.after ?? '')
       if (!/\.md$/.test(to)) fail(400, `move needs a path: ${to}`)
       p.path = to
-      moveNode(p.id, to.slice(0, to.lastIndexOf('/')), to)
       publish({ type: 'file', path: to })
       return
     }
@@ -507,7 +564,6 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       const { frontmatter, body } = readFrontmatter(p.markdown)
       frontmatter[field] = act.after
       await writePage(p, writeFrontmatter(frontmatter) + body)
-      if (field === 'title') setNodeTitle(p.id, String(act.after))
       return
     }
     const lines = p.markdown.split('\n')
@@ -620,8 +676,8 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
     const need = (name: string) => q(name) ?? fail(400, `missing ${name}`)
 
     if (method === 'GET' && path === '/api/tree') {
-      const tree: Tree = { now: `page.now-${today()}`, roots }
-      return json(200, JSON.parse(JSON.stringify(tree)))
+      const tree: Tree = { now: `page.now-${today()}`, roots: buildTree() }
+      return json(200, tree)
     }
     if (method === 'GET' && path === '/api/instance') return json(200, instanceView(need('address')))
     if (method === 'GET' && path === '/api/page') {
@@ -675,19 +731,9 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       if (readFrontmatter(markdown).frontmatter.id !== id) fail(400, "the frontmatter id must equal id")
       const view = typeof b.view === 'string' ? b.view : `${device}.main`
       const via = `writer@${view.slice(0, view.lastIndexOf('.')) || device}`
-      const existing = pages.get(id)
-      if (b.base_hash === null) {
-        if (existing) fail(409, `page exists: ${id}`, { hash: existing.hash })
-        const p: PageRecord = { id, path: pagePathFor(id), markdown, hash: await sha256(markdown) }
-        pages.set(id, p)
-        addNode(p.path.slice(0, p.path.lastIndexOf('/')), { address: id, title: titleOf(markdown, id), type: 'type.page', path: p.path })
-        const fm = readFrontmatter(markdown).frontmatter
-        writeAct('principal', { via, op: 'create', at: id, after: { type: 'page', title: fm.title, created: fm.created }, view })
-        for (const f of diffLines(id, '', markdown)) writeAct('principal', { via, ...f, view })
-        publish({ type: 'file', path: p.path })
-        return json(200, { hash: p.hash })
-      }
-      const p = existing ?? fail(404, `unknown page: ${id}`)
+      // Only a page that exists is saved here; pages are made by `POST /api/pages`.
+      const p = pages.get(id) ?? fail(404, `unknown page: ${id}`)
+      if (b.base_hash === null) fail(409, 'the page exists: read it first', { hash: p.hash })
       if (b.base_hash !== p.hash) fail(409, 'the page changed since you read it', { hash: p.hash })
       const before = p.markdown
       if (markdown === before) return json(200, { hash: p.hash })
@@ -696,10 +742,43 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       await writePage(p, markdown)
       if (t0 !== t1) {
         writeAct('principal', { via, op: 'rename', at: id, before: t0, after: t1, view })
-        setNodeTitle(id, t1)
       }
       for (const f of diffLines(id, before, markdown)) writeAct('principal', { via, ...f, view })
       return json(200, { hash: p.hash })
+    }
+
+    if (method === 'POST' && path === '/api/pages') {
+      ui(cred)
+      const b = readJson(body)
+      if (b.title !== undefined && typeof b.title !== 'string') fail(400, 'title must be a string')
+      if (b.in !== undefined && !(Array.isArray(b.in) && b.in.every((c) => typeof c === 'string'))) fail(400, 'in must be a list of context ids')
+      if (b.now !== undefined && typeof b.now !== 'boolean') fail(400, 'now must be true or false')
+      const inIds = (b.in as string[] | undefined) ?? []
+      for (const c of inIds) if (!isContext(c)) fail(404, `unknown context: ${c}`)
+      let id: string
+      let title: string
+      if (b.now) {
+        // Today's Now page: made only if it is missing.
+        title = today()
+        id = `page.now-${title}`
+        const existing = pages.get(id)
+        if (existing) return json(200, { id, path: existing.path, created: false } satisfies PageCreated)
+      } else {
+        // A free slug from the title; never a Now id.
+        title = (typeof b.title === 'string' && b.title.trim()) || 'Untitled'
+        let base = titleSlug(title) || 'untitled'
+        if (NOW_PAGE.test(`page.${base}`)) base = `page-${base}`
+        let name = base
+        for (let n = 2; pages.has(`page.${name}`); n++) name = `${base}-${n}`
+        id = `page.${name}`
+      }
+      const created = iso().replace(/:\d\d(?=[+-]\d\d:\d\d$|Z$)/, '')
+      const p: PageRecord = { id, path: pagePathFor(id), markdown: newPageMarkdown(id, title, created, inIds), hash: '' }
+      p.hash = await sha256(p.markdown)
+      pages.set(id, p)
+      writeAct('principal', { via: `writer@${device}`, op: 'create', at: id, after: { type: 'page', title, created, ...(inIds.length ? { in: inIds } : {}) } })
+      publish({ type: 'file', path: p.path })
+      return json(200, { id, path: p.path, created: true } satisfies PageCreated)
     }
 
     if (method === 'POST' && path === '/api/files') {
@@ -763,17 +842,19 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       if (!isProject(project!)) fail(404, `unknown project: ${project}`)
       const workflow = typeof b.workflow_id === 'string' ? b.workflow_id : undefined
       if (workflow && !WORKFLOWS.some((w) => w.id === workflow)) fail(404, `unknown workflow: ${workflow}`)
+      // `session.<slug>.<YYYY-MM-DD>-<NNN>`, numbered per slug and day (§1.3).
       const day = today()
+      const contextSlugName = contextSlug(project!)
+      const prefix = `session.${contextSlugName}.${day}-`
       let n = 0
-      for (const id of sessions.keys()) if (id.startsWith(`session.${day}-`)) n = Math.max(n, Number(id.slice(-3)))
+      for (const id of others.keys()) if (id.startsWith(prefix)) n = Math.max(n, Number(id.slice(prefix.length)))
       const num = String(n + 1).padStart(3, '0')
-      const session_id = `session.${day}-${num}`
-      const projectName = project!.replace(/^project\./, '')
+      const session_id = `${prefix}${num}`
       const s: SessionRecord = {
         session_id,
         host: host as 'codex' | 'claude-code',
-        thread: `${host === 'codex' ? 'thr' : 'cc'}_mock_${day.replace(/-/g, '')}_${num}`,
-        path: `projects/${projectName}/sessions/${day}-${num}`,
+        thread: `${host === 'codex' ? 'thr' : 'cc'}_mock_${contextSlugName}_${day.replace(/-/g, '')}_${num}`,
+        path: `${home('session').path}/${contextSlugName}.${day}-${num}`,
         ...(target ? { target } : {}),
         ...(workflow ? { workflow_id: workflow } : {}),
         status: 'idle',
@@ -790,9 +871,8 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
         id: session_id,
         type: 'type.session',
         path: s.path,
-        fields: { name: `Session ${day}-${num}`, status: 'in_progress', goal, ...(workflow ? { workflow_id: workflow } : {}), ...(target ? { target } : {}), host_thread: s.thread, created_at: iso() },
+        fields: { name: `Session ${day}-${num}`, status: 'in_progress', in: [project!], goal, ...(workflow ? { workflow_id: workflow } : {}), ...(target ? { target } : {}), host_thread: s.thread, created_at: iso() },
       })
-      addNode(`projects/${projectName}/sessions`, { address: session_id, title: `Session ${day}-${num}`, type: 'type.session', path: s.path })
       writeAct('principal', { via: `writer@${device}`, op: 'start', at: session_id, ...(target ? { target } : {}), session: session_id })
       runTurn(s, String(b.prompt), true)
       return json(200, { session_id, thread: s.thread })

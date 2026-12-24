@@ -152,6 +152,11 @@ body:has(.jah-shell) {
   background: rgba(0, 0, 0, 0.04);
 }
 
+/* A virtual node (Now, a by-type group): no instance, it only folds. */
+.nav-item.nav-group {
+  color: var(--t3);
+}
+
 .nav-now {
   padding-left: 8px;
 }

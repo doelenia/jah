@@ -1,5 +1,5 @@
 // Addresses (`interface.md` §2): `target [#anchor] [:start-end]`, the anchor a
-// block (`^k3f9`) or a field (`about`).
+// block (`^k3f9`) or a field (`in`).
 
 const RANGE = /:(\d+)-(\d+)$/
 
@@ -27,4 +27,14 @@ export function splitAddress(address: string): AddressParts {
 /** The target alone: what to open for an address. */
 export function targetOf(address: string): string {
   return splitAddress(address).target
+}
+
+/**
+ * The context ids an `in` value names: a list (`[project.ausna]`), a page's map
+ * (`{project.ausna: all}`, its keys), or one id.
+ */
+export function contextIds(value: unknown): string[] {
+  if (Array.isArray(value)) return value.filter((v): v is string => typeof v === 'string')
+  if (value && typeof value === 'object') return Object.keys(value)
+  return typeof value === 'string' && value ? [value] : []
 }
