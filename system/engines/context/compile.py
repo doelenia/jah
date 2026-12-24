@@ -4,8 +4,9 @@
 Every file comes through declarations (`layout.py`), on either layout: the
 session's context from `layout.session_context`; workflows and preferences
 from `layout.collections` filtered by `layout.in_scope` (personal ones
-everywhere, a project's in its own sessions, never a parent's), plus the
-workflows of type packages; tasks and related sessions by membership
+everywhere, a project's in its own sessions, never a parent's; a personal
+workflow whose `scope` is `type` only when the session names it or targets
+its type), plus the workflows of type packages; tasks and related sessions by membership
 (`layout.linked_items`); profile, knowledge, connectors and the context's own
 fields through the declared fields and stores. The session's context's
 `items.yaml` is rebuilt first (`layout.refresh_items`). Protocol:
@@ -430,6 +431,21 @@ def resolve_workflow_path(context_path: Path, rel_path: str, collections: list[P
     return None
 
 
+def is_personal_type_workflow(wf: dict, personal_id: str) -> bool:
+    """A personal workflow (no membership, or personal's only) whose `scope` is `type`.
+
+    Membership does not offer it: a session gets it only by naming it
+    (`workflow_id`) or when its `target_type` is the workflow's `operates_on`,
+    never through the goal matcher (as before the switch, when personal
+    workflows needed `scope: personal`). A project's workflows go to its own
+    sessions whatever their `scope`.
+    """
+    if str(wf.get("scope") or "") != "type":
+        return False
+    membership = layout.membership(public(wf), wf.get("_path"))
+    return all(cid == personal_id for cid in membership)
+
+
 def resolve_workflows(
     principal: Path,
     session_path: Path,
@@ -446,14 +462,21 @@ def resolve_workflows(
     if personal_id is None:
         found = personal_context()
         personal_id = found[0] if found else "personal.main"
-    scoped = scoped_instances("workflow", context_id, personal_id, links)
-    type_wfs = type_scoped_workflows(principal)
-    all_wfs = scoped + type_wfs
-    active_wfs = [wf for wf in all_wfs if is_active(wf)]
-
     workflow_id = session.get("workflow_id")
     workflow = session.get("workflow")
     target_type = session.get("target_type")
+
+    scoped = scoped_instances("workflow", context_id, personal_id, links)
+    held = [wf for wf in scoped if is_personal_type_workflow(wf, personal_id)]
+    called = [
+        wf for wf in held
+        if (workflow_id and wf.get("id") == workflow_id)
+        or (target_type and wf.get("operates_on") == target_type)
+    ]
+    offered = [wf for wf in scoped if not any(wf is h for h in held)]
+    type_wfs = type_scoped_workflows(principal)
+    all_wfs = offered + called + type_wfs
+    active_wfs = [wf for wf in all_wfs if is_active(wf)]
 
     invoked: list[dict] = []
 

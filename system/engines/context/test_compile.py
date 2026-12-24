@@ -214,6 +214,85 @@ class CompileTest(RootTestCase):
             compile_context.parse_session(self.principal_root / "no-such-session")
 
 
+class PersonalTypeWorkflowTest(RootTestCase):
+    """A personal workflow with `scope: type` is offered only by `workflow_id` or a matching `target_type`,
+    never by membership or the goal matcher; a project's workflows go to its sessions whatever their scope."""
+
+    TIDY = {
+        "id": "workflow.page.tidy",
+        "type": "workflow",
+        "name": "Tidy page",
+        "description": "Expand the demo outline into steps, tidily.",  # the goal matcher would pick it
+        "scope": "type",
+        "operates_on": "type.page",
+        "status": "active",
+    }
+
+    def setUp(self) -> None:
+        super().setUp()
+        if layout.version() == "v1":
+            folder = layout.store_for("workflow") / "tidy-page"
+        else:  # v0: a personal workflow, declared in personal's workflows list
+            personal = layout.field_path(self.principal_root, "personal")
+            folder = layout.field_path(personal, "workflows") / "tidy-page"
+            doc = yaml.safe_load((personal / "instance.yaml").read_text(encoding="utf-8"))
+            doc["fields"]["workflows"].append({"id": self.TIDY["id"], "type": "workflow", "storage": "workflows/tidy-page/"})
+            (personal / "instance.yaml").write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+        folder.mkdir(parents=True)
+        (folder / "instance.yaml").write_text(yaml.safe_dump(self.TIDY, sort_keys=False), encoding="utf-8")
+
+    def session(self, context: str, goal: str, **fields: str) -> Path:
+        made = run("new-session", context, goal)
+        self.assertEqual(made.returncode, 0, made.stderr)
+        folder = self.root / made.stdout.strip()
+        if fields:
+            instance = folder / "instance.yaml"
+            doc = yaml.safe_load(instance.read_text(encoding="utf-8"))
+            doc.update(fields)
+            instance.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+        return folder
+
+    def workflows(self, folder: Path) -> tuple[str, str]:
+        result = run("compile-context", folder.relative_to(self.root).as_posix())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sections = split_sections((folder / "compiled_context.md").read_text(encoding="utf-8"))
+        return "\n".join(sections["Resolved Workflows"]), "\n".join(sections["Available Workflows"])
+
+    def test_not_offered_by_membership_or_the_goal(self) -> None:
+        for context in ("demo", "club", "personal.main"):
+            if context == "personal.main" and layout.version() == "v0":
+                continue  # no personal sessions on v0
+            with self.subTest(context=context):
+                resolved, available = self.workflows(self.session(context, "Expand the demo outline into steps"))
+                self.assertNotIn("workflow.page.tidy", resolved + available)
+        resolved, _ = self.workflows(self.session("demo", "Expand the demo outline into steps"))
+        self.assertIn("### Invoked: workflow.demo.expand_page", resolved)
+
+    def test_offered_when_the_session_targets_its_type(self) -> None:
+        resolved, _ = self.workflows(self.session("club", "Anything", target_type="type.page"))
+        self.assertIn("### Invoked: workflow.page.tidy", resolved)
+        resolved, available = self.workflows(self.session("club", "Anything", target_type="type.task"))
+        self.assertNotIn("workflow.page.tidy", resolved + available)
+
+    def test_offered_when_the_session_names_it(self) -> None:
+        resolved, available = self.workflows(self.session("demo", "Anything", workflow_id="workflow.page.tidy"))
+        self.assertIn("### Invoked: workflow.page.tidy", resolved)
+        self.assertNotIn("workflow.page.tidy", available)
+
+    def test_project_workflows_keep_any_scope(self) -> None:
+        expand = layout.linked_items("project.demo", "workflow")["workflow"][0]["path"]
+        instance = self.principal_root / expand / "instance.yaml"
+        doc = yaml.safe_load(instance.read_text(encoding="utf-8"))
+        doc["scope"] = "type"
+        instance.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+        resolved, available = self.workflows(self.session("demo", "Expand the outline into steps"))
+        self.assertIn("workflow.demo.expand_page", resolved + available)
+        resolved, _ = self.workflows(self.session("demo", "Anything", target_type="type.page"))
+        self.assertIn("### Invoked: workflow.demo.expand_page", resolved)
+        resolved, available = self.workflows(self.session("club", "Anything", target_type="type.page"))
+        self.assertNotIn("workflow.demo.expand_page", resolved + available)  # never a parent's
+
+
 class SameSectionsOnBothLayoutsTest(unittest.TestCase):
     """The demo session's compiled context on root-v1 matches root-v0 section by section, paths aside
     (switch-plan §4, S4 done-when), S5's rules and knowledge sections aside."""
