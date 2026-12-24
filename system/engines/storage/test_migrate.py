@@ -3,7 +3,8 @@
 The test of the plan (§0.2): S1 wrote `root-v1` by hand from §1; this tool
 produces it from `root-v0`. `test_apply_meets_root_v1` lists every difference
 (files; parsed YAML except `system_version`; bytes of other files;
-`moved.yaml` and `migrations/` aside) and compares the list with
+`moved.yaml` and `migrations/` aside, though `moved.yaml`'s `ids` must equal
+root-v1's) and compares the list with
 KNOWN_DIFFERENCES, where each is recorded with the reading behind it. They
 are reported to the coordinator, who decides at step 1's integration whether
 the fixture or the tool changes; neither is patched here. A difference not in
@@ -15,6 +16,8 @@ under either JAH_TEST_LAYOUT.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import stat
@@ -101,9 +104,15 @@ def differences(got: Path, want: Path) -> list[str]:
     return out
 
 
-def run_cli(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, str(CLI), "migrate-storage", *args], capture_output=True, text=True,
+def run_cli(*args: str, command: str = "migrate-storage") -> subprocess.CompletedProcess:
+    return subprocess.run([sys.executable, str(CLI), command, *args], capture_output=True, text=True,
                           env=dict(os.environ), timeout=300)
+
+
+def resolve(id_: str) -> str | None:
+    """What `resolve-id` prints for an id (in this test's JAH_ROOT), or None when it does not resolve."""
+    result = run_cli(id_, "--json", command="resolve-id")
+    return json.loads(result.stdout)["path"] if result.returncode == 0 else None
 
 
 class MigrateTestCase(unittest.TestCase):
@@ -163,6 +172,21 @@ class MeetRootV1Test(MigrateTestCase):
         self.assertEqual((unexpected, missing), ([], []),
                          "differences from root-v1 changed:\n  " + "\n  ".join(found))
         self.assertTrue(self.yaml_at("instance.yaml")["system_version"])
+        # moved.yaml's paths also list each dissolved folder; its ids are root-v1's
+        want_ids = yaml.safe_load((want / "setup/moved.yaml").read_text(encoding="utf-8"))["ids"]
+        self.assertEqual(self.yaml_at("setup/moved.yaml")["ids"], want_ids)
+
+    def test_old_session_ids_resolve_to_the_new_ones(self) -> None:
+        self.assertEqual(resolve("session.2026-12-22-001"), f"users/{PRINCIPAL}/projects/demo/sessions/2026-12-22-001")
+        planned, _ = self.plan_and_apply()
+        self.assertEqual(planned.session_ids, {"session.2026-12-22-001": "session.demo.2026-12-22-001",
+                                               "session.2026-12-20-001": "session.club.2026-12-20-001"})
+        self.assertEqual(planned.repeated_session_ids, {})
+        ids = self.yaml_at("setup/moved.yaml")["ids"]
+        self.assertEqual(ids["session.2026-12-22-001"], "session.demo.2026-12-22-001")
+        self.assertEqual(resolve("session.2026-12-22-001"), f"users/{PRINCIPAL}/items/sessions/demo.2026-12-22-001")
+        self.assertEqual(resolve("session.2026-12-20-001"), f"users/{PRINCIPAL}/items/sessions/club.2026-12-20-001")
+        self.assertEqual(resolve("session.demo.2026-12-22-001"), f"users/{PRINCIPAL}/items/sessions/demo.2026-12-22-001")
 
     def test_items_yaml_comes_from_refresh_items(self) -> None:
         _, manifest = self.plan_and_apply()
@@ -375,7 +399,25 @@ class MergeTest(MigrateTestCase):
         self.edit(f"{CLUB}/sessions/2026-12-22-001/instance.yaml", "main_instance: users/test/projects/demo",
                   f"main_instance: users/test/{CLUB}")
         before = snapshot(self.root)
-        planned, manifest = self.plan_and_apply()
+        planned = migrate.plan(self.root)
+        self.assertEqual(planned.repeated_session_ids,
+                         {"session.2026-12-22-001": ["session.club.2026-12-22-001", "session.demo.2026-12-22-001"]})
+        self.assertEqual(planned.session_ids, {"session.2026-12-20-001": "session.club.2026-12-20-001"})
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            migrate._print_plan(planned, None)
+        self.assertIn("old session ids not mapped (repeated): 1 ids, held by 2 sessions\n"
+                      "    session.2026-12-22-001 -> session.club.2026-12-22-001, session.demo.2026-12-22-001\n",
+                      printed.getvalue())
+        saved = self.scratch / "plan.json"
+        planned.save(saved)
+        manifest = migrate.apply(migrate.Plan.load(saved))
+        # a repeated old id names several sessions, so moved.yaml maps it to none of them
+        ids = self.yaml_at("setup/moved.yaml")["ids"]
+        self.assertNotIn("session.2026-12-22-001", ids)
+        self.assertEqual(ids["session.2026-12-20-001"], "session.club.2026-12-20-001")
+        self.assertIsNone(resolve("session.2026-12-22-001"))
+        self.assertEqual(resolve("session.2026-12-20-001"), f"users/{PRINCIPAL}/items/sessions/club.2026-12-20-001")
         self.assertEqual(self.yaml_at("items/sessions/club.2026-12-22-001/instance.yaml")["id"],
                          "session.club.2026-12-22-001")
         self.assertEqual(self.yaml_at("items/sessions/demo.2026-12-22-001/instance.yaml")["id"],
