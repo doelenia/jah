@@ -1,7 +1,7 @@
 id: directory.preferences.setup
 type: directory
 name: Preferences
-description: "The principal's preferences: with no `in`, for everywhere."
+description: "Preferences, one folder each with its content file. One with no `in` applies everywhere; one that names a project applies to that project's sessions only."
 role: container
 content_type: preference
 instances: "<name>/instance.yaml"

@@ -1,6 +1,7 @@
 id: type.principal
 extends: type.base
-description: "Container for a principal's local world, sorted by role: personal (a context), projects (contexts), items (everything that piles up) and setup (how Jah works for this principal). The instance records system_version: the system/release/VERSION that wrote its layout."
+description: Container for a principal's local world — registry, types, personal scope,
+  projects, and optional connectors.
 role: container
 optional_fields:
   - system_version

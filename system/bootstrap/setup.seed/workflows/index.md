@@ -4,7 +4,7 @@ Callable procedures. Every workflow folder has an entry here, in the section of 
 
 **Protocol:** read `instance.yaml` in this directory, then `setup/types/workflow/README.md`.
 
-## personal
+## personal.main
 
 | id | name | scope | operates_on | when_to_use |
 |----|------|-------|-------------|-------------|

@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.18] - 2026-12-24
+
+### Added
+
+- Storage switch, coordinator fixes for step 1: the new-layout test data takes the migration tool's README files and seed wording; starter catalogs head their section with the context id (personal.main); a new principal's items.yaml lists what the seeds link to it.
+
+
 ## [0.8.17] - 2026-12-24
 
 ### Added

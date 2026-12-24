@@ -1,7 +1,7 @@
 id: setup.test
 type: setup
 name: Setup
-description: "How Jah works for this principal. Each directory is the home of one item type."
+description: "How Jah works for you: the type registry and type packages, and the interfaces, workflows, rules and preferences you chose. A setup item with no `in` (or `in: [personal.main]`) applies everywhere unless `applies_to` narrows it; one that names a project applies to that project's sessions only."
 fields:
   registry:
     storage: registry.yaml

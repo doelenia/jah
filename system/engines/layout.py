@@ -1148,14 +1148,14 @@ def stale_items(context_id: str | None = None) -> list[Path]:
     return out
 
 
-def refresh_items(context_id: str | None = None) -> list[Path]:
+def refresh_items(context_id: str | None = None, principal: str | None = None) -> list[Path]:
     """Write `items.yaml` for one context, or every context, on v1; nothing on v0.
 
     Only contexts that declare the derived `items` field get one. A file that
     already says the same (apart from `rebuilt`) is left as it is. Returns the
-    files written.
+    files written. `principal` defaults to the active one.
     """
-    lay = _Layout()
+    lay = _Layout(principal)
     if lay.version() != "v1":
         return []
     written: list[Path] = []

@@ -1,7 +1,7 @@
 id: directory.types.setup
 type: directory
 name: Types
-description: "Registered type packages; the registry (registry.yaml beside this folder) names each one's folder."
+description: "Registered type packages, one folder per type: type.yaml, README.md and what is part of the type (templates, workflow outlines, default interfaces), never your data. registry.yaml beside this folder lists them."
 role: container
 content_type: type_package
 instances: "<name>/type.yaml"

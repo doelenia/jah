@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.17** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.18** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.18 (2026-12-24)
+- Storage switch, coordinator fixes for step 1: the new-layout test data takes the migration tool's README files and seed wording; starter catalogs head their section with the context id (personal.main); a new principal's items.yaml lists what the seeds link to it.
+
 ### 0.8.17 (2026-12-24)
 - Storage switch S5: rules, check-write, knowledge, validate-structure and connectors find files through layout.py on both layouts; validate-structure checks the placement rule on the new layout.
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.14 (2026-12-24)
 - Storage switch S1 (ground): layout.py finds every place through declarations on both layouts; new and changed type schemas (items, setup, knowledge, act, issue; role: context); fixtures root-v0 and root-v1 with old-layout-only markers; list-items and rebuild-links; machine_dir outside the repo
-
-### 0.8.13 (2026-12-23)
-- Interface v1, step 1 integration: sessions addressed by path, ranges in code points, range addresses are content, optional act fields, note cut rule, since as a position, device in /api/current, directory items in /api/instance, only pages saved in v1
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

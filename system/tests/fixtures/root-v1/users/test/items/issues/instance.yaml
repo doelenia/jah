@@ -1,7 +1,7 @@
 id: directory.issues.items
 type: directory
 name: Issues
-description: "Open questions and problems; each names its contexts with `in`."
+description: "Problems and requests to look at later, one folder per issue. An issue names its contexts in `in`."
 role: container
 content_type: issue
 instances: "<name>/instance.yaml"

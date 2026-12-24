@@ -1,7 +1,7 @@
 id: directory.interfaces.setup
 type: directory
 name: Interfaces
-description: "Interfaces the principal chose: with no `in`, for everywhere; with a project's id, inside it. They win over type-package defaults for the same type."
+description: "Interfaces you chose. One with no `in` applies everywhere and wins over a type package's default for the same type; one that names a project applies inside that project."
 role: container
 content_type: interface
 instances: "<name>/instance.yaml"

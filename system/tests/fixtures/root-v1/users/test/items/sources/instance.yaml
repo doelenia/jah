@@ -1,7 +1,7 @@
 id: directory.sources.items
 type: directory
 name: Sources
-description: "Reusable references, cataloged in index.md (one section per origin context); files in files/<context-slug>/."
+description: "Reusable references (files and links), each with an entry in index.md. Files go under files/<context-slug>/. A source names its contexts in `in`."
 role: container
 content_type: source
 catalog: index.md

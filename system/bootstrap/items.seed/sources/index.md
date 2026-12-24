@@ -6,7 +6,7 @@ Reusable reference material. Every file under `files/` has an entry here. Entrie
 
 ---
 
-## personal
+## personal.main
 
 ### Files
 

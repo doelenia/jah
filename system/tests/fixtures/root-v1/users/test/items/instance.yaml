@@ -1,7 +1,7 @@
 id: items.test
 type: items
 name: Items
-description: "Everything that piles up, by type. Each folder is the home of one item type; items name their contexts with `in`."
+description: "Everything that piles up as you work, one folder per item type: each folder is that type's home. An item belongs to its contexts through `in` (no `in` means personal)."
 fields:
   sessions:
     id: directory.sessions.items

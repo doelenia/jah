@@ -1,7 +1,7 @@
 id: directory.rules.setup
 type: directory
 name: Rules
-description: "Rules: with no `in`, for everywhere; with a project's id, for its sessions (nested projects do not inherit)."
+description: "Rules, one YAML file each under a group folder. One with no `in` applies everywhere unless `applies_to` narrows it; one that names a project applies to that project's sessions only."
 role: container
 content_type: rule
 instances: "<group>/<name>.yaml"

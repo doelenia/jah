@@ -246,6 +246,13 @@ def main() -> int:
         handle.write(principal_instance_text(principal_seed, principal_id, version))
     written.append(principal_file.relative_to(principal_dir))
 
+    # Now that the tree is complete, the generated items lists say what the seeds link
+    # to each context (personal's lists the seeded rule).
+    sys.path.insert(0, str(system_dir() / "engines"))
+    import layout  # noqa: E402  (system/engines is not on the path until here)
+
+    layout.refresh_items(principal=principal_id)
+
     print(f"Initialized principal: users/{principal_id}/ (system_version {version}, {len(written)} files)")
     if kept:
         print(f"  {len(kept)} file(s) were already there and were left as they are, e.g. {kept[0]}")
