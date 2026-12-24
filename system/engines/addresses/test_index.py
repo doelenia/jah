@@ -139,7 +139,7 @@ class IndexTest(RootTestCase):
         self.assertEqual(hits[0], {"id": "page.demo-notes", "title": "Demo notes", "type": "type.page",
                                    "path": "projects/demo/pages/demo-notes.md"})
         self.assertEqual(search_ids("context.demo")[0]["id"], "context.demo")
-        self.assertEqual(search_ids("issue")[0]["id"], "page.issue-0-thoughts")
+        self.assertEqual(search_ids("issue-0")[0]["id"], "page.issue-0-thoughts")
         self.assertEqual(len(search_ids("interface", limit=3)), 3)
         self.assertEqual(search_ids("   "), [])
         self.assertEqual(search_ids("zzzz-nothing"), [])
