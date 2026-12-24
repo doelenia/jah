@@ -3,7 +3,8 @@ from __future__ import annotations
 import json
 import unittest
 from datetime import date, datetime
-from pathlib import Path
+
+from fixtures import RootTestCase, old_layout_only
 
 from activity.model import (
     AGENT_OPS,
@@ -16,8 +17,6 @@ from activity.model import (
     parse_act_id,
     validate_act,
 )
-
-FIXTURE_ACTIVITY = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "root" / "users" / "test" / "activity"
 
 
 def act(op: str, **fields: object) -> Act:
@@ -187,11 +186,12 @@ class ValidateTest(unittest.TestCase):
                 self.assertTrue(any(needle in i for i in issues), issues)
 
 
-class FixtureRecordTest(unittest.TestCase):
+@old_layout_only
+class FixtureRecordTest(RootTestCase):
     """The shared fixture's record follows the model: valid acts, ids that name their files."""
 
     def test_fixture_acts(self) -> None:
-        files = sorted(FIXTURE_ACTIVITY.glob("*.jsonl"))
+        files = sorted((self.principal_root / "activity").glob("*.jsonl"))
         self.assertEqual([f.stem for f in files], ["2026-12-20", "2026-12-21", "2026-12-22"])
         ops = set()
         for path in files:

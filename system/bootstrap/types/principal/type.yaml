@@ -1,18 +1,10 @@
 id: type.principal
 extends: type.base
-description: "Container for a principal's local world — registry, types, personal scope, projects, and connectors."
+description: "Container for a principal's local world, sorted by role: personal (a context), projects (contexts), items (everything that piles up) and setup (how Jah works for this principal). The instance records system_version: the system/release/VERSION that wrote its layout."
 role: container
+optional_fields:
+  - system_version
 fields:
-  registry:
-    type: scalar
-    cardinality: one
-    storage: registry.yaml
-    description: "Authoritative type index for this principal."
-  types:
-    type: scalar
-    cardinality: one
-    storage: types/
-    description: "Registered type definitions (type.yaml + README.md per type)."
   personal:
     type: type.personal
     cardinality: one
@@ -22,15 +14,13 @@ fields:
     content_type: project
     cardinality: one
     storage: projects/
-  connectors:
-    type: scalar
+  items:
+    type: type.items
     cardinality: one
-    optional: true
-    storage: connectors/
-    description: "Optional connectors — external services, devices, MCP configs, and personal automations (not Jah protocol code)."
-  knowledge_base:
-    type: scalar
+    storage: items/
+    description: "Everything that piles up, by type (sessions, tasks, pages, sources, issues, knowledge, activity)."
+  setup:
+    type: type.setup
     cardinality: one
-    optional: true
-    storage: knowledge-base/
-    description: "Curated knowledge index — see system/agent/knowledge_base.md"
+    storage: setup/
+    description: "How Jah works for this principal (registry, types, interfaces, workflows, rules, preferences, connectors)."

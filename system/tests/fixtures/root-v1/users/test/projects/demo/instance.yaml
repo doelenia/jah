@@ -1,0 +1,15 @@
+id: project.demo
+type: project
+name: Demo
+fields:
+  context:
+    id: context.demo
+    type: context
+    storage: context.md
+  program:
+    id: part.program.demo
+    type: base
+    storage: program/
+  items:
+    storage: items.yaml
+    derived: true

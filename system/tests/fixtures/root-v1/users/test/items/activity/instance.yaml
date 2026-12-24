@@ -1,0 +1,8 @@
+id: directory.activity.items
+type: directory
+name: Activity
+description: "The record: one act per line in <YYYY-MM-DD>.jsonl (append-only), and current.yaml, rebuilt from it."
+role: container
+content_type: act
+instances: "<YYYY-MM-DD>.jsonl"
+requires_approval: true

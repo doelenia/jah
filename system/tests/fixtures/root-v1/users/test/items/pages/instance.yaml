@@ -1,0 +1,9 @@
+id: directory.pages.items
+type: directory
+name: Pages
+description: "The principal's pages, named after their id (Now pages: now-<YYYY-MM-DD>.md); `in` names their contexts."
+role: container
+content_type: page
+instances: "<slug>.md"
+binaries: files/
+requires_approval: true

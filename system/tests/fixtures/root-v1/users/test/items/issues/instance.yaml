@@ -1,0 +1,8 @@
+id: directory.issues.items
+type: directory
+name: Issues
+description: "Open questions and problems; each names its contexts with `in`."
+role: container
+content_type: issue
+instances: "<name>/instance.yaml"
+requires_approval: true

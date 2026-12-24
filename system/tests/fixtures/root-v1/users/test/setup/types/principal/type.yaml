@@ -1,0 +1,26 @@
+id: type.principal
+extends: type.base
+description: "Container for a principal's local world, sorted by role: personal (a context), projects (contexts), items (everything that piles up) and setup (how Jah works for this principal). The instance records system_version: the system/release/VERSION that wrote its layout."
+role: container
+optional_fields:
+  - system_version
+fields:
+  personal:
+    type: type.personal
+    cardinality: one
+    storage: personal/
+  projects:
+    type: type.directory
+    content_type: project
+    cardinality: one
+    storage: projects/
+  items:
+    type: type.items
+    cardinality: one
+    storage: items/
+    description: "Everything that piles up, by type (sessions, tasks, pages, sources, issues, knowledge, activity)."
+  setup:
+    type: type.setup
+    cardinality: one
+    storage: setup/
+    description: "How Jah works for this principal (registry, types, interfaces, workflows, rules, preferences, connectors)."

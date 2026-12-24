@@ -1,0 +1,16 @@
+id: personal.main
+type: personal
+name: Personal
+fields:
+  profile:
+    id: profile.main
+    type: profile
+    storage: profile.md
+  documents:
+    id: directory.documents.personal
+    type: directory
+    content_type: document
+    storage: documents/
+  items:
+    storage: items.yaml
+    derived: true

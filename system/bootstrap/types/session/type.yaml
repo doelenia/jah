@@ -6,11 +6,10 @@ fields:
     type: scalar
     cardinality: one
     description: "One-line session objective."
-  main_instance:
-    type: type.project
-    cardinality: one
-    storage: instance_ref
-    description: "Parent project path (e.g. users/<principal>/projects/jah)."
+  in:
+    type: scalar
+    cardinality: many
+    description: "Exactly one context id: the context the session was born in, e.g. [project.jah]. Replaces main_instance."
   status:
     type: scalar
     cardinality: one
@@ -53,6 +52,7 @@ fields:
     type: type.session_artifact
     cardinality: one
     storage: compiled_context.md
+    sensitivity: high
   output:
     type: type.session_artifact
     cardinality: one

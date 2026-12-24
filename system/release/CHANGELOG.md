@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.14] - 2026-12-24
+
+### Added
+
+- Storage switch S1 (ground): layout.py finds every place through declarations on both layouts; new and changed type schemas (items, setup, knowledge, act, issue; role: context); fixtures root-v0 and root-v1 with old-layout-only markers; list-items and rebuild-links; machine_dir outside the repo
+
+
 ## [0.8.13] - 2026-12-23
 
 ### Added

@@ -1,0 +1,7 @@
+# Generated from the `in` fields. Jah rebuilds it; never edit by hand.
+context: project.club
+rebuilt: '2026-12-22T18:00:00-03:00'
+sessions:
+  - {id: session.club.2026-12-20-001, path: items/sessions/club.2026-12-20-001, title: Session 2026-12-20-001}
+rules:
+  - {id: rule.club.agenda_first, path: setup/rules/meetings/agenda-first.yaml, title: Agenda First}

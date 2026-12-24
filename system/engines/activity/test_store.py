@@ -12,7 +12,7 @@ import unittest.mock
 from datetime import date
 from pathlib import Path
 
-from fixtures import PRINCIPAL, RootTestCase
+from fixtures import PRINCIPAL, RootTestCase, old_layout_only
 
 from activity import store
 from activity.model import act_from_json, validate_act
@@ -24,6 +24,7 @@ def page(root: Path, rel: str) -> Path:
     return root / "users" / PRINCIPAL / rel
 
 
+@old_layout_only
 class ReadTest(RootTestCase):
     def test_activity_dir_is_the_declared_storage(self) -> None:
         self.assertEqual(store.activity_dir(), self.principal_root / "activity")
@@ -72,6 +73,7 @@ class ReadTest(RootTestCase):
         self.assertIsNone(store.get_act("2026-12-22.1"))
 
 
+@old_layout_only
 class AppendTest(RootTestCase):
     def day(self, name: str = "2026-12-22") -> Path:
         return self.principal_root / "activity" / f"{name}.jsonl"
@@ -152,6 +154,7 @@ class AppendTest(RootTestCase):
         self.assertEqual(len(ids), 24)
 
 
+@old_layout_only
 class SensitiveTest(RootTestCase):
     CONTENT = {"before": "old words", "after": "new words"}
 
@@ -254,6 +257,7 @@ for i in range(count):
 """
 
 
+@old_layout_only
 class ConcurrentAppendTest(RootTestCase):
     def test_two_processes_get_distinct_ids_and_whole_lines(self) -> None:
         count = 60
@@ -289,6 +293,7 @@ class ConcurrentAppendTest(RootTestCase):
             self.assertEqual(act.fields["diff"].count("\n"), 102)
 
 
+@old_layout_only
 class DaemonInfoTest(RootTestCase):
     def path(self) -> Path:
         return self.principal_root / "activity" / "daemon.json"

@@ -1,0 +1,5 @@
+id: knowledge_index.test
+version: 1
+entries:
+  knowledge.demo-steps-from-outlines:
+    path: entries/general/demo-steps-from-outlines.yaml

@@ -1,0 +1,56 @@
+id: type.knowledge
+extends: type.base
+description: >
+  A curated knowledge entry: reusable wisdom with the principal's audit. One YAML
+  file per entry under the knowledge home's entries/<domain>/, listed in its
+  catalog index.yaml; topics from topics.yaml. Protocol: system/agent/knowledge_base.md.
+fields:
+  topic:
+    type: scalar
+    cardinality: one
+    description: "<domain>.<field> from topics.yaml (depth at most 2)."
+  status:
+    type: scalar
+    cardinality: one
+    allowed_values: [active, superseded, archived]
+  maturity:
+    type: scalar
+    cardinality: one
+    allowed_values: [tentative, developing, stable]
+  audit:
+    type: scalar
+    cardinality: one
+    allowed_values: [unaudited, reviewed, endorsed]
+  provenance:
+    type: scalar
+    cardinality: one
+    description: "Where it came from: user, ai_assisted, external_cited, session."
+  summary:
+    type: scalar
+    cardinality: one
+  grounded_in:
+    type: scalar
+    cardinality: many
+    optional: true
+    description: "Paths (from the principal root, or as written before the switch) or {source_id, scope} citations."
+  applies_to:
+    type: scalar
+    cardinality: many
+    optional: true
+    description: "Ids this entry is relevant to (contexts, parts, types)."
+  related_topics:
+    type: scalar
+    cardinality: many
+    optional: true
+  related_entries:
+    type: scalar
+    cardinality: many
+    optional: true
+  created:
+    type: scalar
+    cardinality: one
+    description: "YYYY-MM-DD"
+  updated:
+    type: scalar
+    cardinality: one
+    description: "YYYY-MM-DD"

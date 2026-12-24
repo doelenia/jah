@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import yaml
-from fixtures import RootTestCase
+from fixtures import RootTestCase, old_layout_only
 
 from activity import current as cur
 from activity import store
@@ -32,6 +32,7 @@ def run(*args: str, stdin: str | None = None) -> subprocess.CompletedProcess:
     )
 
 
+@old_layout_only
 class DaemonOffTest(RootTestCase):
     def day(self) -> Path:
         return self.principal_root / "activity" / "2026-12-22.jsonl"
@@ -195,6 +196,7 @@ class FakeDaemon:
         self.server.server_close()
 
 
+@old_layout_only
 class DaemonOnTest(RootTestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -266,6 +268,7 @@ class DaemonOnTest(RootTestCase):
         self.assertEqual((ctx.exception.status, str(ctx.exception), ctx.exception.refused), (404, "unknown act id", False))
 
 
+@old_layout_only
 class StaleDaemonTest(RootTestCase):
     """daemon.json names a live pid (this test's), but nothing listens on its port."""
 

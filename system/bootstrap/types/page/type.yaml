@@ -15,13 +15,14 @@ fields:
     type: scalar
     cardinality: one
     description: "ISO 8601 timestamp with offset, set when the page is born."
-  about:
+  in:
     type: scalar
     cardinality: many
     optional: true
     description: >
-      Where this page or some of its blocks belong: a map of instance id → all,
-      or → a list of block ids. A facet, not a folder.
+      The contexts this page, or some of its blocks, belong to: a list of
+      context ids, or a map of context id → all, or → a list of block ids.
+      A facet, not a folder. None: personal.
   content:
     type: scalar
     cardinality: one
@@ -30,7 +31,7 @@ fields:
 agent_protocol:
   - "Read this type's README before creating, placing or changing a page."
   - "A page is the principal's voice. requires_approval: true — a change by Jah to a page is a suggestion unless the principal asked for that change in words."
-  - "A page is a single markdown file: YAML frontmatter (id, type, title, created, about) then the body. No instance.yaml, no subpage folders."
+  - "A page is a single markdown file: YAML frontmatter (id, type, title, created, in) then the body. No instance.yaml, no subpage folders."
   - "Link to Jah instances by id (jah:<id>, jah:<id>#^<block>), never by relative path. URLs stay ordinary links."
   - "Pasted images go in the page directory's files/YYYY-MM/ and are linked relative to the page."
   - "Give a block an id (^xxxx) only when something points at it."

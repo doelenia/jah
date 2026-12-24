@@ -1,0 +1,9 @@
+id: directory.tasks.items
+type: directory
+name: Tasks
+description: "Planned work; each task names its contexts with `in`."
+role: container
+content_type: task
+catalog: index.md
+instances: "<name>/instance.yaml"
+requires_approval: true

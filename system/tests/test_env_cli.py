@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 import env
-from fixtures import PRINCIPAL, RootTestCase, make_root, remove_root
+from fixtures import PRINCIPAL, RootTestCase, make_root, remove_root, old_layout_only
 
 ENGINES = Path(__file__).resolve().parents[1] / "engines"
 CLI = ENGINES / "cli.py"
@@ -50,6 +50,7 @@ class RepoRootTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"JAH_ROOT": ""}):
             self.assertEqual(env.repo_root(), ENGINES.parents[1])
 
+    @old_layout_only
     def test_jah_root_is_resolved(self) -> None:
         root = make_root()
         try:
@@ -98,6 +99,7 @@ class NowTest(unittest.TestCase):
             env.now()
 
 
+@old_layout_only
 class FixtureRootTest(RootTestCase):
     def test_make_root(self) -> None:
         self.assertEqual(os.environ["JAH_ROOT"], str(self.root))
@@ -115,6 +117,7 @@ class FixtureRootTest(RootTestCase):
         self.assertTrue((ENGINES / "cli.py").is_file())
 
 
+@old_layout_only
 class CliTest(RootTestCase):
     def test_usage_lists_the_new_commands(self) -> None:
         result = run_cli("--help")

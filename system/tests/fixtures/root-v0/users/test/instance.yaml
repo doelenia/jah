@@ -1,0 +1,23 @@
+id: principal.test
+type: principal
+name: test
+fields:
+  registry:
+    storage: registry.yaml
+  types:
+    storage: types/
+  personal:
+    id: personal.main
+    type: personal
+    storage: personal/
+  projects:
+    id: directory.projects.test
+    type: directory
+    content_type: project
+    storage: projects/
+  knowledge_base:
+    storage: knowledge-base/
+  connectors:
+    storage: connectors/
+  activity:
+    storage: activity/

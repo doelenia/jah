@@ -1,0 +1,28 @@
+id: type.act
+extends: type.base
+description: >
+  One act of the activity record: what the principal, Jah or an outside service
+  did. Instances are lines of <YYYY-MM-DD>.jsonl in the activity home, never
+  files of their own; past lines never change (a correction is a new act). The
+  fields beyond the common ones depend on the op. Spec: system/agent/interface.md.
+fields:
+  id:
+    type: scalar
+    cardinality: one
+    description: "<YYYY-MM-DD>.<n>: the day file and the line's number in it."
+  t:
+    type: scalar
+    cardinality: one
+    description: "ISO 8601 time with offset."
+  actor:
+    type: scalar
+    cardinality: one
+    allowed_values: [principal, jah, external]
+  via:
+    type: scalar
+    cardinality: one
+    description: "The surface that made the act, e.g. writer@mac, claude-code."
+  op:
+    type: scalar
+    cardinality: one
+    allowed_values: [create, rename, move, delete, insert, edit, open, select, view, close, pin, unpin, start, message, stop, answer, suggest, accept, reject]

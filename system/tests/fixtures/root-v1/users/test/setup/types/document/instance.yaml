@@ -1,0 +1,15 @@
+id: type_package.document
+type: type_package
+name: Document
+description: >
+  Type package for document: schema, protocol and default interfaces.
+fields:
+  type_schema:
+    storage: type.yaml
+  readme:
+    storage: README.md
+  interfaces:
+    id: directory.interfaces.document
+    type: directory
+    content_type: interface
+    storage: interfaces/

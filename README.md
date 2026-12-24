@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.13** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.14** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -44,6 +44,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.14 (2026-12-24)
+- Storage switch S1 (ground): layout.py finds every place through declarations on both layouts; new and changed type schemas (items, setup, knowledge, act, issue; role: context); fixtures root-v0 and root-v1 with old-layout-only markers; list-items and rebuild-links; machine_dir outside the repo
+
 ### 0.8.13 (2026-12-23)
 - Interface v1, step 1 integration: sessions addressed by path, ranges in code points, range addresses are content, optional act fields, note cut rule, since as a position, device in /api/current, directory items in /api/instance, only pages saved in v1
 
@@ -55,9 +58,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.10 (2026-12-23)
 - Interface v1, J9: chat runners for Codex (codex app-server over JSON-RPC, approvals handed to the caller) and Claude Code (claude -p --resume, refusals reported), tested on recorded fakes; live tests skipped until the CLIs are installed
-
-### 0.8.9 (2026-12-23)
-- Interface v1, J5: activity engine (locked appends with <date>.<n> ids, content stripped on sensitive targets, current.yaml apply and rebuild, the host note within each cap) and the act, activity and rebuild-current commands
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

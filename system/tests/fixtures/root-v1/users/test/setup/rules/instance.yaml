@@ -1,0 +1,8 @@
+id: directory.rules.setup
+type: directory
+name: Rules
+description: "Rules: with no `in`, for everywhere; with a project's id, for its sessions (nested projects do not inherit)."
+role: container
+content_type: rule
+instances: "<group>/<name>.yaml"
+requires_approval: true

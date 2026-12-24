@@ -1,0 +1,13 @@
+# Stable connector routes for the fixture (made up).
+version: 1
+services:
+  example:
+    accounts:
+      - the fixture's made-up account
+    routes:
+      - id: example-cli
+        kind: native-cli
+        hosts:
+          - any-shell
+        status: active
+        discover: "Run `example --help` (a made-up tool)."

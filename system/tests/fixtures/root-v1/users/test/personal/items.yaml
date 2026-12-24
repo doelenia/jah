@@ -1,0 +1,11 @@
+# Generated from the `in` fields. Jah rebuilds it; never edit by hand.
+context: personal.main
+rebuilt: '2026-12-22T18:00:00-03:00'
+pages:
+  - {id: page.now-2026-12-22, path: items/pages/now-2026-12-22.md, title: '2026-12-22'}
+workflows:
+  - {id: workflow.personal.weekly_review, path: setup/workflows/weekly-review, title: Weekly review}
+rules:
+  - {id: rule.general.plain_words, path: setup/rules/general/plain-words.yaml, title: Plain Words}
+preferences:
+  - {id: preference.health, path: setup/preferences/health, title: Health}

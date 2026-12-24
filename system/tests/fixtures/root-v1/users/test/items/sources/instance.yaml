@@ -1,0 +1,9 @@
+id: directory.sources.items
+type: directory
+name: Sources
+description: "Reusable references, cataloged in index.md (one section per origin context); files in files/<context-slug>/."
+role: container
+content_type: source
+catalog: index.md
+binaries: files/
+requires_approval: true

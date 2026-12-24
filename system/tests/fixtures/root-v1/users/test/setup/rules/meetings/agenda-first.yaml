@@ -1,0 +1,11 @@
+id: rule.club.agenda_first
+type: rule
+name: Agenda First
+scope: project
+in: [project.club]
+priority: 60
+status: active
+activation_trigger:
+  - session_start
+rule: >
+  Every club meeting starts from a written agenda.

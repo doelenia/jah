@@ -6,7 +6,7 @@ import re
 import unittest
 from pathlib import Path
 
-from fixtures import SYSTEM_DIR, RootTestCase
+from fixtures import SYSTEM_DIR, RootTestCase, old_layout_only
 
 from activity.model import Act, validate_act
 from addresses.grammar import parse_address
@@ -43,6 +43,7 @@ def as_act(fields: dict) -> Act:
                fields=rest)
 
 
+@old_layout_only
 class FormatTest(RootTestCase):
     def test_readme_sample_parses_into_the_right_blocks(self) -> None:
         page = page_from_text(readme_sample(self.principal_root))
@@ -158,6 +159,7 @@ class FormatTest(RootTestCase):
         self.assertEqual(rels, ["personal/now", "personal/pages", "projects/demo/pages"])
 
 
+@old_layout_only
 class BlockIdTest(RootTestCase):
     def test_a_block_earns_an_id_at_the_end_of_its_line(self) -> None:
         page = read_page(self.principal_root / "projects/demo/pages/demo-notes.md")
@@ -189,6 +191,7 @@ class BlockIdTest(RootTestCase):
             ensure_block_id(page, 9)
 
 
+@old_layout_only
 class DiffTest(RootTestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -311,6 +314,7 @@ class DiffTest(RootTestCase):
         self.check_valid(acts)
 
 
+@old_layout_only
 class ApplyTest(RootTestCase):
     """Applying the one act a change makes turns the old page into the new one."""
 

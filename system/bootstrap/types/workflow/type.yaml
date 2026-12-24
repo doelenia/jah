@@ -12,11 +12,11 @@ fields:
     cardinality: one
     optional: true
     description: "Type id this workflow acts on, e.g. type.blog_post. Omit for project-only workflows."
-  project:
+  in:
     type: scalar
-    cardinality: one
+    cardinality: many
     optional: true
-    description: "Project id when scope is project, e.g. project.us_taxes."
+    description: "Context ids this workflow belongs to, e.g. [project.jah]. None: personal."
   applies_to:
     type: scalar
     cardinality: many
@@ -66,5 +66,5 @@ fields:
 agent_protocol:
   - "Workflows live in a type.directory container (workflows/) — read workflows/instance.yaml first."
   - "Each workflow is a folder with instance.yaml (type: workflow) and core markdown files."
-  - "Register new workflows in parent project or personal instance.yaml fields.workflows."
+  - "A new workflow goes in the workflows home; `in` names its project (none: it applies everywhere, unless applies_to narrows it)."
   - "Sessions invoke workflows via workflow_id, workflow path, or auto-resolution at compile time."

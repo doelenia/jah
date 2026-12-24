@@ -1,9 +1,0 @@
-id: directory.rules.demo
-type: directory
-name: Demo Rules
-description: "Project rules. Empty in the fixture."
-role: container
-content_type: rule
-instances: "<group>/<name>.yaml"
-protocol: users/test/types/rule/README.md
-requires_approval: true

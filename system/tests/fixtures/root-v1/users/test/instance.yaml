@@ -1,0 +1,22 @@
+id: principal.test
+type: principal
+name: test
+system_version: 0.8.13
+fields:
+  personal:
+    id: personal.main
+    type: personal
+    storage: personal/
+  projects:
+    id: directory.projects.test
+    type: directory
+    content_type: project
+    storage: projects/
+  items:
+    id: items.test
+    type: items
+    storage: items/
+  setup:
+    id: setup.test
+    type: setup
+    storage: setup/

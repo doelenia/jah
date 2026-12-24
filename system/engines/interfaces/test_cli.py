@@ -9,7 +9,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from fixtures import RootTestCase
+from fixtures import RootTestCase, old_layout_only
 
 CLI = Path(__file__).resolve().parents[1] / "cli.py"
 
@@ -19,6 +19,7 @@ def run(*args: str) -> subprocess.CompletedProcess:
                           env=dict(os.environ), timeout=60)
 
 
+@old_layout_only
 class InterfaceCommandsTest(RootTestCase):
     def test_resolve_interface(self) -> None:
         result = run("resolve-interface", "users/test/personal/pages/issue-0-thoughts.md")

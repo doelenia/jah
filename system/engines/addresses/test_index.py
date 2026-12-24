@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from fixtures import RootTestCase
+from fixtures import RootTestCase, old_layout_only
 
 from addresses.grammar import Address, parse_address
 from addresses.index import (
@@ -53,6 +53,7 @@ def edit_yaml(path: Path, change) -> None:
     path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
 
 
+@old_layout_only
 class IndexTest(RootTestCase):
     def rel(self, path: Path) -> str:
         return path.relative_to(self.principal_root).as_posix() or "."
@@ -138,7 +139,7 @@ class IndexTest(RootTestCase):
         self.assertEqual(hits[0], {"id": "page.demo-notes", "title": "Demo notes", "type": "type.page",
                                    "path": "projects/demo/pages/demo-notes.md"})
         self.assertEqual(search_ids("context.demo")[0]["id"], "context.demo")
-        self.assertEqual(search_ids("issue")[0]["id"], "page.issue-0-thoughts")
+        self.assertEqual(search_ids("issue-0")[0]["id"], "page.issue-0-thoughts")
         self.assertEqual(len(search_ids("interface", limit=3)), 3)
         self.assertEqual(search_ids("   "), [])
         self.assertEqual(search_ids("zzzz-nothing"), [])
@@ -164,6 +165,7 @@ class IndexTest(RootTestCase):
         self.assertGreater(tracked, 40)
 
 
+@old_layout_only
 class TrackedFileTest(RootTestCase):
     def tracked(self, rel: str) -> str | None:
         return tracked_file(self.principal_root / rel)
