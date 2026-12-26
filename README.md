@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.33** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.34** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.34 (2026-12-26)
+- Matched Knowledge is short: summaries cut at about 1,200 characters, the session's own context first, other contexts' entries only when the goal names them
+
 ### 0.8.33 (2026-12-26)
 - Interface: the session panel no longer stays on "running" when a short turn ends before the send is answered.
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.30 (2026-12-26)
 - Interface: Claude Code and Codex hear what the principal did. A prompt hook adds the activity note, a write hook marks Jah's own edits, and an MCP server offers `jah_activity`, `jah_act` and `jah_list_items`, with an optional Claude Code channel. Samples only; nothing is installed.
-
-### 0.8.29 (2026-12-26)
-- New type `skill`: a reusable way of doing a kind of work, kept in `setup/skills/` in the Agent Skills format. `resolve-skill`, `validate-skills` and `export-skills` read, check and link them; workflows and sessions can name the skills they use.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

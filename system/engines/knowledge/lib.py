@@ -28,6 +28,10 @@ TOPICS_FILE = "topics.yaml"
 DEFAULT_ENTRIES = "entries"
 DEFAULT_SOURCE_CATALOG = "index.md"
 SOURCE_TYPE = "source"
+# How an entry's `applies_to` relates to the session's context, in the order matches are listed.
+OWN, ANYWHERE, ELSEWHERE = range(3)
+# An entry for another context matches when the goal holds this many words of its id.
+ID_WORDS = 2
 
 
 def knowledge_base_dir(principal: str | None = None) -> Path:
@@ -212,28 +216,97 @@ def goal_tokens(goal: str, input_text: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]{4,}", text))
 
 
-def entry_matches_goal(
-    entry: dict[str, Any],
-    goal: str,
-    input_text: str,
-    project_name: str | None = None,
-) -> bool:
+def entry_matches_goal(entry: dict[str, Any], goal: str, input_text: str) -> bool:
+    """Do the goal and input share anything with the entry's id, summary, topic or `applies_to`?
+
+    One word of five letters is enough, so this decides only for entries that
+    belong to no particular context (`match_entries`).
+    """
     haystack = f"{goal} {input_text}".lower()
     needles = [
         str(entry.get("id") or "").lower(),
         str(entry.get("summary") or "").lower(),
         str(entry.get("topic") or "").lower().replace("_", " ").replace(".", " "),
+        *(ref.lower() for ref in _refs(entry)),
     ]
-    applies = entry.get("applies_to") or []
-    if isinstance(applies, list):
-        needles.extend(str(a).lower() for a in applies)
-    if project_name:
-        needles.append(project_name.lower())
     if any(n and n in haystack for n in needles if len(n) >= 4):
         return True
     tokens = goal_tokens(goal, input_text)
     blob = " ".join(needles)
     return any(t in blob for t in tokens if len(t) >= 5)
+
+
+def _refs(entry: dict[str, Any]) -> list[str]:
+    applies = entry.get("applies_to") or []
+    return [str(a).strip() for a in applies if a] if isinstance(applies, list) else [str(applies).strip()]
+
+
+def _alike(text: object) -> str:
+    """Lower case, with spaces, `_` and `-` alike: `us_taxes`, `us-taxes` and `US taxes` are one name."""
+    return re.sub(r"[\s_-]+", "-", str(text).strip().lower())
+
+
+def _says(text: str, name: str) -> bool:
+    """Does the text hold the name as whole words?"""
+    return bool(name) and re.search(rf"(?<![a-z0-9]){re.escape(_alike(name))}(?![a-z0-9])", _alike(text)) is not None
+
+
+def _ref_names(ref: str, contexts: dict[str, str]) -> set[str]:
+    """The names in a ref after its kind (`workflow.jah.blog`: jah, blog), and its folder's name when it is a context."""
+    names = {_alike(part) for part in ref.split(".")[1:]}
+    return names | {contexts[ref]} if ref in contexts else names
+
+
+def contexts_named(entry: dict[str, Any], contexts: dict[str, str]) -> set[str]:
+    """The names of the contexts an entry's `applies_to` names, personal aside (it applies everywhere).
+
+    A ref names a context by being its id or by holding its name
+    (`workflow.jah.blog` names jah); a `project.` ref always names one, also
+    when no such project is left. `contexts` maps each context id to its
+    folder's name (`_alike`).
+    """
+    known = {name for cid, name in contexts.items() if not cid.startswith("personal.")}
+    named: set[str] = set()
+    for ref in _refs(entry):
+        if ref.startswith("personal."):
+            continue
+        named |= _ref_names(ref, contexts) & known
+        if ref.startswith("project.") and ref not in contexts:
+            named.add(_alike(ref.split(".", 1)[1]))
+    return named
+
+
+def context_rank(entry: dict[str, Any], project_name: str | None, contexts: dict[str, str]) -> int:
+    """OWN when `applies_to` names the session's context, ANYWHERE when it names none, else ELSEWHERE."""
+    own = _alike(project_name or "")
+    if own and any(own == _alike(ref) or own in _ref_names(ref, contexts) for ref in _refs(entry)):
+        return OWN
+    return ELSEWHERE if contexts_named(entry, contexts) else ANYWHERE
+
+
+def shared_id_words(entry: dict[str, Any], goal: str, contexts: dict[str, str]) -> set[str]:
+    """The words of the entry's id that the goal holds, the names of its contexts aside.
+
+    A context's name says which context an entry is for, not which of its entries the goal is about.
+    """
+    slug = str(entry.get("id") or "").split(".", 1)[-1]
+    names = " ".join(contexts_named(entry, contexts))
+    return (goal_tokens(slug, "") & goal_tokens(goal, "")) - goal_tokens(names, "")
+
+
+def goal_names_entry(entry: dict[str, Any], goal: str, input_text: str, contexts: dict[str, str]) -> bool:
+    """The match an entry for another context needs: the goal is about it, not one word they share.
+
+    True when the goal or input writes the entry's id or a ref of its
+    `applies_to`, when the goal names a context it applies to, or when the
+    goal holds ID_WORDS words of its id. The input counts only for written
+    ids: it can be long, and long texts share words with everything.
+    """
+    if any(_says(f"{goal} {input_text}", ref) for ref in [str(entry.get("id") or ""), *_refs(entry)]):
+        return True
+    if any(_says(goal, name) for name in contexts_named(entry, contexts)):
+        return True
+    return len(shared_id_words(entry, goal, contexts)) >= ID_WORDS
 
 
 def match_entries(
@@ -245,27 +318,36 @@ def match_entries(
     authoritative_only: bool = False,
     limit: int = 10,
 ) -> list[dict[str, Any]]:
-    matched: list[dict[str, Any]] = []
+    """The entries for a session, best first.
+
+    First those whose `applies_to` names the session's context (all of them
+    match), then those that name no context (`entry_matches_goal`), then those
+    for other contexts (`goal_names_entry`). Within each: the most words of the
+    id in the goal, then audited, then stable, then by id.
+    """
+    contexts = {cid: _alike(path.name) for cid, path in layout.contexts()}
+    matched: list[tuple[tuple, dict[str, Any]]] = []
     for entry in iter_entries(principal):
         if entry.get("_missing"):
             continue
-        audit = str(entry.get("audit") or "unaudited")
-        if authoritative_only and audit not in ("reviewed", "endorsed"):
+        audited = str(entry.get("audit") or "unaudited") in ("reviewed", "endorsed")
+        if authoritative_only and not audited:
             continue
-        applies = entry.get("applies_to") or []
-        project_hit = project_name and any(
-            project_name.lower() in str(a).lower() for a in applies
+        rank = context_rank(entry, project_name, contexts)
+        if rank == ANYWHERE and not entry_matches_goal(entry, goal, input_text):
+            continue
+        if rank == ELSEWHERE and not goal_names_entry(entry, goal, input_text, contexts):
+            continue
+        order = (
+            rank,
+            -len(shared_id_words(entry, goal, contexts)),
+            0 if audited else 1,
+            0 if str(entry.get("maturity")) == "stable" else 1,
+            str(entry.get("id") or ""),
         )
-        if entry_matches_goal(entry, goal, input_text, project_name) or project_hit:
-            matched.append(entry)
-    matched.sort(
-        key=lambda e: (
-            0 if str(e.get("audit")) in ("reviewed", "endorsed") else 1,
-            0 if str(e.get("maturity")) == "stable" else 1,
-            str(e.get("id") or ""),
-        )
-    )
-    return matched[:limit]
+        matched.append((order, entry))
+    matched.sort(key=lambda pair: pair[0])
+    return [entry for _, entry in matched[:limit]]
 
 
 def find_by_topic(topic: str, principal: str | None = None) -> list[dict[str, Any]]:

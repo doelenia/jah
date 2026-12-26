@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.34] - 2026-12-26
+
+### Added
+
+- Matched Knowledge is short: summaries cut at about 1,200 characters, the session's own context first, other contexts' entries only when the goal names them
+
+
 ## [0.8.33] - 2026-12-26
 
 ### Added

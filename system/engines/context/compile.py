@@ -109,6 +109,11 @@ PART_DEPTH = 6
 # section; the pages that do not fit are listed by path with their line counts.
 RELATED_PAGE_LINES = 150
 RELATED_TOTAL_LINES = 600
+# Matched Knowledge shows at most SUMMARY_CHARS characters of an entry's summary, cut at a sentence or
+# word end. One longer by SUMMARY_SLACK or less is shown whole: the note on a cut takes as much room.
+SUMMARY_CHARS = 1200
+SUMMARY_SLACK = 120
+SENTENCE_END = re.compile(r"[.!?][\"'”’)\]*_]*(?=\s)|[。！？][”’」』）]*|\n")
 # The two sections the skills engine fills, in this order, after Available Workflows.
 SKILL_SECTIONS = ("Resolved Skills", "Available Skills")
 SKILLS_MISSING = "*Skills engine not installed.*\n"
@@ -1534,6 +1539,23 @@ def compile_directory_boundaries(
     return "\n".join(parts) if parts else "*No directory containers with instance.yaml found.*\n"
 
 
+def cut_text(text: str, limit: int) -> str:
+    """The start of a text, at most `limit` characters, up to a sentence end.
+
+    Up to a word end when no sentence ends in the second half of the limit,
+    and at the limit itself when no word does either.
+    """
+    if len(text) <= limit:
+        return text
+    window = text[: limit + 1]  # one more, to see that a sentence or word ends right at the limit
+    ends = [m.end() for m in SENTENCE_END.finditer(window) if m.end() <= limit]
+    if not ends or ends[-1] < limit // 2:
+        ends = [m.start() for m in re.finditer(r"\s", window)]
+    if not ends or ends[-1] < limit // 2:
+        ends = [limit]
+    return text[: ends[-1]].rstrip()
+
+
 def compile_matched_knowledge(
     principal: Path, goal: str, input_md: str, project_name: str
 ) -> str:
@@ -1549,14 +1571,20 @@ def compile_matched_knowledge(
     for entry in entries:
         eid = entry.get("id", "?")
         topic = entry.get("topic", "?")
-        summary = entry.get("summary", "")
+        summary = str(entry.get("summary") or "").strip()
+        shown = summary if len(summary) <= SUMMARY_CHARS + SUMMARY_SLACK else cut_text(summary, SUMMARY_CHARS)
         audit = entry.get("audit", "unaudited")
         maturity = entry.get("maturity", "tentative")
         applies = entry.get("applies_to") or []
         parts.append(f"### `{eid}`")
         parts.append(f"- **topic:** `{topic}`")
         parts.append(f"- **audit:** {audit} | **maturity:** {maturity}")
-        parts.append(f"- **summary:** {summary}")
+        parts.append(f"- **summary:** {shown}")
+        if shown != summary:
+            parts.append(
+                f"- **summary cut:** {len(shown):,} of {len(summary):,} characters shown; read the rest: "
+                f"`python3 system/engines/cli.py resolve-knowledge {eid}`"
+            )
         if applies:
             parts.append(f"- **applies_to:** {', '.join(str(a) for a in applies)}")
         parts.append("")
