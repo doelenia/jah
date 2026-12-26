@@ -157,7 +157,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeRendererApi {
         return later(undefined)
       },
       stop(id) {
-        emit(id, { kind: 'turn_end', thread: threads.get(id) ?? 'fake-thread', data: { stopped: true } })
+        emit(id, { kind: 'turn_end', thread: threads.get(id) ?? 'fake-thread', data: { status: 'interrupted' } })
         return later(undefined)
       },
       answer() {

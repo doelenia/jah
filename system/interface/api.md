@@ -233,6 +233,7 @@ A session started here is a Jah session: a folder made by `new-session`, then `c
 - `attach` is a list of addresses. The daemon sends each one with its text, so the host sees what the principal selected.
 - A sensitive attachment goes by address only; its text is not sent.
 - It writes a `message` act (`after` the text, `attach`) once the host has the message (or the `deliver` event is out). A session with no thread on a host here answers 409.
+- The act also goes out as a session event of kind `message`, before anything the host answers to it. So does every other `message` act on the session: one posted by an agent (the channel's `reply`), or sent from another device.
 - While a turn runs, the message steers it (`Runner.steer`). A host that cannot steer answers 409.
 - For `host: claude-code` with a channel attached (`Bus.channels("claude-code")` is not empty), the message goes out as a `deliver` event to the newest channel instead of a new `claude -p` process.
 
@@ -256,13 +257,13 @@ A session started here is a Jah session: a folder made by `new-session`, then `c
   workflow_id?: string;
   status: "running" | "idle";   // running while a turn is in progress
   pending_approvals: {request_id: string; data: object}[];
-  events: {kind, thread, data}[];   // this daemon run's events for the session, oldest first
+  events: {kind, thread, data}[];   // the conversation so far, oldest first
 }
 ```
 
 `host` is `null` for a session no chat host has run on this machine. The daemon keeps each session's host and thread in `sessions.json` in the machine folder (`env.machine_dir()`), so after a restart a message resumes the thread.
 
-After a restart `events` starts empty; the panel then draws from the session folder and the session's `message` acts.
+`events` holds the host's events and the session's `message` acts, each once. The daemon appends every event to `sessions/<session_id>.jsonl` in the machine folder, so a restart loses none of them; an act written while the daemon was off, or before anyone opened the session, is put in by its time. A turn that was running when the daemon stopped is closed with a `turn_end` whose `status` is `cut_short`. What a host answered is kept only there, on the machine that ran it: a host's replies are not acts, and the record does not hold them.
 
 ## WebSocket `/ws`
 
@@ -280,7 +281,7 @@ Server → client, on `role=ui`:
 | `{"type": "act", "act"}` | an act was written, from anywhere |
 | `{"type": "current", "current"}` | `current.yaml` changed; `current` is all of it |
 | `{"type": "file", "path"}` | a watched file changed on disk; `path` from the principal root |
-| `{"type": "session", "session_id", "event"}` | a chat runner event, as `{kind, thread, data}` |
+| `{"type": "session", "session_id", "event"}` | an event of a session's conversation, as `{kind, thread, data}` |
 
 To the newest channel of that host only (`Bus.channels(host)[-1]`), on `role=channel`:
 
@@ -288,7 +289,7 @@ To the newest channel of that host only (`Bus.channels(host)[-1]`), on `role=cha
 |-------|------|
 | `{"type": "deliver", "host", "session_id", "text"}` | a message from the interface for the running Claude Code session |
 
-The channel answers with its `reply` tool: `POST /api/act` `{op: "message", at: <session_id>, after: <text>}` with the agent credential, published as an `act` event.
+The channel answers with its `reply` tool: `POST /api/act` `{op: "message", at: <session_id>, after: <text>}` with the agent credential, published as an `act` event and as a session event of kind `message`.
 
 Session event kinds and the keys their `data` always has (a host may add more):
 
@@ -297,8 +298,9 @@ Session event kinds and the keys their `data` always has (a host may add more):
 | `text` | `text`: a piece of the reply, to append |
 | `tool` | `name`: the tool the agent is using |
 | `approval_request` | `request_id`, `description`: what the agent asks to do |
-| `turn_end` | nothing required |
+| `turn_end` | `status`: `completed`, `interrupted` (the principal stopped it), `failed`, or `cut_short` (the daemon went off during it) |
 | `error` | `message` |
+| `message` | a `message` act on the session: `id`, `t`, `actor`, `via`, `text`, `attach` if any, and `running`: whether a turn runs here now (absent on one read back after a restart). A message a channel took starts no turn here |
 
 ## When the daemon is off
 
@@ -334,6 +336,10 @@ World.note_written(*paths) -> None       # files the daemon wrote itself, so the
 # daemon/sessions.py
 SessionManager          # the session routes' work, on chat.get_runner
 
+# daemon/conversation.py
+append(path, event) -> None              # keep a session event on this machine
+load(session_id, ...) -> list[dict]      # the conversation after a restart: the kept events and the `message` acts
+
 # daemon/serve.py
 main()                  # run as python3 system/interface/daemon/serve.py
 ```
@@ -367,7 +373,7 @@ The web app lives in `system/interface/web/`. Its renderers draw an `InstanceVie
 
 - **Where renderers live:** `system/interface/web/src/renderers/<name>/`. The `renderer` field of an interface names one of them (the `interface` type's `type.yaml`).
 - **The shell builds no path:** it creates pages, today's Now included, with `POST /api/pages`; it takes an instance's context from `fields.in`, never from a pattern in its path; it treats `session_id` as opaque.
-- **Ranges:** the client writes and reads ranges in code points (`interface.md` §2), converting from the DOM's UTF-16 offsets. A block's range counts its text as drawn; a body range is joined to what is drawn by its text.
+- **Ranges:** the client writes and reads ranges in code points (`interface.md` §2), converting from the DOM's UTF-16 offsets. A block's range counts its text as drawn. A body range is joined to what is drawn by its words (`src/markdown/drawn.ts` gives each drawn character its place in the body), so a selection may run across marks, links, line breaks and blocks.
 - `src/renderers/types.ts`:
   - `InstanceView = {address, id, type, path, fields, content?, interface: {id, renderer, options?, alternatives}, actions: {id, name, inputs?}[], items?, item_fields?}` (`items` and `item_fields` for a directory only)
   - `RendererApi = {search(q); upload(file, pageId) -> path; fileUrl(pageId, relPath) -> string; act(fields); sessions: {start(req), message(id, text, attach?), stop(id), answer(id, requestId, allow), subscribe(id, onEvent) -> unsubscribe, get?(id)}}`

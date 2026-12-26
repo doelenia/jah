@@ -29,6 +29,10 @@ daemon's one writer, `World.record` (`record_act`, then `act` and `current`
 events on the bus; dev-plan §1.4, "Acts inside the daemon"). The files a start
 writes are noted to the watcher, which does not record them again. Runner events are
 published as `{"type": "session", "session_id", "event": {kind, thread, data}}`.
+Each `message` act on a session goes out the same way, as an event of kind
+`message`, whoever wrote it and from wherever; the reply to a message waits
+until its act is written, so the conversation has one order. `conversation.py`
+keeps the events on this machine, so a restart gives them back.
 For `host: claude-code` with a channel attached (`Bus.channels`), a message
 goes out as one `deliver` event instead of a new `claude -p` run.
 
@@ -43,15 +47,23 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import os
 import re
 import shlex
 import shutil
 import sys
 import threading
+from collections import deque
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable
+
+from daemon import conversation
+from daemon.conversation import message_event
+
+log = logging.getLogger("jah.sessions")
 
 HOST_COMMAND_ENV: dict[str, str] = {
     "codex": "JAH_CHAT_COMMAND_CODEX",
@@ -64,7 +76,8 @@ DEFAULT_COMMANDS: dict[str, tuple[str, ...]] = {
 STATE_FILE = "sessions.json"
 GOAL_MAX = 200                 # characters of the prompt kept as the session's goal
 ATTACH_TEXT_MAX = 4000         # characters of one attachment's text sent to the host
-EVENTS_MAX = 5000              # events kept per session for GET (this daemon run only)
+EVENTS_MAX = 5000              # events kept per session for GET
+LATE_MAX = 200                 # `message` acts kept for a session still being read from disk
 ORPHANS_MAX = 500              # events kept for a thread not mapped yet
 COMPILE_TIMEOUT = 300.0        # seconds for compile-context
 PERSONAL_CONTEXT = "personal.main"
@@ -139,6 +152,9 @@ class Session:
     answered: set[str] = field(default_factory=set)
     events: list[dict] = field(default_factory=list)
     resume: bool = False            # restored after a restart: the next turn resumes the thread
+    drawn: set[str] = field(default_factory=set)             # `message` act ids already among the events
+    held: list[dict] | None = None  # events waiting for the act of the message they answer
+    transcript: Path | None = None  # where the events are kept (`conversation.transcript_path`)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def state(self) -> dict:
@@ -193,6 +209,8 @@ class SessionManager:
         self._sessions: dict[str, Session] = {}
         self._by_thread: dict[tuple[str, str], str] = {}
         self._orphans: dict[tuple[str, str], list[Any]] = {}
+        self._acts: asyncio.Task | None = None                 # reads `message` acts off the bus
+        self._late: deque[dict] = deque(maxlen=LATE_MAX)
         self._state_lock = threading.Lock()
         self._closed = False
 
@@ -220,6 +238,7 @@ class SessionManager:
         if not isinstance(prompt, str) or not prompt.strip():
             raise BadRequest("prompt must be the first message, as text")
         _require_jah()
+        self._listen()
         context = _optional_text("context", context)
         project = _optional_text("project", project)
         workflow_id = _optional_text("workflow_id", workflow_id)
@@ -252,7 +271,8 @@ class SessionManager:
         session_id = await asyncio.to_thread(_instance_id, folder)
         await self._compile(folder, session_id)
 
-        session = Session(session_id, host, folder, target=target, workflow_id=workflow_id, context_id=context_id)
+        session = Session(session_id, host, folder, target=target, workflow_id=workflow_id, context_id=context_id,
+                          transcript=conversation.transcript_path(session_id))
         self._sessions[session_id] = session
         start: dict[str, Any] = {"actor": "principal", "via": self.via, "op": "start", "at": session_id,
                                  "session": session_id}
@@ -280,16 +300,22 @@ class SessionManager:
         session = await self.session(session_id)
         async with session.lock:
             body = await asyncio.to_thread(compose_message, text, addresses)
-            delivered = None
-            if session.host == "claude-code" and self.bus.channels("claude-code"):
-                delivered = self.bus.deliver("claude-code", session.session_id, body)
-            if delivered is None:
-                await self._send(session, body)
-            fields: dict[str, Any] = {"actor": "principal", "via": self.via, "op": "message",
-                                      "at": session.session_id, "after": text, "session": session.session_id}
-            if addresses:
-                fields["attach"] = addresses
-            await self._record(fields)
+            session.held = []  # a quick reply waits until the message itself is written
+            try:
+                delivered = None
+                if session.host == "claude-code" and self.bus.channels("claude-code"):
+                    delivered = self.bus.deliver("claude-code", session.session_id, body)
+                if delivered is None:
+                    await self._send(session, body)
+                fields: dict[str, Any] = {"actor": "principal", "via": self.via, "op": "message",
+                                          "at": session.session_id, "after": text, "session": session.session_id}
+                if addresses:
+                    fields["attach"] = addresses
+                self._on_message(session, await self._record(fields))
+            finally:
+                held, session.held = session.held, None
+                for payload in held:
+                    self._on_event(session, payload)
 
     async def stop(self, session_id: str) -> None:
         """`POST /api/sessions/{id}/stop`: stops the running turn."""
@@ -347,6 +373,7 @@ class SessionManager:
         found = self._sessions.get(session_id)
         if found is not None:
             return found
+        self._listen()
         try:
             _require_jah()
             restored = await asyncio.to_thread(self._restore, session_id)
@@ -357,11 +384,18 @@ class SessionManager:
         found = self._sessions.setdefault(restored.session_id, restored)
         if found.host and found.thread:
             self._by_thread.setdefault((found.host, found.thread), found.session_id)
+        for act in list(self._late):  # written while the folder was being read
+            if act.get("at") == found.session_id:
+                self._on_message(found, _act(act))
         return found
 
     async def close(self, *_: Any) -> None:
         """Stop reading events and close every runner (daemon shutdown)."""
         self._closed = True
+        if self._acts is not None:
+            self._acts.cancel()
+            with contextlib.suppress(BaseException):
+                await self._acts
         for runner in list(self._runners.values()):
             closer = getattr(runner, "close", None)
             if closer is not None:
@@ -438,7 +472,33 @@ class SessionManager:
         await self._run(keep)
         await asyncio.to_thread(self._remember, session)
 
+    def _listen(self) -> None:
+        """Follow the bus for `message` acts written anywhere else (the channel's reply, `jah_act`)."""
+        if self._acts is None and not self._closed:
+            self._acts = asyncio.get_running_loop().create_task(self._read_acts(self.bus.subscribe()))
+
+    async def _read_acts(self, events: Any) -> None:
+        async for event in events:
+            act = event.get("act") if event.get("type") == "act" else None
+            if not isinstance(act, dict) or act.get("op") != "message":
+                continue
+            session = self._sessions.get(str(act.get("at") or ""))
+            if session is not None:
+                self._on_message(session, _act(act))
+            else:
+                self._late.append(act)
+
+    def _on_message(self, session: Session, act: Any) -> None:
+        """A `message` act on a session, once: an event of its conversation."""
+        if act.id in session.drawn:
+            return
+        session.drawn.add(act.id)
+        self._publish_event(session, message_event(act, session.thread or "", running=session.status == "running"))
+
     def _on_event(self, session: Session, payload: dict) -> None:
+        if session.held is not None:
+            session.held.append(payload)
+            return
         kind, data = payload["kind"], payload["data"]
         if kind == "approval_request" and data.get("request_id") is not None:
             request_id = str(data["request_id"])
@@ -456,6 +516,11 @@ class SessionManager:
         session.events.append(payload)
         if len(session.events) > EVENTS_MAX:
             del session.events[: len(session.events) - EVENTS_MAX]
+        if session.transcript is not None:
+            try:
+                conversation.append(session.transcript, payload)
+            except OSError as exc:  # the conversation still goes on; only a restart would miss this
+                log.warning("could not keep an event of %s: %s", session.session_id, exc)
         self.bus.publish({"type": "session", "session_id": session.session_id, "event": payload})
 
     async def _send(self, session: Session, body: str) -> None:
@@ -588,9 +653,15 @@ class SessionManager:
             context_id = layout.session_context(folder).context_id
         except Exception:
             context_id = None
+        from addresses.index import retired_ids
+
+        events = conversation.load(real_id, old_ids=retired_ids(real_id), since=_day(doc.get("created_at")),
+                                   thread=thread or "", limit=EVENTS_MAX)
         return Session(real_id, host, folder, thread=thread, target=_text_or_none(doc.get("target")),
                        workflow_id=_text_or_none(doc.get("workflow_id")), context_id=context_id,
-                       resume=bool(host and thread))
+                       resume=bool(host and thread), events=events,
+                       drawn={str(e["data"].get("id")) for e in events if e["kind"] == "message"},
+                       transcript=conversation.transcript_path(real_id))
 
 
 # --- the runners --------------------------------------------------------------------------------
@@ -775,6 +846,20 @@ def device_name() -> str:
     from daemon.world import default_device
 
     return default_device()
+
+
+def _act(line: dict) -> Any:
+    from activity.model import act_from_dict
+
+    return act_from_dict(line)
+
+
+def _day(value: Any) -> date | None:
+    """The day before a `created_at` (which may be written in UTC), or None."""
+    try:
+        return date.fromisoformat(str(value)[:10]) - timedelta(days=1)
+    except (ValueError, OverflowError):
+        return None
 
 
 def _optional_text(name: str, value: Any) -> str | None:

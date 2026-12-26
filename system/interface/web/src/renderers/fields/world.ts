@@ -403,7 +403,7 @@ export function createWorldApi(options: { latency?: number; extraHits?: SearchHi
       },
       stop(id) {
         stops.push(id)
-        emit(id, { kind: 'turn_end', thread: stateOf(id).thread, data: { stopped: true } })
+        emit(id, { kind: 'turn_end', thread: stateOf(id).thread, data: { status: 'interrupted' } })
         return later(undefined)
       },
       answer(id, requestId, allow) {

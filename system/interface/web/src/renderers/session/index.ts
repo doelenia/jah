@@ -1,9 +1,12 @@
 // The session panel: a Jah session held by the interface, on the side.
 //
 // - The goal, what it is on (its target) and its workflow.
-// - The conversation: the principal's words as sent from here, and the host's
-//   reply streaming in through `api.sessions.subscribe` (`text` pieces appended
-//   and drawn as markdown, `tool` lines, `turn_end`).
+// - The conversation: the host's reply streaming in through
+//   `api.sessions.subscribe` (`text` pieces appended and drawn as markdown,
+//   `tool` lines, `turn_end`), and every `message` act on the session (the
+//   principal's words from here or elsewhere, and what Jah wrote to it, such as
+//   a channel's reply). An act is drawn once, by its id; words sent from here
+//   show at once and wait for theirs.
 // - Approval requests with allow and deny: only the principal's click answers
 //   (`api.sessions.answer`). Codex sends them; Claude Code does not in v1.
 // - For a Claude Code session, a refused tool arrives as an `error` event and
@@ -12,8 +15,8 @@
 // - Stop, while a turn runs.
 //
 // With `api.sessions.get` (optional, `SessionApi`) the panel first draws what
-// the daemon already has for the session (host, status, pending approvals,
-// events); otherwise it starts from the view and the live events.
+// the daemon already has for the session (host, status, pending approvals, the
+// conversation so far, also from before a restart); otherwise it starts from the view and the live events.
 
 import { handleLinkClick, resolveLinks } from '../reader'
 import { renderMarkdown } from '../reader/render'
@@ -90,6 +93,8 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
   let reply: { el: HTMLElement; body: HTMLElement; text: string } | null = null
   let turnOpen = false
   const approvals = new Map<string, HTMLElement>()
+  const drawn = new Set<string>() // `message` acts already in the log
+  let unconfirmed: { text: string; box: HTMLElement }[] = [] // sent from here, their act not heard yet
   let pending: Promise<unknown>[] = []
   let generation = 0
   const track = (p: Promise<unknown>) => {
@@ -184,6 +189,8 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
     drawHead()
   }
 
+  const markdown = (text: string) => renderMarkdown(text, { page: false, path: view.path, fileUrl: (rel) => api.fileUrl(sessionId ?? view.address, rel) }).html
+
   const drawText = (text: string) => {
     if (!reply) {
       const box = el('div', 'msg msg-agent')
@@ -196,8 +203,46 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
     turnOpen = true
     const stick = nearBottom()
     reply.text += text
-    reply.body.innerHTML = renderMarkdown(reply.text, { page: false, path: view.path, fileUrl: (rel) => api.fileUrl(sessionId ?? view.address, rel) }).html
+    reply.body.innerHTML = markdown(reply.text)
     if (stick) log.scrollTop = log.scrollHeight
+  }
+
+  const drawPrincipal = (text: string): HTMLElement => {
+    closeReply()
+    turnOpen = false
+    const box = el('div', 'msg msg-principal')
+    box.append(label('you'), el('p', 'msg-body msg-plain', text))
+    append(box)
+    return box
+  }
+
+  /** A `message` act: the principal's words, or Jah's, from anywhere. */
+  const drawMessage = (data: Record<string, unknown>) => {
+    const id = typeof data.id === 'string' ? data.id : ''
+    if (id && drawn.has(id)) return
+    if (id) drawn.add(id)
+    const text = typeof data.text === 'string' ? data.text : ''
+    let box: HTMLElement
+    if (data.actor === 'jah') {
+      closeReply()
+      turnOpen = false
+      box = el('div', 'msg msg-agent')
+      const body = el('div', 'msg-body reader-content')
+      body.innerHTML = markdown(text)
+      box.append(label(HOST_NAMES[String(data.via)] ?? (host ? HOST_NAMES[host] : 'jah')), body)
+      append(box)
+      track(resolveLinks(body, api).catch(() => {}))
+    } else {
+      const at = unconfirmed.findIndex((m) => m.text === text)
+      box = at < 0 ? drawPrincipal(text) : unconfirmed.splice(at, 1)[0].box
+    }
+    if (id) box.dataset.act = id
+    const attach = Array.isArray(data.attach) ? data.attach.filter((a): a is string => typeof a === 'string') : []
+    if (attach.length && !box.querySelector('.msg-attach')) {
+      const row = el('p', 'msg-attach jah-chrome')
+      attach.forEach((a, i) => row.append(i ? ' · ' : 'with ', named(ghostLink(a, a), a)))
+      box.append(row)
+    }
   }
 
   const drawApproval = (requestId: string, description: string, answered: boolean) => {
@@ -285,8 +330,14 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
       case 'turn_end':
         closeReply()
         turnOpen = false
-        if (e.data.stopped) append(el('p', 'msg-stopped jah-chrome', 'stopped'))
+        if (e.data.status === 'interrupted') append(el('p', 'msg-stopped jah-chrome', 'stopped'))
+        else if (e.data.status === 'cut_short') append(el('p', 'msg-stopped jah-chrome', 'cut short: Jah stopped during this turn'))
         if (!history) setStatus('idle')
+        break
+      case 'message':
+        drawMessage(e.data)
+        // A message a channel took starts no turn here, so nothing else would say it is idle.
+        if (!history && typeof e.data.running === 'boolean') setStatus(e.data.running ? 'running' : 'idle')
         break
       case 'error':
         closeReply()
@@ -303,6 +354,8 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
     reply = null
     turnOpen = false
     approvals.clear()
+    drawn.clear()
+    unconfirmed = []
     pending = []
     log.replaceChildren(empty)
     drawHead()
@@ -362,12 +415,9 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
     e.preventDefault()
     const text = input.value.trim()
     if (!text || !sessionId) return
-    closeReply()
-    const box = el('div', 'msg msg-principal')
-    box.append(label('you'), el('p', 'msg-body msg-plain', text))
-    append(box)
+    const sent = { text, box: drawPrincipal(text) }
+    unconfirmed.push(sent)
     input.value = ''
-    turnOpen = false
     send.disabled = true
     note.textContent = ''
     // Running from the send, not from its answer: a short turn can end before the answer arrives.
@@ -382,7 +432,8 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
         send.disabled = false
         if (heard === at) setStatus(before)
         const msg = errorText(error)
-        box.append(el('p', 'msg-failed jah-chrome', /409/.test(msg) ? `not sent: ${host ? HOST_NAMES[host] : 'the host'} cannot take a message during a turn; wait for it or stop it` : `not sent: ${msg}`))
+        unconfirmed = unconfirmed.filter((m) => m !== sent)
+        sent.box.append(el('p', 'msg-failed jah-chrome', /409/.test(msg) ? `not sent: ${host ? HOST_NAMES[host] : 'the host'} cannot take a message during a turn; wait for it or stop it` : `not sent: ${msg}`))
       },
     )
     track(p)

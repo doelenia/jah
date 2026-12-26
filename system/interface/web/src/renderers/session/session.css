@@ -80,6 +80,11 @@
   white-space: pre;
 }
 
+.msg-attach {
+  margin: 2px 0 0;
+  color: var(--t3);
+}
+
 .msg-tool,
 .msg-stopped {
   margin: -6px 0;

@@ -248,6 +248,87 @@ describe('session', () => {
     expect(root.dataset.status).toBe('running')
   })
 
+  const said = (id: string, actor: 'principal' | 'jah', text: string, more: Record<string, unknown> = {}) =>
+    ev('message', { id, t: '2026-12-22T21:07:40+08:00', actor, via: actor === 'jah' ? 'claude-code' : 'writer@phone', text, ...more })
+  const log = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLElement>('.session-log > .msg')].map((m) => [
+      m.classList.contains('msg-principal') ? 'principal' : 'agent',
+      m.querySelector('.msg-body')?.textContent?.trim(),
+    ])
+
+  it('draws a channel’s reply and a message sent from elsewhere, each once', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.emit(ID, said('2026-12-22.30', 'principal', 'From my phone', { running: false }))
+    api.emit(ID, said('2026-12-22.31', 'jah', 'On it: **two** tasks.', { running: false }))
+    api.emit(ID, said('2026-12-22.31', 'jah', 'On it: **two** tasks.', { running: false }))
+    expect(log(root)).toEqual([
+      ['principal', 'From my phone'],
+      ['agent', 'On it: two tasks.'],
+    ])
+    const reply = root.querySelector('.msg-agent')!
+    expect(reply.querySelector('.msg-label')?.textContent).toBe('claude')
+    expect(reply.querySelector('strong')?.textContent).toBe('two')
+    expect(root.querySelector('.session-empty')).toBeNull()
+  })
+
+  it('takes the act of a message sent from here as the one it already drew, and is idle after a channel took it', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.sessions.message = async (id, text) => {
+      api.emit(id, said('2026-12-22.40', 'principal', text, { running: false }))
+    }
+    const say = async (text: string) => {
+      root.querySelector('textarea')!.value = text
+      root.querySelector('form')!.requestSubmit()
+      await handle.settled()
+    }
+    await say('Which tasks are open?')
+    expect(log(root)).toEqual([['principal', 'Which tasks are open?']])
+    expect(root.querySelector<HTMLElement>('.msg-principal')!.dataset.act).toBe('2026-12-22.40')
+    expect(root.dataset.status).toBe('idle')
+    // The same words again, from another device: another message.
+    api.emit(ID, said('2026-12-22.41', 'principal', 'Which tasks are open?', { running: true }))
+    expect(log(root)).toHaveLength(2)
+    expect(root.dataset.status).toBe('running')
+  })
+
+  it('draws the conversation from before a restart, in order, and says where a turn was cut short', async () => {
+    const api = createWorldApi()
+    api.setSession({
+      session_id: ID,
+      host: 'codex',
+      thread,
+      path: 'items/sessions/demo.2026-12-22-001',
+      status: 'idle',
+      pending_approvals: [],
+      events: [
+        ev('text', { text: 'Read the page.' }),
+        ev('turn_end'),
+        said('2026-12-22.50', 'principal', 'And the tasks?', { attach: ['page.demo-notes#^d1a2'], running: true }),
+        ev('text', { text: 'Two' }),
+        ev('turn_end', { status: 'cut_short' }),
+      ],
+    })
+    const { root, handle } = open(api)
+    await handle.settled()
+    expect(log(root)).toEqual([
+      ['agent', 'Read the page.'],
+      ['principal', 'And the tasks?'],
+      ['agent', 'Two'],
+    ])
+    // Each turn names who answers.
+    expect([...root.querySelectorAll('.msg-agent .msg-label')].map((l) => l.textContent)).toEqual(['codex', 'codex'])
+    expect(root.querySelector('.msg-attach a')?.getAttribute('href')).toBe('jah:page.demo-notes#^d1a2')
+    expect(root.querySelector('.msg-stopped')?.textContent).toBe('cut short: Jah stopped during this turn')
+    expect(root.dataset.status).toBe('idle')
+    // The act of an old message comes again on the socket: still once.
+    api.emit(ID, said('2026-12-22.50', 'principal', 'And the tasks?'))
+    expect(log(root)).toHaveLength(3)
+  })
+
   it('works on an API without sessions.get, from live events only', async () => {
     const api = createFakeApi()
     const view = createWorldApi().views[ID]

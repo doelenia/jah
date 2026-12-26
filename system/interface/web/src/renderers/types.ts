@@ -80,7 +80,8 @@ export type SessionStarted = { session_id: string; thread: string }
 
 /** A chat runner event, as `{kind, thread, data}`. */
 export type SessionEvent = {
-  kind: 'text' | 'tool' | 'approval_request' | 'turn_end' | 'error'
+  /** `message` is a `message` act on the session: `{id, t, actor, via, text, attach?, running?}`. */
+  kind: 'text' | 'tool' | 'approval_request' | 'turn_end' | 'error' | 'message'
   thread: string
   data: Record<string, unknown>
 }
@@ -98,7 +99,7 @@ export type SessionState = {
   /** Running while a turn is in progress. */
   status: 'running' | 'idle'
   pending_approvals: { request_id: string; data: Record<string, unknown> }[]
-  /** This daemon run's events for the session, oldest first. */
+  /** The conversation so far, oldest first: the host's events kept on this machine, and the session's `message` acts. */
   events: SessionEvent[]
 }
 
@@ -111,7 +112,7 @@ export type SessionsApi = {
   subscribe(id: string, onEvent: (event: SessionEvent) => void): () => void
   /**
    * `GET /api/sessions/{id}`: the session's host, thread, status, pending
-   * approvals and this daemon run's events. Optional: the session panel draws
+   * approvals and conversation so far. Optional: the session panel draws
    * from the view and the live events without it.
    */
   get?(id: string): Promise<SessionState>
