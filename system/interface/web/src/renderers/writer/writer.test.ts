@@ -46,6 +46,11 @@ function open(text: string) {
   return { el, api, onChange, handle, editor: handle.editor }
 }
 
+it('keeps the drag handle out of sight until the pointer is over a block', () => {
+  const { el } = open(fixtures['readme-sample'])
+  expect(el.querySelector<HTMLElement>('.drag-handle')!.style.visibility).toBe('hidden')
+})
+
 /** Position just after the first occurrence of `needle` in the editor's text. */
 function after(handle: WriterHandle, needle: string): number {
   let found = -1

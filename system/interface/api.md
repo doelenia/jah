@@ -296,8 +296,8 @@ Session event kinds and the keys their `data` always has (a host may add more):
 | `kind` | `data` |
 |--------|--------|
 | `text` | `text`: a piece of the reply, to append |
-| `tool` | `name`: the tool the agent is using |
-| `approval_request` | `request_id`, `description`: what the agent asks to do |
+| `tool` | `name`: the tool the agent is using, and `detail` when the host says what on: the command, the file, the search |
+| `approval_request` | `request_id`, `description`: what the agent asks to do. For a command also `command` (whole), `cwd` and, if the agent gave one, `reason` |
 | `turn_end` | `status`: `completed`, `interrupted` (the principal stopped it), `failed`, or `cut_short` (the daemon went off during it) |
 | `error` | `message` |
 | `message` | a `message` act on the session: `id`, `t`, `actor`, `via`, `text`, `attach` if any, and `running`: whether a turn runs here now (absent on one read back after a restart). A message a channel took starts no turn here |

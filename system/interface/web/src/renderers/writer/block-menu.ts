@@ -98,6 +98,8 @@ export function createBlockHandle(getEditor: () => Editor | null): BlockHandle {
   element.title = 'Drag to move · click for options'
   element.textContent = '⋮⋮'
   element.setAttribute('aria-label', 'Block options')
+  // Hidden until the pointer is over a block: before that it has no place, and would sit on the first line.
+  element.style.visibility = 'hidden'
 
   let target: { node: PMNode; pos: number } | null = null
   let menu: HTMLElement | null = null

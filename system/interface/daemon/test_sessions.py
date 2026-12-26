@@ -577,12 +577,18 @@ class RestartTest(SessionApiCase):
         conversation.append(path, {"kind": "text", "thread": "thr_fake1", "data": {"text": "Half a rep"}})
         with path.open("a", encoding="utf-8") as fh:
             fh.write('{"t": "2026-12-22T18:00')  # the line being written when it was killed
+        before = path.read_text(encoding="utf-8")
+        kinds = [json.loads(line)["kind"] for line in before.split("\n")[:-1]]
+        self.assertNotIn(("text", "text"), list(zip(kinds[:-1], kinds[1:-1])), "a finished reply is one line, not one for each piece")
         for _ in range(2):  # the second restart finds it closed already
             await self.open_app()
             _, state = await self.call("GET", f"/api/sessions/{sid}")
             await self.close_app()
         self.assertEqual([(e["kind"], e["data"]) for e in state["events"]][-2:],
                          [("text", {"text": "Half a rep"}), ("turn_end", {"status": "cut_short"})])
+        self.assertEqual(path.read_text(encoding="utf-8").count("cut_short"), 1, "closed once")
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual([p.name for p in path.parent.iterdir()], [path.name])
         await self.open_app()
 
     async def test_messages_of_a_session_made_elsewhere_show_under_its_old_id_too(self) -> None:

@@ -79,6 +79,20 @@ describe('the screen', () => {
     expect(host.querySelector('.nav-item.is-active')!.getAttribute('data-address')).toBe('page.issue-0-thoughts')
   })
 
+  it('writes an open for Now when this device has nothing on screen yet, so Jah knows what is shown', async () => {
+    const mock = createMockDaemon({ now: () => new Date('2026-12-22T18:00:00-03:00'), device: 'studio' })
+    const api = createHttpApi({ fetch: mock.fetch, WebSocket: mock.WebSocket, fileUrl: mock.fileUrl })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const n = mock.state.acts.length
+    const shell = mountShell(host, { api, now: mock.now, iso: (d) => isoWithOffset(d, -180), idleMs: 20, history: false, storage: null })
+    shells.push(shell)
+    await shell.ready
+    expect(shell.main.address).toBe('page.now-2026-12-22')
+    await until(() => mock.state.acts.length > n)
+    expect(mock.state.acts.slice(n).map((a) => [a.op, a.at, a.view])).toEqual([['open', 'page.now-2026-12-22', 'studio.main']])
+  })
+
   it('opens Now from the navigator, writes open, and saves typing after a pause', async () => {
     const { shell, mock, host } = await boot()
     const before = mock.state.acts.length
@@ -424,13 +438,13 @@ describe('the device', () => {
   it("names this browser's acts after the daemon's machine, from GET /api/current", async () => {
     const mock = createMockDaemon({ now: () => new Date('2026-12-22T18:00:00-03:00'), device: 'studio' })
     const api = createHttpApi({ fetch: mock.fetch, WebSocket: mock.WebSocket, fileUrl: mock.fileUrl })
+    // current.yaml's one device is `mac`; the daemon says `studio`.
+    expect(Object.keys(mock.state.current.views ?? {})).toEqual(['mac'])
     const host = document.createElement('div')
     document.body.append(host)
     const shell = mountShell(host, { api, now: mock.now, iso: (d) => isoWithOffset(d, -180), idleMs: 20, history: false, storage: null })
     shells.push(shell)
     await shell.ready
-    // current.yaml's one device is `mac`; the daemon says `studio`.
-    expect(Object.keys(mock.state.current.views ?? {})).toEqual(['mac'])
     expect(shell.device).toBe('studio')
     const n = mock.state.acts.length
     await shell.open('page.demo-notes')

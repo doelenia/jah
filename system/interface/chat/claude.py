@@ -264,6 +264,9 @@ class ClaudePrintRunner:
                     data: dict[str, Any] = {"name": block.get("name") or "tool", "tool_use_id": block.get("id")}
                     if parent:
                         data["parent_tool_use_id"] = parent
+                    detail = _tool_detail(block.get("input"))
+                    if detail:
+                        data["detail"] = detail
                     self._emit("tool", thread, data)
                 elif block.get("type") == "text" and not parent and not streamed and block.get("text"):
                     self._emit("text", thread, {"text": block["text"]})
@@ -338,3 +341,12 @@ def _result_error(message: dict) -> str:
     if errors:
         return "; ".join(errors)
     return f"Claude Code ended the turn with {message.get('subtype') or 'an error'}"
+
+
+def _tool_detail(given: Any) -> str | None:
+    """What a tool was used on, from its input: a command, a file, a search."""
+    if isinstance(given, dict):
+        for key in ("command", "file_path", "notebook_path", "pattern", "query", "url", "skill", "path", "description"):
+            if isinstance(given.get(key), str) and given[key].strip():
+                return given[key]
+    return None

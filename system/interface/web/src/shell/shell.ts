@@ -431,7 +431,8 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
     const mainAddress = fromUrl || views.main || tree.now
     const tasks: Promise<void>[] = []
     fromHistory = true
-    tasks.push(open(mainAddress, 'main', { silent: !fromUrl || fromUrl === views.main }))
+    // Silent only when the record already has it on this screen: a first run shows Now, and Jah hears of it.
+    tasks.push(open(mainAddress, 'main', { silent: mainAddress === views.main }))
     fromHistory = false
     if (useHistory && !fromUrl) history.replaceState(null, '', `#/${encodeURIComponent(targetOf(mainAddress))}`)
     if (views.side) tasks.push(side.open(views.side, { silent: true }))

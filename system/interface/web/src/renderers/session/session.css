@@ -91,6 +91,13 @@
   color: var(--t3);
 }
 
+.msg-tool {
+  flex: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .msg-failed {
   margin: 4px 0 0;
   color: var(--t2);
@@ -109,6 +116,23 @@
   margin: 0;
   font-size: 17px;
   line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.approval-command {
+  max-height: 14em;
+  margin: 8px 0 0;
+  padding: 8px;
+  overflow: auto;
+  background: var(--hover);
+  border-radius: 3px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.approval-where {
+  margin: 4px 0 0;
+  color: var(--t3);
   overflow-wrap: anywhere;
 }
 

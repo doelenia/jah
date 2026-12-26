@@ -12,7 +12,8 @@ What the session panel draws comes from two places, in one order:
   and what Jah wrote to the session (a channel reply, `jah_act`). Each is drawn
   as an event of kind `message`, whose `data` holds the act's id.
 
-`append` writes one event as it goes out. `load` gives the events back after a
+`append` writes one event as it goes out; a reply comes in many pieces, and when
+its turn ends the file is written again with each reply as one line. `load` gives the events back after a
 restart, with the acts the file does not hold yet (written while the daemon was
 off, or before anyone opened the session) put in by their time. An act is known
 by its id, so it is there once.
@@ -50,6 +51,29 @@ def append(path: Path, payload: dict) -> None:
         os.write(fd, (line + "\n").encode("utf-8"))
     finally:
         os.close(fd)
+    if payload.get("kind") == "turn_end":
+        _compact(path)
+
+
+def _compact(path: Path) -> None:
+    """Join the pieces of each reply in the file. The new file takes the old one's place whole, or not at all."""
+    lines: list[str] = []
+    last: dict | None = None
+    for line in path.read_text(encoding="utf-8", errors="replace").split("\n")[:-1]:
+        event = _event(line)
+        if event is None:
+            continue
+        joined = _join(last, event)
+        if joined is not None:
+            lines.pop()
+            event = joined
+        last = event
+        lines.append(json.dumps(event, ensure_ascii=False))
+    new = path.with_name(path.name + ".new")
+    fd = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as out:
+        out.write("\n".join(lines) + "\n")
+    os.replace(new, path)
 
 
 def message_event(act: Any, thread: str = "", **more: Any) -> dict:
@@ -91,18 +115,30 @@ def load(session_id: str, *, old_ids: Collection[str] = (), since: date | None =
     return events[-limit:] if limit else events
 
 
-def _read(session_id: str) -> list[tuple[datetime | None, dict]]:
+def _event(line: str) -> dict | None:
+    """One line of the file, or None when it holds no event."""
     try:
-        raw = transcript_path(session_id).read_text(encoding="utf-8", errors="replace")
+        data = json.loads(line)
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("kind"), str) or not isinstance(data.get("data"), dict):
+        return None
+    return data
+
+
+def _read(session_id: str) -> list[tuple[datetime | None, dict]]:
+    path = transcript_path(session_id)
+    try:
+        raw = path.read_text(encoding="utf-8", errors="replace")
+        if raw and not raw.endswith("\n"):  # the line being written at a kill: the next one starts on its own
+            with path.open("a", encoding="utf-8") as out_file:
+                out_file.write("\n")
     except OSError:
         return []
     out: list[tuple[datetime | None, dict]] = []
-    for line in raw.split("\n")[:-1]:  # a last line without its newline was cut short
-        try:
-            data = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(data, dict) or not isinstance(data.get("kind"), str) or not isinstance(data.get("data"), dict):
+    for line in raw.split("\n"):
+        data = _event(line)
+        if data is None:
             continue
         out.append((_time(data.get("t")),
                     {"kind": data["kind"], "thread": str(data.get("thread") or ""), "data": data["data"]}))
@@ -132,10 +168,17 @@ def _joined(events: list[dict]) -> list[dict]:
     """The events with each run of `text` pieces from one thread as one."""
     out: list[dict] = []
     for event in events:
-        last = out[-1] if out else None
-        if last and event["kind"] == last["kind"] == "text" and event["thread"] == last["thread"]:
-            text = str(last["data"].get("text") or "") + str(event["data"].get("text") or "")
-            out[-1] = {**last, "data": {**last["data"], "text": text}}
-        else:
+        joined = _join(out[-1] if out else None, event)
+        if joined is None:
             out.append(event)
+        else:
+            out[-1] = joined
     return out
+
+
+def _join(last: dict | None, event: dict) -> dict | None:
+    """`event` added to `last` when both are pieces of one reply, else None."""
+    if last is None or not event.get("kind") == last.get("kind") == "text" or event.get("thread") != last.get("thread"):
+        return None
+    text = str(last["data"].get("text") or "") + str(event["data"].get("text") or "")
+    return {**last, "data": {**last["data"], "text": text}}

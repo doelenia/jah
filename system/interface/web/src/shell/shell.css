@@ -268,6 +268,8 @@ body:has(.jah-shell) {
 /* Workflow buttons: quiet until the header is hovered. */
 .pane-actions {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 2px;
   opacity: 0.6;
   transition: opacity 120ms ease;
@@ -276,6 +278,26 @@ body:has(.jah-shell) {
 .pane-head:hover .pane-actions,
 .pane-actions:focus-within {
   opacity: 1;
+}
+
+/* A narrow pane: the actions take a line of their own, so the × stays in reach. */
+@container (max-width: 440px) {
+  .pane-head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .pane-title {
+    flex: 1 1 4em;
+    max-width: max-content;
+  }
+  .pane-actions {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: -6px;
+  }
+  .pane-actions:empty {
+    display: none;
+  }
 }
 
 .pane-action-icon {
@@ -308,6 +330,18 @@ body:has(.jah-shell) {
 .pane-margin {
   position: relative;
   padding-top: 40px;
+}
+
+/* The session panel fills its pane: the conversation scrolls inside it, and the box to answer in stays in view. */
+.pane-page:has(.jah-session) {
+  height: 100%;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.pane-content:has(.jah-session) {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
 }
 
 .pane-error {

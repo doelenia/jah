@@ -168,6 +168,21 @@ describe('session', () => {
     expect(boxes[0].querySelector('button')).toBeNull()
   })
 
+  it('shows the reason first and the whole command apart, and says what each tool did', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    const command = `python3 - <<'PY'\n${'x = 1\n'.repeat(400)}PY`
+    api.emit(ID, ev('tool', { name: 'commandExecution', detail: "/bin/zsh -lc 'sed -n\n1,20p notes.md'" }))
+    api.emit(ID, ev('approval_request', { request_id: 'req-1', description: `Run ${command}: May I save the notes?`, reason: 'May I save the notes?', command, cwd: '/tmp/jah' }))
+    expect(root.querySelector('.msg-tool')?.textContent).toBe('tool · sed -n 1,20p notes.md')
+    expect(root.querySelector<HTMLElement>('.msg-tool')?.title).toBe("commandExecution: /bin/zsh -lc 'sed -n\n1,20p notes.md'")
+    expect(root.querySelector('.approval-text')?.textContent).toBe('May I save the notes?')
+    expect(root.querySelector('.approval-command')?.textContent).toBe(command) // nothing of what would run is left out
+    expect(root.querySelector('.approval-where')?.textContent).toBe('in /tmp/jah')
+    await handle.destroy()
+  })
+
   it('lets an approval be tried again when the answer fails', async () => {
     const api = createWorldApi()
     const { root, handle } = open(api)

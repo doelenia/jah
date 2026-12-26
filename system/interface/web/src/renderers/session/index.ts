@@ -42,6 +42,28 @@ function hostOf(view: InstanceView): Host | null {
   return null
 }
 
+const words = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
+
+/** What the agent asks: its reason in words, then the whole command as it would run, in a box that scrolls. */
+function asked(requestId: string, data: Record<string, unknown>): HTMLElement[] {
+  const command = words(data.command)
+  if (!command) return [el('p', 'approval-text', words(data.description) || requestId)]
+  const out = [el('p', 'approval-text', words(data.reason) || 'Run this command?'), el('pre', 'approval-command jah-chrome', command)]
+  out[1].tabIndex = 0
+  if (words(data.cwd)) out.push(el('p', 'approval-where jah-chrome', `in ${words(data.cwd)}`))
+  return out
+}
+
+/** One line for a tool the agent used: what it did when the host says, and all of it on hover. */
+function toolLine(data: Record<string, unknown>): HTMLElement {
+  const name = String(data.name ?? 'unknown')
+  const detail = typeof data.detail === 'string' ? data.detail : data.detail ? JSON.stringify(data.detail) : ''
+  const run = /^(?:\/bin\/)?(?:zsh|bash|sh) -l?c (['"])([\s\S]*)\1$/.exec(detail)?.[2] ?? detail // the shell around it says nothing
+  const line = el('p', 'msg-tool jah-chrome', `tool · ${run ? run.replace(/\s+/g, ' ').slice(0, 300) : name}`)
+  line.title = detail ? `${name}: ${detail.slice(0, 2000)}` : name
+  return line
+}
+
 /** The session id, or null when the view is not a session. Known by the type: the id is opaque. */
 function sessionIdOf(view: InstanceView): string | null {
   return /(?:^|\.)session$/.test(view.type) ? view.id ?? view.address : null
@@ -245,11 +267,11 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
     }
   }
 
-  const drawApproval = (requestId: string, description: string, answered: boolean) => {
+  const drawApproval = (requestId: string, data: Record<string, unknown>, answered: boolean) => {
     if (approvals.has(requestId)) return
     const box = el('div', 'approval')
     box.dataset.request = requestId
-    box.append(label('asks'), el('p', 'approval-text', description || requestId))
+    box.append(label('asks'), ...asked(requestId, data))
     const row = el('div', 'approval-actions jah-chrome')
     if (answered) row.append(el('span', 'approval-answer', 'answered'))
     else {
@@ -320,12 +342,12 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
       case 'tool':
         closeReply()
         turnOpen = true
-        append(el('p', 'msg-tool jah-chrome', `tool · ${String(e.data.name ?? 'unknown')}`))
+        append(toolLine(e.data))
         break
       case 'approval_request':
         closeReply()
         turnOpen = true
-        drawApproval(String(e.data.request_id ?? ''), String(e.data.description ?? ''), history)
+        drawApproval(String(e.data.request_id ?? ''), e.data, history)
         break
       case 'turn_end':
         closeReply()
@@ -386,7 +408,7 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
           else handle(e, true)
         }
         for (const p of state.pending_approvals) {
-          if (!approvals.has(p.request_id)) drawApproval(p.request_id, String(p.data.description ?? ''), false)
+          if (!approvals.has(p.request_id)) drawApproval(p.request_id, p.data, false)
         }
         // Events that came while the state was on its way may be in both: skip the overlap.
         const keys = state.events.map(eventKey)
