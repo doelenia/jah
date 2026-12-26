@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.25** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.26** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.26 (2026-12-26)
+- Interface: the daemon core. `serve.py` watches declared files, records acts, keeps `current.yaml` and each context's `items.yaml`, and serves the world API, `/ws` and the web app on 127.0.0.1.
+
 ### 0.8.25 (2026-12-24)
 - Storage switch S7: after the migration, an old session id that was unique resolves to its new id through moved.yaml; repeated ones are listed by plan and left unmapped.
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.22 (2026-12-24)
 - Storage switch, step 1 integrated: tests run on the new layout by default (the old one still with JAH_TEST_LAYOUT=v0); layout.py reads YAML with libyaml and reuses its walk while nothing it read has changed (compile-context on a large Jah 5.8 s to 1.7 s); acts on a sensitive path written from the Jah root carry no content.
-
-### 0.8.21 (2026-12-24)
-- Storage switch S7: migrate-storage plan, apply and reverse move a Jah from the old layout to the new one and back; starter-type prose is updated only where it is still the old starter text.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

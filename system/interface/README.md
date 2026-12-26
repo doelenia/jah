@@ -2,7 +2,7 @@
 
 Human-facing Jah surfaces: the local daemon, the web app the principal writes in, and the bridges that let chat hosts (Claude Code, Codex) see and act on what the principal is doing.
 
-> **Being built; nothing to run yet.** The parts below are being added one by one. Until they land, the commands here either do not exist yet or answer "not built yet" with exit code 2. Nothing in this folder is a working surface yet.
+> **Being built.** The daemon's world side runs (see "Run the daemon"): watching, acts, `current.yaml`, the world API, the web app and `/ws`. The session routes, the MCP server and the hooks are still being added; until they land, those routes answer 501 and those commands do not exist yet.
 
 ## The rule
 
@@ -45,6 +45,40 @@ cd system/interface/web && npm ci
 ```
 
 Never commit `.venv/`, `node_modules/`, `dist/` or `__pycache__/`. `serve.py` builds `web/dist/` when it is missing.
+
+## Run the daemon
+
+The daemon runs only on the new layout (`system/agent/storage_rules.md`). Try it on a copy first, never on a real principal's files:
+
+```bash
+T=$(mktemp -d)/root && cp -R system/tests/fixtures/root-v1 "$T" && ln -s "$PWD/system" "$T/system"
+```
+
+```bash
+JAH_ROOT="$T" JAH_STATE="$T/.state" system/interface/.venv/bin/python system/interface/daemon/serve.py
+```
+
+It prints a one-time link and opens it in the browser; the link sets the web app's cookie once (`api.md`, Credentials). What it does at start, in order:
+
+- checks the environment (it re-runs itself with `.venv`'s Python when the Python it was given lacks the packages), a `jah.yaml` naming a principal, the new layout, and that no daemon already runs for this Jah;
+- refuses a real principal checkout (`JAH_ROOT` unset and `jah.yaml` naming a principal whose folder exists) unless `--allow-real-jah` is given;
+- builds `web/dist/` when it is missing (`--no-build` skips it);
+- rebuilds `current.yaml` from the record (keeping `seen`), refreshes every context's `items.yaml`, and watches the declared files;
+- writes `daemon.json` (`{port, pid, agent_token, started}`, mode 0600) to the machine folder, `env.machine_dir()`, never under `users/`.
+
+Kill it at any time and nothing is lost: every act is on disk before its answer, and the next start rebuilds from files. Ctrl-C or SIGTERM stops it cleanly and removes `daemon.json`.
+
+| Option | What it does |
+|--------|--------------|
+| `--port N` | listen on `127.0.0.1:N` (default: any free port; clients read it from `daemon.json`) |
+| `--no-browser` | print the link without opening it |
+| `--allow-real-jah` | serve a real principal checkout |
+| `--no-build` | do not build `web/dist/` |
+| `--device NAME` | the machine's short name in `writer@<device>` (default: `JAH_DEVICE`, else the host name) |
+| `--watch auto\|fsevents\|kqueue\|polling` | how files are watched (default: `JAH_WATCH_OBSERVER`, else `auto`: one recursive FSEvents watch on macOS, one watch per declared folder elsewhere) |
+| `--debounce S` | seconds the watcher waits after a change before writing its acts (default 2) |
+
+Inside `daemon/`: `app.py` (the app), `auth.py` (the credentials), `bus.py` (events), `world.py` (the worker thread every engine call runs on, and `record`: an act through `record_act`, then onto the bus), `watcher.py`, `routes_world.py` and `views.py` (the world routes, the tree and instance views), `ws.py` (`/ws`), `static.py` (the web app), `serve.py`; the session routes are `routes_sessions.py`.
 
 ## Tests
 

@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.26] - 2026-12-26
+
+### Added
+
+- Interface: the daemon core. `serve.py` watches declared files, records acts, keeps `current.yaml` and each context's `items.yaml`, and serves the world API, `/ws` and the web app on 127.0.0.1.
+
+
 ## [0.8.25] - 2026-12-24
 
 ### Added
