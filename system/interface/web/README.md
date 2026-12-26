@@ -1,8 +1,8 @@
 # Jah web
 
-The browser side of Jah's interface layer: the shell (the screen of `interface-v3.md` §7) and the renderers that draw an instance inside it. Local only: it is served by the daemon on `127.0.0.1`.
+The browser side of Jah's interface layer: the shell (`system/agent/interface.md` §8) and the renderers that draw an instance inside it. Local only: it is served by the daemon on `127.0.0.1`.
 
-Being built (dev plan `sessions/2026-12-21-001/dev-plan.md`). Today: the shell, the client for the daemon API, a mock daemon, the writer, the page markdown, the renderer contract, the reader, collection, fields and session renderers, and dev pages.
+It holds the shell, the client for the daemon API, a mock daemon, the writer, the page markdown, the renderer contract, the reader, collection, fields and session renderers, and dev pages.
 
 ## Commands
 

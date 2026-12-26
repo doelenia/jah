@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.35] - 2026-12-26
+
+### Added
+
+- The interface works end to end with a real Codex and a real Claude Code: the session panel keeps the whole conversation, every selection in a page has an address, a placement suggestion files its line; docs as built
+
+
 ## [0.8.34] - 2026-12-26
 
 ### Added

@@ -28,7 +28,7 @@ import urllib.request
 from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Collection, Iterator
 
 import env
 import layout
@@ -49,7 +49,7 @@ DAY_FILE_RE = re.compile(r"(\d{4}-\d{2}-\d{2})\.jsonl")
 DAEMON_FILE = "daemon.json"
 
 # Content a sensitive target's act never carries (interface.md §3, content in acts).
-STRIPPED_FIELDS = ("before", "after", "diff")
+STRIPPED_FIELDS = ("before", "after", "diff", "words")
 
 # A non-page file's change carries a unified diff up to this size; above it, a summary only.
 MAX_DIFF_BYTES = 20 * 1024
@@ -296,6 +296,28 @@ def get_act(id: str, *, principal: str | None = None) -> Act | None:
     return None
 
 
+def session_messages(
+    session_ids: Collection[str],
+    *,
+    since: date | None = None,
+    principal: str | None = None,
+) -> list[Act]:
+    """The `message` acts written to a session, oldest first, from the day `since` on (default: all).
+
+    `session_ids` are the session's id and any it had before. Only lines that
+    name one of them are parsed, so a long record stays quick to search.
+    """
+    wanted = {str(s) for s in session_ids}
+    found: list[Act] = []
+    for file_day, path in day_files(principal):
+        if since is not None and file_day < since:
+            continue
+        for act in _read_file(path, only=lambda line: '"message"' in line and any(s in line for s in wanted)):
+            if act.op == "message" and act.fields.get("at") in wanted:
+                found.append(act)
+    return found
+
+
 # --- the daemon ---------------------------------------------------------------
 
 
@@ -461,7 +483,7 @@ def _write_line(fd: int, line: str) -> None:
     os.fsync(fd)
 
 
-def _read_file(path: Path) -> Iterator[Act]:
+def _read_file(path: Path, *, only: Callable[[str], bool] | None = None) -> Iterator[Act]:
     try:
         fh = path.open("r", encoding="utf-8", errors="replace", newline="\n")
     except OSError:
@@ -470,7 +492,7 @@ def _read_file(path: Path) -> Iterator[Act]:
         for line in fh:
             if not line.endswith("\n"):
                 continue  # still being written, or broken
-            if not line.strip():
+            if not line.strip() or (only is not None and not only(line)):
                 continue
             try:
                 yield act_from_json(line)

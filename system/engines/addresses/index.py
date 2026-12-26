@@ -287,6 +287,14 @@ def moved_id(id_: str, principal: str | None = None) -> str | None:
     return found
 
 
+def retired_ids(id_: str, principal: str | None = None) -> list[str]:
+    """The ids `id_` replaced, through the `moved` store's `ids`: what older acts may call it."""
+    ids = _moved(principal).get("ids")
+    if not isinstance(ids, dict):
+        return []
+    return [old for old in ids if isinstance(old, str) and old != id_ and moved_id(old, principal) == id_]
+
+
 def field_specs(data: dict) -> list[tuple[str, dict]]:
     """(field name, spec) for each declared field of an instance; list-valued fields give one per item."""
     fields = data.get("fields")

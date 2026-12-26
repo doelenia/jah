@@ -87,7 +87,7 @@ class DaemonOffTest(RootTestCase):
 
         flagged = run(
             "act", "--op", "suggest", "--at", "page.demo-notes#^d3b4", "--why", "Shorter.",
-            "--act", json.dumps({"op": "edit", "at": "page.demo-notes#^d3b4", "before": "a", "after": "b"}),
+            "--act", json.dumps({"op": "edit", "at": "page.demo-notes#^d3b4", "before": "Collect feedback after the walk", "after": "Collect feedback"}),
             "--evidence", "2026-12-20.6",
         )
         self.assertEqual(flagged.returncode, 0, flagged.stderr)

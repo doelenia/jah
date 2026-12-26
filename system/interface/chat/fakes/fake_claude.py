@@ -15,7 +15,7 @@ in the log) replays `runs[n]`. A run is `{"steps": [...], "ignore": ["SIGINT", .
 - `{"exit": 1}`: exit with that code now.
 
 Before replaying it reads its stdin (the prompt) to the end, then logs
-`{"argv", "stdin", "cwd"}` as one line. SIGINT exits 130 and SIGTERM 143, unless ignored.
+`{"argv", "stdin", "cwd", "jah_session"}` as one line. SIGINT exits 130 and SIGTERM 143, unless ignored.
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ def main() -> int:
         index = 0
     prompt = sys.stdin.read()
     with open(args.log, "a", encoding="utf-8") as f:
-        f.write(json.dumps({"argv": claude_argv, "stdin": prompt, "cwd": os.getcwd()}) + "\n")
+        f.write(json.dumps({"argv": claude_argv, "stdin": prompt, "cwd": os.getcwd(), "jah_session": os.environ.get("JAH_SESSION")}) + "\n")
     if index >= len(runs):
         print(f"fake_claude: no run {index} in {args.script}", file=sys.stderr, flush=True)
         return 2

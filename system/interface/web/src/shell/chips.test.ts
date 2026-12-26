@@ -47,10 +47,23 @@ describe('placement and words', () => {
     expect(placementBlock(suggest('page.issue-0-thoughts#^k3f9'))).toBe('k3f9')
   })
 
-  it('an about change sits beside the block it places', () => {
-    const s = suggest('page.now-2026-12-22#about', { op: 'edit', at: 'page.now-2026-12-22#about', before: null, after: { 'project.demo': ['n7c1'] } })
+  it('a placement sits beside the block it places', () => {
+    const s = suggest('page.now-2026-12-22#in', { op: 'edit', at: 'page.now-2026-12-22#in', before: null, after: { 'project.demo': ['n7c1'] } })
     expect(placementBlock(s)).toBe('n7c1')
-    expect(describeSuggestion(s)).toMatchObject({ op: 'edit · about', before: null, after: 'project.demo: n7c1' })
+    expect(describeSuggestion(s)).toMatchObject({ op: 'belongs in', before: null, after: 'project.demo: n7c1' })
+  })
+
+  it('a placement says only what changes', () => {
+    const said = (before: unknown, after: unknown) => {
+      const { before: b, after: a } = describeSuggestion(suggest('page.a#in', { op: 'edit', at: 'page.a#in', before, after }))
+      return [b, a]
+    }
+    expect(said({ 'project.x': ['k3f9'] }, { 'project.x': ['k3f9', 'n7c1'] })).toEqual([null, 'project.x: n7c1'])
+    expect(said({ 'project.x': ['k3f9'] }, { 'project.y': ['k3f9'] })).toEqual(['project.x: k3f9', 'project.y: k3f9'])
+    expect(said(['project.x'], ['project.x', 'project.y'])).toEqual([null, 'project.y: the whole page'])
+    expect(said({ 'project.x': ['k3f9'] }, { 'project.x': 'all' })).toEqual([null, 'project.x: the whole page'])
+    expect(said(['project.x'], { 'project.x': ['k3f9'] })).toEqual(['project.x: the whole page', 'project.x: k3f9'])
+    expect(said(['project.x'], null)).toEqual(['project.x: the whole page', null])
   })
 
   it('a title change sits at the top', () => {
@@ -114,7 +127,65 @@ describe('ChipLayer', () => {
   })
 })
 
+describe('an open chip', () => {
+  it('marks its block, and says the words a placement is about', () => {
+    const fake = fakeHighlights()
+    try {
+      const root = emojiDom()
+      const margin = document.createElement('aside')
+      document.body.append(margin)
+      const layer = new ChipLayer({ margin, content: root, onAccept: async () => {}, onReject: async () => {}, source: () => EMOJI_PAGE, highlight: 'jah-chip-main' })
+      layer.set([suggest('page.emoji#in', { op: 'edit', at: 'page.emoji#in', before: null, after: { 'project.demo': ['k3f9'] } })])
+      const words = root.querySelector('[data-block-id="k3f9"]')!.textContent!.trim()
+      margin.querySelector<HTMLButtonElement>('.chip-label')!.click()
+      expect(margin.querySelector('.chip-after')?.textContent).toBe(`project.demo: “${words}”`)
+      expect(fake.marks.get('jah-chip-main')!.map((r) => r.toString().trim())).toEqual([words])
+      layer.destroy()
+      expect(fake.marks.has('jah-chip-main')).toBe(false)
+    } finally {
+      fake.restore()
+    }
+  })
+})
+
 describe('placement by range (code points)', () => {
+  it('a placed line is found by its words when the page changed, and never taken for another', () => {
+    const root = emojiDom()
+    const place = (span: string, words: string) =>
+      suggest('page.emoji#in', { op: 'edit', at: 'page.emoji#in', before: null, after: { 'project.demo': [span] }, words: { [span]: words } })
+    // The range is another line's now: the words say which one is meant.
+    expect(placementOf(place(':0-9', 'Who 💡 the call is for'), root, EMOJI_PAGE).block!.tagName).toBe('H1')
+    // Gone from the page: beside the title, with the words that were kept.
+    const gone = place(':33-56', 'A line that is gone')
+    expect(placementOf(gone, root, EMOJI_PAGE).block).toBeNull()
+    const margin = document.createElement('aside')
+    const layer = new ChipLayer({ margin, content: root, onAccept: async () => {}, onReject: async () => {}, source: () => EMOJI_PAGE })
+    layer.set([gone])
+    margin.querySelector<HTMLButtonElement>('.chip-label')!.click()
+    expect(margin.querySelector('.chip-after')?.textContent).toBe('project.demo: “A line that is gone”')
+    layer.destroy()
+  })
+
+  it('a placement of a line with no id sits beside that line, marks it and says its words', () => {
+    const fake = fakeHighlights()
+    try {
+      const root = emojiDom()
+      const margin = document.createElement('aside')
+      document.body.append(margin)
+      const span = PY.headingAt.split(':')[1]
+      const s = suggest('page.emoji#in', { op: 'edit', at: 'page.emoji#in', before: null, after: { 'project.demo': [`:${span}`] }, words: { [`:${span}`]: 'Who 💡 the call is for' } })
+      expect(placementOf(s, root, EMOJI_PAGE).block!.tagName).toBe('H1')
+      const layer = new ChipLayer({ margin, content: root, onAccept: async () => {}, onReject: async () => {}, source: () => EMOJI_PAGE, highlight: 'jah-chip-main' })
+      layer.set([s])
+      margin.querySelector<HTMLButtonElement>('.chip-label')!.click()
+      expect(margin.querySelector('.chip-after')?.textContent).toBe('project.demo: “Who 💡 the call is for”')
+      expect(fake.marks.get('jah-chip-main')).toHaveLength(1)
+      layer.destroy()
+    } finally {
+      fake.restore()
+    }
+  })
+
   it("a suggestion at a block's span sits beside that block, not at the top", () => {
     const root = emojiDom()
     const heading = suggest(PY.headingAt, { op: 'edit', at: PY.headingAt, before: 'Who 💡 the call is for', after: 'Who the call is for' })

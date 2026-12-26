@@ -2,7 +2,7 @@
 
 Human-facing Jah surfaces: the local daemon, the web app the principal writes in, and the bridges that let chat hosts (Claude Code, Codex) see and act on what the principal is doing.
 
-> **In testing.** The daemon, the web app, the hooks and the MCP server are built and tested on fixture copies and with fake chat hosts; they have not yet run against a real Jah. The hooks and the MCP server come as samples, never installed from here.
+> **Tested so far** (2026-12-26): on fixture copies, and end to end on a migrated copy of a principal's Jah with a real Codex and a real Claude Code. The hooks and the MCP server come as samples: connecting a host is a step the principal takes (below).
 
 ## The rule
 
@@ -66,7 +66,7 @@ It prints a one-time link and opens it in the browser; the link sets the web app
 - rebuilds `current.yaml` from the record (keeping `seen`), refreshes every context's `items.yaml`, and watches the declared files;
 - writes `daemon.json` (`{port, pid, agent_token, started}`, mode 0600) to the machine folder, `env.machine_dir()`, never under `users/`.
 
-Kill it at any time and nothing is lost: every act is on disk before its answer, and the next start rebuilds from files. Ctrl-C or SIGTERM stops it cleanly and removes `daemon.json`.
+Kill it at any time and nothing is lost: every act is on disk before its answer, and the next start rebuilds from files. Ctrl-C or SIGTERM stops it cleanly and removes `daemon.json`. An open page says that Jah is not answering, keeps what the principal writes, and sends it when Jah is back. A restart needs the new link once, in the same browser. A file changed on disk while the daemon is off is kept, but makes no act.
 
 | Option | What it does |
 |--------|--------------|
@@ -78,7 +78,28 @@ Kill it at any time and nothing is lost: every act is on disk before its answer,
 | `--watch auto\|fsevents\|kqueue\|polling` | how files are watched (default: `JAH_WATCH_OBSERVER`, else `auto`: one recursive FSEvents watch on macOS, one watch per declared folder elsewhere) |
 | `--debounce S` | seconds the watcher waits after a change before writing its acts (default 2) |
 
-Inside `daemon/`: `app.py` (the app), `auth.py` (the credentials), `bus.py` (events), `world.py` (the worker thread every engine call runs on, and `record`: an act through `record_act`, then onto the bus), `watcher.py`, `routes_world.py` and `views.py` (the world routes, the tree and instance views), `ws.py` (`/ws`), `static.py` (the web app), `serve.py`; the session routes are `routes_sessions.py`.
+Inside `daemon/`: `app.py` (the app), `auth.py` (the credentials), `bus.py` (events), `world.py` (the worker thread every engine call runs on, and `record`: an act through `record_act`, then onto the bus), `watcher.py`, `routes_world.py` and `views.py` (the world routes, the tree and instance views), `ws.py` (`/ws`), `static.py` (the web app), `serve.py`; `routes_sessions.py` (the session routes), `sessions.py` (starting, running and stopping a session on its host) and `conversation.py` (what was said in a session, kept in the machine folder across restarts).
+
+## Connect a chat host
+
+By hand, into the Jah root's own config files. Merge each sample into a file that exists; never replace it, since `.mcp.json` and the settings may hold the principal's other servers and permissions. Nothing here touches `~/.claude` or `~/.codex`.
+
+| Host | File in the Jah root | Merge in |
+|------|----------------------|----------|
+| Claude Code | `.claude/settings.json`, `hooks` | `hooks/claude-settings.sample.json` |
+| Claude Code | `.mcp.json`, `mcpServers` | `mcp_server/mcp.sample.json` |
+| Codex | `.codex/hooks.json` | `hooks/codex-hooks.sample.json` |
+| Codex | `.codex/config.toml` | `mcp_server/codex-config.sample.toml`, with `<JAH_ROOT>` replaced |
+
+Then:
+
+- **Name the server's route** in `users/<id>/setup/connectors/routes.yaml` (service `jah`, one route per host: `.mcp.json#jah`, `.codex/config.toml#jah`), and run `check-connectors`.
+- **Let a session keep its thread:** the principal's session type needs the optional fields `host_thread` and `skills`, and their workflow type `skills`, as in `system/bootstrap/types/`. A migrated Jah does not get them by itself.
+- **The principal answers the host's own questions:** Claude Code asks to trust the folder and to use the `jah` server; Codex loads a project's `.codex/` only once the principal trusts the project, and asks to trust each hook (`/hooks`).
+- **Skills:** `python3 system/engines/cli.py export-skills` links the active skills into `.claude/skills/` and `.agents/skills/`.
+- **The channel** is for one Claude Code session at a time, started with the flag in `mcp_server/README.md`. Keep it out of `.mcp.json`.
+
+A session started from the interface runs `codex app-server` or `claude -p` in the Jah root. `JAH_CHAT_COMMAND_CODEX` and `JAH_CHAT_COMMAND_CLAUDE` name the commands when they are not on the `PATH`. `claude -p` cannot ask for permission, so what it may do is what `.claude/settings.json` allows; Codex's requests show in the session panel.
 
 ## Tests
 

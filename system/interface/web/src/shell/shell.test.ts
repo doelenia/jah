@@ -8,7 +8,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHttpApi } from '../api/http'
-import type { ShellApi } from '../api/types'
+import { ApiError, type ShellApi } from '../api/types'
 import { splitFrontmatter } from '../markdown/frontmatter'
 import { createMockDaemon, type MockDaemonOptions } from '../mock'
 import { isoWithOffset } from '../util/time'
@@ -77,6 +77,20 @@ describe('the screen', () => {
     expect(mock.state.acts).toHaveLength(50)
     expect(host.querySelector('.nav-now-item')!.getAttribute('data-address')).toBe('page.now-2026-12-22')
     expect(host.querySelector('.nav-item.is-active')!.getAttribute('data-address')).toBe('page.issue-0-thoughts')
+  })
+
+  it('writes an open for Now when this device has nothing on screen yet, so Jah knows what is shown', async () => {
+    const mock = createMockDaemon({ now: () => new Date('2026-12-22T18:00:00-03:00'), device: 'studio' })
+    const api = createHttpApi({ fetch: mock.fetch, WebSocket: mock.WebSocket, fileUrl: mock.fileUrl })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const n = mock.state.acts.length
+    const shell = mountShell(host, { api, now: mock.now, iso: (d) => isoWithOffset(d, -180), idleMs: 20, history: false, storage: null })
+    shells.push(shell)
+    await shell.ready
+    expect(shell.main.address).toBe('page.now-2026-12-22')
+    await until(() => mock.state.acts.length > n)
+    expect(mock.state.acts.slice(n).map((a) => [a.op, a.at, a.view])).toEqual([['open', 'page.now-2026-12-22', 'studio.main']])
   })
 
   it('opens Now from the navigator, writes open, and saves typing after a pause', async () => {
@@ -424,16 +438,66 @@ describe('the device', () => {
   it("names this browser's acts after the daemon's machine, from GET /api/current", async () => {
     const mock = createMockDaemon({ now: () => new Date('2026-12-22T18:00:00-03:00'), device: 'studio' })
     const api = createHttpApi({ fetch: mock.fetch, WebSocket: mock.WebSocket, fileUrl: mock.fileUrl })
+    // current.yaml's one device is `mac`; the daemon says `studio`.
+    expect(Object.keys(mock.state.current.views ?? {})).toEqual(['mac'])
     const host = document.createElement('div')
     document.body.append(host)
     const shell = mountShell(host, { api, now: mock.now, iso: (d) => isoWithOffset(d, -180), idleMs: 20, history: false, storage: null })
     shells.push(shell)
     await shell.ready
-    // current.yaml's one device is `mac`; the daemon says `studio`.
-    expect(Object.keys(mock.state.current.views ?? {})).toEqual(['mac'])
     expect(shell.device).toBe('studio')
     const n = mock.state.acts.length
     await shell.open('page.demo-notes')
     expect(mock.state.acts.slice(n).map((a) => [a.op, a.view, a.via])).toEqual([['open', 'studio.main', 'writer@studio']])
+  })
+})
+
+describe('when Jah goes away and comes back', () => {
+  it('says so, keeps what is written, and sends it by itself on the way back', async () => {
+    const mock = createMockDaemon({ now: () => new Date('2026-12-22T18:00:00-03:00') })
+    const base = createHttpApi({ fetch: mock.fetch, WebSocket: mock.WebSocket, fileUrl: mock.fileUrl })
+    let emit: Parameters<ShellApi['subscribe']>[0] = () => {}
+    let away: (() => Error) | null = null
+    const through = <A extends unknown[], R>(fn: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
+      if (away) throw away()
+      return fn(...args)
+    }
+    const api: ShellApi = {
+      ...base,
+      savePage: through(base.savePage),
+      current: through(base.current),
+      subscribe: (fn) => {
+        emit = fn
+        return base.subscribe(fn)
+      },
+    }
+    const host = document.createElement('div')
+    document.body.append(host)
+    const shell = mountShell(host, { api, device: 'mac', now: mock.now, iso: (d) => isoWithOffset(d, -180), idleMs: 20, history: false, storage: null })
+    shells.push(shell)
+    await shell.ready
+    const notice = host.querySelector<HTMLElement>('.shell-notice')!
+    const page = 'page.issue-0-thoughts'
+    const before = (await base.page(page)).markdown
+    expect(notice.hidden).toBe(true)
+
+    away = () => new TypeError('Failed to fetch')
+    emit({ type: 'connection', state: 'closed' })
+    const editor = editorIn(host)
+    editor.commands.insertContentAt(after(editor, 'trajectory'), ' kept')
+    await until(() => /not saved/.test(host.querySelector('[data-pane="main"] .pane-state')!.textContent ?? ''))
+    expect(notice.textContent).toBe('Jah is not answering; what you write waits here')
+    expect((await base.page(page)).markdown).toBe(before)
+
+    away = () => new ApiError(401, { error: 'no credential' })
+    emit({ type: 'connection', state: 'closed' })
+    await until(() => /open the link it printed/.test(notice.textContent ?? ''))
+
+    away = null
+    emit({ type: 'connection', state: 'open' })
+    await until(() => host.querySelector('[data-pane="main"] .pane-state')!.textContent === '')
+    expect((await base.page(page)).markdown).toContain('trajectory kept')
+    expect(notice.hidden).toBe(true)
+    expect(host.querySelector('[data-pane="main"] .ProseMirror')!.textContent).toContain('trajectory kept')
   })
 })

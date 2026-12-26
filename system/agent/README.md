@@ -32,6 +32,6 @@ Each agent spec has a matching engine under `system/engines/`:
 | `archive.md` | `engines/archive/` |
 | `connectors.md` | `engines/connectors/` |
 | `session_lifecycle.md` | `engines/session/` |
-| `interface.md` (being built) | `engines/activity/`, `engines/addresses/`, `engines/pages/`, `engines/interfaces/`, `engines/permissions/`; `system/interface/` |
+| `interface.md` | `engines/activity/`, `engines/addresses/`, `engines/pages/`, `engines/interfaces/`, `engines/permissions/`; `system/interface/` |
 
 Run engines via `python3 system/engines/cli.py <command>`. Every engine finds files through declarations (`engines/layout.py`); the docs say where things live for people.

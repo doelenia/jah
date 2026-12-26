@@ -35,7 +35,19 @@ After compilation, scan for gaps that would block or weaken the task. Run **acti
 
 **Do not ask when:** reasonable defaults exist; detail is session-only; proceed safely and note assumption in `trace.md`.
 
-## 2. Capture — classification
+## 2. Capture
+
+### Read activity first
+
+Jah learns from what the principal does, not only from what they say (`interface.md` §9). Before the session ends, read what they did while it ran:
+
+- `jah_activity`, or without the MCP server `python3 system/engines/cli.py activity --since <act id>`. The session's Recent Activity section holds the last 3 days up to the compile.
+- Look for what repeats: the same steps, the same shape of page, the same kind of suggestion rejected.
+- Offer what it points to at the level it needs (Approval boundaries): a workflow, an interface, a rule, a preference, a type patch. Cite the acts it rests on. On a page, use a suggestion with `evidence`.
+
+One look is not a pattern. If nothing repeats, capture nothing.
+
+### Classification
 
 Where a capture goes follows the placement rule (`storage_rules.md`): something an instance declares lives inside it; every other item goes to its type's home and names its context with `in` (none means personal, and for setup items, everywhere). A context declares no items, so a project's rule or workflow is not put inside the project: it goes to `setup/` with `in: [project.<name>]`.
 
@@ -46,6 +58,7 @@ Where a capture goes follows the placement rule (`storage_rules.md`): something 
 | Constraint | `users/<id>/setup/rules/` (`in` for a project's) |
 | Project background | `users/<id>/projects/<name>/context.md` |
 | Repeatable workflow | `users/<id>/setup/workflows/` (`in` for a project's), or `setup/types/<artifact>/workflows/` |
+| Reusable way of doing a kind of work (a correction the principal repeats about how work is done) | `users/<id>/setup/skills/<name>/` (`in` for a project's): patch the skill that covers it, or propose a new one; record whose way it is in `learned_from` (`setup/types/skill/README.md`) |
 | Reference material | `users/<id>/items/sources/` (catalog + `files/<context-slug>/`), or a source collection a designed part declares |
 | Curated wisdom (audited IP) | `users/<id>/items/knowledge/` (entry + `index.yaml`; see `knowledge_base.md`) |
 | Reusable schema | `setup/registry.yaml` + `users/<id>/setup/types/` (new = clear request; patch existing = auto) |
@@ -62,7 +75,7 @@ Flag protocol friction. Apply principal workarounds directly when safe. Offer sy
 |------------|---------|
 | After compilation | Gap-fill scan; start discovery log in `trace.md` |
 | During work | Capture signals; auto-update principal when target is existing instance/type |
-| Before session end | Complete evaluation reference checklist; check unpromoted audited IP for the knowledge base; summarize profile/system offers in `patch.md` |
+| Before session end | Read activity for what repeats; complete evaluation reference checklist; check unpromoted audited IP for the knowledge base; summarize profile/system offers in `patch.md` |
 
 ## Do not
 
@@ -77,6 +90,7 @@ Flag protocol friction. Apply principal workarounds directly when safe. Offer sy
 
 - `knowledge_base.md`
 - `discovery_protocol.md`
+- `interface.md` — activity, suggestions and the growth loop
 - `improvement_protocol.md`
 - `permission_model.md`
 - `principal_model.md`

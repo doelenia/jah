@@ -26,10 +26,13 @@ from pathlib import Path
 import yaml
 from aiohttp.test_utils import TestClient, TestServer
 
+from activity.current import record_act
 from activity.store import read_acts
 from chat.fakes import FAKE_CLAUDE, FAKE_CODEX, RECORDINGS, read_log
+from daemon import conversation
 from daemon import sessions as sessions_mod
 from daemon.app import create_app
+from daemon.routes_sessions import SESSIONS_KEY
 from fixtures import PRINCIPAL, selected_layout, use_root
 
 TOKEN = "agent-token-for-session-tests"
@@ -169,6 +172,22 @@ class SessionApiCase(unittest.IsolatedAsyncioTestCase):
 
     def acts(self, op: str, session_id: str) -> list:
         return [a for a in read_acts() if a.op == op and a.fields.get("session") == session_id]
+
+    @staticmethod
+    def spoken(events: list[dict]) -> list[str]:
+        """The conversation as lines: `principal: …`, `jah: …`, and the host's reply as `host: …`."""
+        out: list[str] = []
+        for event in events:
+            text = event["data"].get("text")
+            if event["kind"] == "message":
+                out.append(f"{event['data']['actor']}: {text}")
+            elif event["kind"] == "text":
+                if out and out[-1].startswith("host: ") and open_reply:
+                    out[-1] += text
+                else:
+                    out.append(f"host: {text}")
+            open_reply = event["kind"] == "text"
+        return out
 
     def session_folders(self) -> set[str]:
         return {p.name for p in (self.principal_root / "items" / "sessions").iterdir() if p.is_dir()}
@@ -454,6 +473,43 @@ class ChannelTest(SessionApiCase):
         self.assertEqual([(m.fields["after"], m.fields["attach"]) for m in messages],
                          [("Look at this.", ["page.demo-notes#^d1a2"])])
 
+    async def test_the_channels_reply_and_messages_from_elsewhere_are_events_once(self) -> None:
+        self.use_claude("claude_turn.json")
+        sid = (await self.start(host="claude-code", context="demo", prompt="Summarize the notes."))["session_id"]
+        await self.until(self.session_event(sid, "turn_end"))
+        channel = self.bus.attach_channel("claude-code")
+        delivered = self.bus.subscribe(channel=channel)
+        self.addCleanup(delivered.close)
+        await self.call("POST", f"/api/sessions/{sid}/messages", {"text": "Look at this."})
+        seen = await self.until(self.session_event(sid, "message"))
+        # Nothing runs under the daemon: the running Claude Code has it, and no turn_end will come.
+        self.assertEqual(seen[-1]["event"]["data"]["running"], False)
+        status, act = await self.call("POST", "/api/act", {"fields": {
+            "op": "message", "at": sid, "after": "Looked. *Two* things.", "via": "claude-code"}}, headers=AGENT)
+        self.assertEqual(status, 200, act)
+        seen = await self.until(self.session_event(sid, "message"))
+        self.assertEqual({k: seen[-1]["event"]["data"][k] for k in ("id", "actor", "via", "text")},
+                         {"id": act["id"], "actor": "jah", "via": "claude-code", "text": "Looked. *Two* things."})
+        _, state = await self.call("GET", f"/api/sessions/{sid}")
+        self.assertEqual(self.spoken(state["events"])[-2:], ["principal: Look at this.", "jah: Looked. *Two* things."])
+
+    async def test_a_message_comes_before_its_reply(self) -> None:
+        self.use_codex(loosen_first_turn("codex_turn.json", self.tmp))
+        sid = (await self.start(host="codex", context="demo", prompt="Summarize the notes."))["session_id"]
+        await self.until(self.session_event(sid, "turn_end"))
+        record = self.app[SESSIONS_KEY]._record
+
+        async def slow(fields: dict):  # the whole reply arrives while the act is being written
+            await asyncio.sleep(0.5)
+            return await record(fields)
+
+        with unittest.mock.patch.object(self.app[SESSIONS_KEY], "_record", slow):
+            await self.call("POST", f"/api/sessions/{sid}/messages", {"text": "And the tasks?"})
+        seen = await self.until(self.session_event(sid, "turn_end"))
+        kinds = [e["event"]["kind"] for e in seen if e["type"] == "session"]
+        self.assertEqual((kinds[0], kinds.count("message"), kinds[-1]), ("message", 1, "turn_end"))
+        self.assertTrue([e for e in seen if e["type"] == "session"][0]["event"]["data"]["running"])
+
     async def test_without_a_channel_claude_runs_again(self) -> None:
         self.use_claude("claude_turn.json")
         sid = (await self.start(host="claude-code", context="demo", prompt="Summarize the notes."))["session_id"]
@@ -464,6 +520,7 @@ class ChannelTest(SessionApiCase):
         runs = read_log(self.claude_log)
         self.assertEqual(len(runs), 2)
         self.assertEqual(runs[1]["stdin"], "And the tasks?")
+        self.assertEqual([run["jah_session"] for run in runs], [sid, sid], "each run knows its Jah session")
         self.assertIn("--resume", runs[1]["argv"])
 
 
@@ -480,14 +537,67 @@ class RestartTest(SessionApiCase):
         await self.open_app()
         status, state = await self.call("GET", f"/api/sessions/{sid}")
         self.assertEqual(status, 200, state)
-        self.assertEqual((state["host"], state["thread"], state["status"], state["events"]),
-                         ("codex", "thr_fake1", "idle", []))
+        self.assertEqual((state["host"], state["thread"], state["status"]), ("codex", "thr_fake1", "idle"))
         status, _ = await self.call("POST", f"/api/sessions/{sid}/messages", {"text": "Where were we?"})
         self.assertEqual(status, 202)
         seen = await self.until(self.session_event(sid, "turn_end"))
         self.assertIn("Back again.", [e["event"]["data"].get("text") for e in seen if e["type"] == "session"])
         log = read_log(self.codex_log)
         self.assertFalse([entry for entry in log if "mismatch" in entry], log)
+
+    async def test_the_conversation_is_there_after_a_restart_each_part_once(self) -> None:
+        self.use_codex(loosen_first_turn("codex_turn.json", self.tmp))
+        sid = (await self.start(host="codex", context="demo", prompt="Summarize the notes."))["session_id"]
+        await self.until(self.session_event(sid, "turn_end"))
+        await self.call("POST", f"/api/sessions/{sid}/messages", {"text": "And the tasks?"})
+        await self.until(self.session_event(sid, "turn_end"))
+        status, live = await self.call("GET", f"/api/sessions/{sid}")
+        await self.close_app()
+        # Written with the daemon off, through the engines, as `jah_act` does.
+        late = record_act({"actor": "jah", "via": "claude-code", "op": "message", "at": sid, "after": "While you were out."})
+
+        await self.open_app()
+        status, state = await self.call("GET", f"/api/sessions/{sid}")
+        self.assertEqual(status, 200, state)
+        self.assertEqual(self.spoken(state["events"]), self.spoken(live["events"]) + ["jah: While you were out."])
+        self.assertEqual([line for line in self.spoken(state["events"]) if line.startswith("principal")],
+                         ["principal: And the tasks?"])
+        self.assertIn("host: Two tasks.", self.spoken(state["events"]))
+        self.assertEqual(state["events"][-1]["data"]["id"], late.id)
+        self.assertEqual(self.instance(sid)["host_thread"], "thr_fake1")
+        kept = [p for p in Path(os.environ["JAH_STATE"]).rglob("sessions/*.jsonl")]
+        self.assertEqual([oct(p.stat().st_mode & 0o777) for p in kept], ["0o600"])
+        self.assertFalse(list(self.principal_root.rglob("*session.demo*.jsonl")), "never in the principal's tree")
+
+    async def test_a_turn_cut_by_a_kill_is_closed_as_interrupted(self) -> None:
+        self.use_codex(loosen_first_turn("codex_turn.json", self.tmp))
+        sid = (await self.start(host="codex", context="demo", prompt="Summarize the notes."))["session_id"]
+        await self.until(self.session_event(sid, "turn_end"))
+        await self.close_app()
+        path = conversation.transcript_path(sid)
+        conversation.append(path, {"kind": "text", "thread": "thr_fake1", "data": {"text": "Half a rep"}})
+        with path.open("a", encoding="utf-8") as fh:
+            fh.write('{"t": "2026-12-22T18:00')  # the line being written when it was killed
+        before = path.read_text(encoding="utf-8")
+        kinds = [json.loads(line)["kind"] for line in before.split("\n")[:-1]]
+        self.assertNotIn(("text", "text"), list(zip(kinds[:-1], kinds[1:-1])), "a finished reply is one line, not one for each piece")
+        for _ in range(2):  # the second restart finds it closed already
+            await self.open_app()
+            _, state = await self.call("GET", f"/api/sessions/{sid}")
+            await self.close_app()
+        self.assertEqual([(e["kind"], e["data"]) for e in state["events"]][-2:],
+                         [("text", {"text": "Half a rep"}), ("turn_end", {"status": "cut_short"})])
+        self.assertEqual(path.read_text(encoding="utf-8").count("cut_short"), 1, "closed once")
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertEqual([p.name for p in path.parent.iterdir()], [path.name])
+        await self.open_app()
+
+    async def test_messages_of_a_session_made_elsewhere_show_under_its_old_id_too(self) -> None:
+        sid = "session.demo.2026-12-22-001"
+        _, before = await self.call("GET", f"/api/sessions/{sid}")
+        recorded = [a.id for a in read_acts() if a.op == "message" and a.fields["at"] in (sid, "session.2026-12-22-001")]
+        self.assertTrue(recorded, "the fixture's record holds a message to this session under its old id")
+        self.assertEqual([e["data"]["id"] for e in before["events"]], recorded)
 
     async def test_a_session_no_host_ran_answers_without_host(self) -> None:
         status, state = await self.call("GET", "/api/sessions/session.demo.2026-12-22-001")

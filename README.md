@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.34** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.35** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.35 (2026-12-26)
+- The interface works end to end with a real Codex and a real Claude Code: the session panel keeps the whole conversation, every selection in a page has an address, a placement suggestion files its line; docs as built
+
 ### 0.8.34 (2026-12-26)
 - Matched Knowledge is short: summaries cut at about 1,200 characters, the session's own context first, other contexts' entries only when the goal names them
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.31 (2026-12-26)
 - Interface: the web app meets the daemon. Sessions load their state, selections and suggestions count characters as the engines do, links scroll to and mark their range, a directory shows its items, and a session started outside a project asks for its context.
-
-### 0.8.30 (2026-12-26)
-- Interface: Claude Code and Codex hear what the principal did. A prompt hook adds the activity note, a write hook marks Jah's own edits, and an MCP server offers `jah_activity`, `jah_act` and `jah_list_items`, with an optional Claude Code channel. Samples only; nothing is installed.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

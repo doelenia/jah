@@ -168,6 +168,21 @@ describe('session', () => {
     expect(boxes[0].querySelector('button')).toBeNull()
   })
 
+  it('shows the reason first and the whole command apart, and says what each tool did', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    const command = `python3 - <<'PY'\n${'x = 1\n'.repeat(400)}PY`
+    api.emit(ID, ev('tool', { name: 'commandExecution', detail: "/bin/zsh -lc 'sed -n\n1,20p notes.md'" }))
+    api.emit(ID, ev('approval_request', { request_id: 'req-1', description: `Run ${command}: May I save the notes?`, reason: 'May I save the notes?', command, cwd: '/tmp/jah' }))
+    expect(root.querySelector('.msg-tool')?.textContent).toBe('tool · sed -n 1,20p notes.md')
+    expect(root.querySelector<HTMLElement>('.msg-tool')?.title).toBe("commandExecution: /bin/zsh -lc 'sed -n\n1,20p notes.md'")
+    expect(root.querySelector('.approval-text')?.textContent).toBe('May I save the notes?')
+    expect(root.querySelector('.approval-command')?.textContent).toBe(command) // nothing of what would run is left out
+    expect(root.querySelector('.approval-where')?.textContent).toBe('in /tmp/jah')
+    await handle.destroy()
+  })
+
   it('lets an approval be tried again when the answer fails', async () => {
     const api = createWorldApi()
     const { root, handle } = open(api)
@@ -211,6 +226,36 @@ describe('session', () => {
     expect(error.querySelector('.approval-allow')).toBeNull()
   })
 
+  it('says each refused tool in a line, and offers Claude Code once, when the turn ends', async () => {
+    const api = createWorldApi()
+    api.setSession({ session_id: ID, host: 'claude-code', thread: 'abc', path: 'items/sessions/demo.2026-12-22-001', status: 'running', pending_approvals: [], events: [] })
+    const { root, handle } = open(api)
+    await handle.settled()
+    const refuse = (reason: string) => ev('error', { message: `Claude Code refused Bash: ${reason}`, refused: true, tool: 'Bash', reason })
+    api.emit(ID, refuse('Brace expansion'))
+    api.emit(ID, ev('text', { text: 'Another way, then.' }))
+    api.emit(ID, refuse('It changes folder'))
+    expect([...root.querySelectorAll('.msg-refused')].map((e) => e.textContent)).toEqual(['refused · Bash: Brace expansion', 'refused · Bash: It changes folder'])
+    expect(root.querySelector('.continue')).toBeNull()
+    api.emit(ID, ev('turn_end', { status: 'completed' }))
+    expect(root.querySelectorAll('.continue')).toHaveLength(1)
+    expect(root.querySelector('.msg-error-text')?.textContent).toBe('2 steps were refused: Claude Code cannot ask for permission here.')
+    api.emit(ID, ev('text', { text: 'Next turn.' }))
+    api.emit(ID, ev('turn_end', { status: 'completed' }))
+    expect(root.querySelectorAll('.continue')).toHaveLength(1)
+  })
+
+  it('names a file tool and its file, not the whole path', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.emit(ID, ev('tool', { name: 'Write', detail: '/Users/x/My Jah/users/x/items/sessions/demo.001/trace.md' }))
+    api.emit(ID, ev('tool', { name: 'Bash', detail: '/usr/local/bin/thing' }))
+    const lines = [...root.querySelectorAll<HTMLElement>('.msg-tool')]
+    expect(lines.map((e) => e.textContent)).toEqual(['tool · Write demo.001/trace.md', 'tool · /usr/local/bin/thing'])
+    expect(lines[0].title).toBe('Write: /Users/x/My Jah/users/x/items/sessions/demo.001/trace.md')
+  })
+
   it('does not offer Claude Code for a Codex error', async () => {
     const api = createWorldApi()
     const { root, handle } = open(api)
@@ -246,6 +291,87 @@ describe('session', () => {
     expect(root.querySelector('[data-request="req-old"] .approval-answer')?.textContent).toBe('answered')
     expect(root.querySelector('[data-request="req-open"] .approval-allow')).not.toBeNull()
     expect(root.dataset.status).toBe('running')
+  })
+
+  const said = (id: string, actor: 'principal' | 'jah', text: string, more: Record<string, unknown> = {}) =>
+    ev('message', { id, t: '2026-12-22T21:07:40+08:00', actor, via: actor === 'jah' ? 'claude-code' : 'writer@phone', text, ...more })
+  const log = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLElement>('.session-log > .msg')].map((m) => [
+      m.classList.contains('msg-principal') ? 'principal' : 'agent',
+      m.querySelector('.msg-body')?.textContent?.trim(),
+    ])
+
+  it('draws a channel’s reply and a message sent from elsewhere, each once', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.emit(ID, said('2026-12-22.30', 'principal', 'From my phone', { running: false }))
+    api.emit(ID, said('2026-12-22.31', 'jah', 'On it: **two** tasks.', { running: false }))
+    api.emit(ID, said('2026-12-22.31', 'jah', 'On it: **two** tasks.', { running: false }))
+    expect(log(root)).toEqual([
+      ['principal', 'From my phone'],
+      ['agent', 'On it: two tasks.'],
+    ])
+    const reply = root.querySelector('.msg-agent')!
+    expect(reply.querySelector('.msg-label')?.textContent).toBe('claude')
+    expect(reply.querySelector('strong')?.textContent).toBe('two')
+    expect(root.querySelector('.session-empty')).toBeNull()
+  })
+
+  it('takes the act of a message sent from here as the one it already drew, and is idle after a channel took it', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.sessions.message = async (id, text) => {
+      api.emit(id, said('2026-12-22.40', 'principal', text, { running: false }))
+    }
+    const say = async (text: string) => {
+      root.querySelector('textarea')!.value = text
+      root.querySelector('form')!.requestSubmit()
+      await handle.settled()
+    }
+    await say('Which tasks are open?')
+    expect(log(root)).toEqual([['principal', 'Which tasks are open?']])
+    expect(root.querySelector<HTMLElement>('.msg-principal')!.dataset.act).toBe('2026-12-22.40')
+    expect(root.dataset.status).toBe('idle')
+    // The same words again, from another device: another message.
+    api.emit(ID, said('2026-12-22.41', 'principal', 'Which tasks are open?', { running: true }))
+    expect(log(root)).toHaveLength(2)
+    expect(root.dataset.status).toBe('running')
+  })
+
+  it('draws the conversation from before a restart, in order, and says where a turn was cut short', async () => {
+    const api = createWorldApi()
+    api.setSession({
+      session_id: ID,
+      host: 'codex',
+      thread,
+      path: 'items/sessions/demo.2026-12-22-001',
+      status: 'idle',
+      pending_approvals: [],
+      events: [
+        ev('text', { text: 'Read the page.' }),
+        ev('turn_end'),
+        said('2026-12-22.50', 'principal', 'And the tasks?', { attach: ['page.demo-notes#^d1a2'], running: true }),
+        ev('text', { text: 'Two' }),
+        ev('turn_end', { status: 'cut_short' }),
+      ],
+    })
+    const { root, handle } = open(api)
+    await handle.settled()
+    expect(log(root)).toEqual([
+      ['agent', 'Read the page.'],
+      ['principal', 'And the tasks?'],
+      ['agent', 'Two'],
+    ])
+    // Each turn names who answers.
+    expect([...root.querySelectorAll('.msg-agent .msg-label')].map((l) => l.textContent)).toEqual(['codex', 'codex'])
+    expect(root.querySelector('.msg-attach a')?.getAttribute('href')).toBe('jah:page.demo-notes#^d1a2')
+    expect(root.querySelector('.msg-stopped')?.textContent).toBe('cut short: Jah stopped during this turn')
+    expect(root.dataset.status).toBe('idle')
+    // The act of an old message comes again on the socket: still once.
+    api.emit(ID, said('2026-12-22.50', 'principal', 'And the tasks?'))
+    expect(log(root)).toHaveLength(3)
   })
 
   it('works on an API without sessions.get, from live events only', async () => {

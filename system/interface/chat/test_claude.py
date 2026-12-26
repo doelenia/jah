@@ -54,6 +54,7 @@ class ClaudeRunnerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({e.thread for e in events}, {thread})
         self.assertEqual(texts(events), ["Reading ", "the notes.", " Done."])  # deltas, not the whole messages again
         self.assertEqual([e.data["name"] for e in events if e.kind == "tool"], ["Read"])
+        self.assertTrue([e.data.get("detail") for e in events if e.kind == "tool"][0], "says which file it read")
         self.assertEqual(events[-1].data, {"status": "completed", "session_id": thread})
 
         await runner.send(thread, "And the tasks?")

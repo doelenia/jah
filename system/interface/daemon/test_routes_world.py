@@ -13,6 +13,7 @@ import unittest
 import aiohttp
 import yaml
 
+from daemon import views
 from daemon.testkit import DaemonCase
 
 
@@ -46,6 +47,12 @@ class CredentialsTest(DaemonCase):
 
 
 class ReadingTest(DaemonCase):
+    async def test_a_type_kept_in_another_types_home_is_named_by_itself(self) -> None:
+        home = {"name": "Sessions", "content_type": "session"}
+        self.assertEqual(views._group_title(home, "session"), "Sessions")
+        self.assertEqual(views._group_title(home, "thinking_session"), "Thinking sessions")
+        self.assertEqual(views._group_title({}, "thinking-session"), "thinking-session")
+
     async def test_tree(self) -> None:
         tree = await self.ok(await self.agent("GET", "/api/tree"))
         self.assertEqual(tree["now"], "page.now-2026-12-22")

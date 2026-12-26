@@ -28,7 +28,7 @@ HOSTS = {"claude-desktop", "claude-code-cli", "claude-web", "cursor", "codex", "
 STATUSES = {"active", "dead", "planned"}
 
 # Config files a route's `config: "<file>#<server>"` may point at. `~` = $HOME.
-CONFIG_FILES = [".mcp.json", ".cursor/mcp.json", "~/.cursor/mcp.json"]
+CONFIG_FILES = [".mcp.json", ".cursor/mcp.json", "~/.cursor/mcp.json", ".codex/config.toml"]
 
 
 ROUTES_FILE = "routes.yaml"
@@ -56,14 +56,21 @@ def resolve_config(path_str: str) -> Path:
 
 
 def load_mcp_servers(path_str: str) -> set[str] | None:
+    """The MCP servers a config file names: `mcpServers` in JSON, `[mcp_servers.<name>]` in Codex's TOML."""
     path = resolve_config(path_str)
     if not path.is_file():
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
+        text = path.read_text(encoding="utf-8")
+        if path.suffix == ".toml":
+            import tomllib  # Python 3.11
+
+            servers = tomllib.loads(text).get("mcp_servers")
+        else:
+            servers = json.loads(text).get("mcpServers")
+    except (ImportError, ValueError):
         return None
-    return set((data.get("mcpServers") or {}).keys())
+    return set(servers or {})
 
 
 def check(principal: str) -> tuple[list[str], list[str], dict[str, Any]]:

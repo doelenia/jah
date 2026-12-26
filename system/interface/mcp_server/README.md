@@ -29,6 +29,10 @@ While the daemon runs, acts go through `POST /api/act` with the agent credential
 claude --mcp-config system/interface/mcp_server/channel.mcp.sample.json --dangerously-load-development-channels server:jah-channel
 ```
 
+- Started this way, Claude Code 2.1.358 prints "server:jah-channel · no MCP server configured with that name", although the channel works: a message sent from the session panel arrives. To check it, look for "Channel notifications registered" in Claude Code's log for the server (macOS: `~/Library/Caches/claude-cli-nodejs/<folder>/mcp-logs-jah-channel/`).
+- Claude Code asks before its first `reply`: `jah-channel` is a server of its own, so a rule that allows `mcp__jah` does not cover it. Until the principal answers in that window, the session panel shows no reply. The principal can allow it there for good, or add `mcp__jah-channel__reply` to `permissions.allow`.
+- The channel takes every message sent to a Claude Code session while it is open, whichever session the panel shows. That window has not read the session's earlier turns; the message carries its `session_id`.
+
 ## Samples (never installed from here)
 
 | File | For |

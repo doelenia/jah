@@ -2,7 +2,7 @@
 
 Chat host hooks that let Claude Code and Codex see what the principal does in Jah, and that mark an agent's file writes as Jah's. They call the engines (`system/engines/activity/`) and copy none of the protocol. Spec: `system/agent/interface.md` §4 and §6; the daemon routes they use: `system/interface/api.md`.
 
-Nothing here is installed from this folder. The samples are installed into a host's config by hand (dev-plan J14).
+Nothing here is installed from this folder. The samples are installed into a host's config by hand: `system/interface/README.md`, Connect a chat host.
 
 | File | Host event | What it does |
 |------|------------|--------------|

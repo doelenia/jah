@@ -65,6 +65,34 @@ class NoteTest(RootTestCase):
             self.assertEqual(text.count(f"- 2026-12-22.{n} "), 1, n)
         self.assertNotIn("2026-12-21.18 ", text.split("\n", 2)[2])
 
+    def test_a_selection_across_blocks_shows_its_words(self) -> None:
+        from pages.lib import read_page
+
+        page = "page.issue-0-thoughts"
+        path = note._page_file(page)
+        if path is None:
+            self.skipTest("the old layout has no page home")
+        body = read_page(path).body
+        start = body.index("Who the call")
+        end = body.index("conviction") + len("conviction")
+        cur.record_act({"actor": "principal", "via": "writer@mac", "op": "select", "at": f"{page}:{start}-{end}", "view": "mac.main"})
+        text, _ = note.render_note("claude-code", CAP)
+        line = next(l for l in text.splitlines() if l.startswith("- mac selection: "))
+        self.assertIn(f'{page}:{start}-{end} → "Who the call', line)
+        self.assertIn("conviction", line)
+
+    def test_a_selection_over_list_lines_leaves_their_ids_out(self) -> None:
+        from pages.lib import read_page
+
+        page = "page.issue-0-thoughts"
+        path = note._page_file(page)
+        if path is None:
+            self.skipTest("the old layout has no page home")
+        body = read_page(path).body
+        self.assertRegex(body, r" \^[a-z0-9]{4}\n", "the fixture page has a line with an id")
+        words = note._selected_text(f"{page}:0-{len(body)}", note._Lookup([], None))
+        self.assertNotRegex(words, r" \^[a-z0-9]{4}(\n|$)")
+
     def test_nothing_new_says_nothing(self) -> None:
         cur.advance_seen("claude-code", "2026-12-22.23")
         self.assertEqual(note.render_note("claude-code", CAP), ("", None))

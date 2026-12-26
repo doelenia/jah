@@ -1,6 +1,6 @@
 # Interface
 
-> **Being built.** Nothing in this file runs yet. It is the protocol the interface code is being built against, written before the code. The engines it names are stubs, and the commands it names answer "not built yet" with exit code 2 until their part lands. Until this note is removed, read this file as the contract the code must meet, not as a description of what works. The daemon's HTTP and WebSocket API is in `system/interface/api.md`. §1–§6 take over from the design draft `activity-spec.md`, which stays in its design session as history.
+The daemon's HTTP and WebSocket API is in `system/interface/api.md`; how to run it and connect a chat host is in `system/interface/README.md`. It runs only on the layout of `storage_rules.md`.
 
 ## Why it exists
 
@@ -26,7 +26,7 @@ Acts are items of the core type `act`. Their home is `users/<id>/items/activity/
 | `current.yaml` | The present: a cache rebuilt from the record (§5) |
 | `instance.yaml` | The directory's declaration: `content_type: act`, one day file per date |
 
-**`daemon.json` is not in the store.** The daemon writes it when it starts, in the machine folder `env.machine_dir()` (see Data root and time): `{port, pid, agent_token, started}`. It is not part of the record. It counts only while its `pid` is alive; a file whose process is gone means the daemon is off.
+**`daemon.json` is not in the store.** The daemon writes it when it starts, in the machine folder `env.machine_dir()` (see Data root and time): `{port, pid, agent_token, started}`. It is not part of the record. It counts only while its `pid` is alive; a file whose process is gone means the daemon is off. Beside it, `sessions.json` and `sessions/<session id>.jsonl` keep what a chat host said in each session the interface holds (`api.md`): a host's own words are not acts, so they stay out of the record.
 
 - **Nothing is rewritten or deleted.** Past lines never change. A correction is a new act.
 - **One writer at a time.** While the daemon runs, it is the only writer: the hooks, the MCP server and the CLI send their acts through its API (`api.md`), so the daemon stays the one writer.
@@ -135,7 +135,7 @@ watch_roots(principal: str | None = None) -> list[Path]
 | | `reject` | `ref`, `why` (optional) | leaves it |
 
 - `move` and `delete` name both an instance op and a content op. The address tells them apart: an address with a block (`#^k3f9`) or a range (`:120-148`) is content; any other is an instance. A block without an id is addressed by its range in the body: from the new body for `insert`, `edit` and `move`, from the old body for `delete`. Their required fields are the same in both groups.
-- `accept` applies the suggested act as written. The resulting change is recorded on the `accept` line, not as a separate act: `ref` names the suggestion, and the suggestion's `act` is what was applied.
+- `accept` applies the suggested act as written, with no separate act for the change: `ref` names the suggestion, and the suggestion's `act` is what was applied.
 - For `answer`, `ref` is the permission request's id as the chat host gave it.
 
 ### Who makes which op
@@ -190,7 +190,7 @@ PRINCIPAL_OPS   # accept, reject, answer
 - When an item in the `items` or `setup` homes changes, the watcher rebuilds the `items.yaml` of each context its `in` named before or after (`layout.refresh_items`).
 - A file is recorded as Jah's (`actor: jah`) when an agent's host reports the write through `POST /api/attribute` before or soon after the watcher sees it (`api.md`). Otherwise it is `external`.
 - A write the daemon made itself (a page saved from the writer, an accepted suggestion, a new session's folder) is recorded once, by the route that made it, not again by the watcher.
-- The watcher runs only inside the daemon. With the daemon off, a file changed outside any interface makes no act; the file itself stays the truth.
+- The watcher runs only inside the daemon. A file changed outside any interface while the daemon is off makes no act, then or at the next start; the file itself stays the truth.
 
 ## 5. The present: `current.yaml`
 
@@ -233,7 +233,7 @@ This `apply_act` updates the present. `pages.apply_act` (§8) applies an accepte
 
 - **Prompt hook** (`UserPromptSubmit`, in Claude Code and Codex). It reads `current.yaml` and the acts after `seen[<host>]`, and renders a short note within the host's cap: Claude Code 10,000 characters, Codex about 2,500 tokens. The note puts the current view and the selection, with its words, first, then the acts in time order, grouped by instance, cut to the cap, pointing to `jah_activity` for the rest. Then it moves `seen[<host>]` to the last act the note covers: through `POST /api/seen` when the daemon runs, otherwise directly. When nothing is new, it says nothing. Both hosts read the same output, `{"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "<note>"}}`; the hook never blocks a prompt.
 - **MCP `jah_activity(since?)`:** the same content, in full: the acts after `since`, or today's acts without it. It never moves `seen`.
-- **MCP `jah_act(fields)`:** makes an act. It is limited to `AGENT_OPS`, so a change to a page that Jah was not asked for goes in as a `suggest` (§7). A content op on a target where `requires_approval` is true is sent as a `suggest` of that change; on any other target an agent changes the file by writing it.
+- **MCP `jah_act(fields)`:** makes an act. It is limited to `AGENT_OPS`, so a change to a page that Jah was not asked for goes in as a `suggest` (§7). `session` is set from `JAH_SESSION`, which the interface gives each Claude Code run it starts. A content op on a target where `requires_approval` is true is sent as a `suggest` of that change; on any other target an agent changes the file by writing it.
 - **MCP `jah_list_items(context, type?)`:** what is linked to a context.
 - **`compile-context`:** a **Recent Activity** section, with the acts of the last 3 days (today and the two days before, by `env.now()`) on the context, its declared parts and its linked items, old ids and paths read through `moved.yaml`, rendered short; and a **Related Pages** section, with the pages and blocks whose `in` names that context. `--stdout` prints the compiled context without writing.
 
@@ -251,7 +251,7 @@ render_note(host: str, cap_chars: int) -> tuple[str, str | None]   # the note, a
 
 ### Acting on chat
 
-The interface can start a Jah session on a chat host, send it a message with the principal's selection attached, stop a turn and answer the host's permission requests. Each is an act (`start`, `message`, `stop`, `answer`), and the routes are in `api.md`. A message to a running Claude Code can go in through its channel instead of a new process.
+The interface can start a Jah session on a chat host, send it a message, stop a turn and answer the host's permission requests. Each is an act (`start`, `message`, `stop`, `answer`), and the routes are in `api.md`. A message may carry addresses (`attach`); the principal's selection reaches the host in the prompt note. A message to a running Claude Code can go in through its channel instead of a new process.
 
 ## 7. Suggestion by permission
 
@@ -263,6 +263,9 @@ The interface can start a Jah session on a chat host, send it a message with the
 
 Pages carry `requires_approval: true` on their type. So Jah writes in the margin, never in the principal's sentences, unless asked.
 
+- **Placing a page, or some of its lines,** is an `edit` of its `in`: `at: page.x#in`, `after` the whole new `in`, either `[project.y]` or `{project.y: [k3f9, ":37-72"]}`. Most of the principal's lines have no id, so a line may be named by its range in the body, as the note shows it. The act then keeps the line's words in `words`, and the line gets its id when the principal accepts. A suggestion writes nothing into a page.
+- **A suggested page change is checked when it is made** (`pages.suggest.ready`): `before` is filled in, or must match the page now; the contexts and blocks must exist. One that could never be accepted is refused, with what to correct.
+
 In code, `permissions/lib.py`:
 
 ```python
@@ -272,7 +275,7 @@ requires_approval(target: Path) -> bool
 It is true when `requires_approval: true` sits on the instance or along its type chain. A list there (as on session instances) names actions, not the content, and counts as false.
 
 - **Where suggestions live.** `open_suggestions` in `current.yaml` lists every `suggest` with no `accept` or `reject`. The interface draws them as chips in the margin beside the block they touch, at most three per view.
-- **Accepting.** `accept` comes only from the principal, through the UI credential. It applies the suggested act as written (`pages.apply_act` for a content act on a page) and records the change on the `accept` line. A suggestion already accepted or rejected cannot be accepted again.
+- **Accepting.** `accept` comes only from the principal, through the UI credential. It applies the suggested act as written (`pages.apply_act` for a content act on a page); the `accept` line names the suggestion, whose `act` is what was applied. If the page changed so that the act no longer fits, accepting says so and the suggestion stays open. A suggestion already accepted or rejected cannot be accepted again.
 - **The write check.** `check-write` on a target where `requires_approval` is true gives the advisory "lands as a suggestion unless the principal asked for this change".
 
 ## 8. Interfaces and actions
@@ -398,7 +401,7 @@ machine_dir(principal: str | None = None) -> Path   # honours JAH_STATE
 
 ## Commands
 
-Run via `python3 system/engines/cli.py <command>`. Until its part lands, each answers "not built yet" with exit code 2.
+Run via `python3 system/engines/cli.py <command>`.
 
 | Command | Module | What it does |
 |---------|--------|--------------|

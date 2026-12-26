@@ -329,7 +329,7 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
       case 'connection':
         if (e.state === 'closed') {
           disconnected = true
-          say('the daemon is not answering; changes wait here')
+          void sayWhy()
         } else if (disconnected) {
           disconnected = false
           say(null)
@@ -364,8 +364,24 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
     }
   }
 
+  /** Why nothing arrives: Jah is off, or it restarted and this browser has no sign-in for it yet. */
+  const sayWhy = async () => {
+    const off = 'Jah is not answering; what you write waits here'
+    if (notice.hidden) say(off)
+    let why = off
+    try {
+      await api.current()
+      why = 'connecting to Jah again'
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) why = 'Jah restarted: open the link it printed; what you write waits here'
+    }
+    if (disconnected) say(why)
+  }
+
   const resync = async () => {
     try {
+      // What was written while Jah was away goes first: a reload then sees it saved, or as a conflict.
+      await Promise.all([...savers.values()].map((s) => s.flush()))
       const [t, c] = await Promise.all([api.tree(), api.current()])
       tree = t
       current = c
@@ -431,7 +447,8 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
     const mainAddress = fromUrl || views.main || tree.now
     const tasks: Promise<void>[] = []
     fromHistory = true
-    tasks.push(open(mainAddress, 'main', { silent: !fromUrl || fromUrl === views.main }))
+    // Silent only when the record already has it on this screen: a first run shows Now, and Jah hears of it.
+    tasks.push(open(mainAddress, 'main', { silent: mainAddress === views.main }))
     fromHistory = false
     if (useHistory && !fromUrl) history.replaceState(null, '', `#/${encodeURIComponent(targetOf(mainAddress))}`)
     if (views.side) tasks.push(side.open(views.side, { silent: true }))

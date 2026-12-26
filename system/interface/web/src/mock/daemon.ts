@@ -652,6 +652,12 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
     publish({ type: 'session', session_id: s.session_id, event })
   }
 
+  /** A `message` act on a session, as an event of its conversation. */
+  const emitMessage = (s: SessionRecord, act: Act, running = s.status === 'running') => {
+    const attach = act.attach ? { attach: act.attach } : {}
+    emit(s, { kind: 'message', thread: s.thread, data: { id: act.id, t: act.t, actor: act.actor, via: act.via, text: act.after ?? '', ...attach, running } })
+  }
+
   const later = (s: SessionRecord, steps: (() => void)[]) => {
     steps.forEach((step, i) => s.steps.push(setTimeout(step, streamDelay * (i + 1))))
   }
@@ -727,7 +733,10 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       if (!(current.open_suggestions ?? []).includes(ref)) fail(409, `not an open suggestion: ${ref}`)
       if (op === 'accept') await applyToPage(suggestion!.act as Record<string, unknown>)
     }
-    return writeAct(actor, rest)
+    const written = writeAct(actor, rest)
+    const on = op === 'message' ? sessions.get(String(rest.at)) : undefined
+    if (on) emitMessage(on, written)
+    return written
   }
 
   const route = async (method: string, url: URL, body: unknown, cred: Credential): Promise<Response> => {
@@ -958,7 +967,8 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
         if (typeof b.text !== 'string' || !b.text.trim()) fail(400, 'missing text')
         const attach = Array.isArray(b.attach) ? (b.attach as string[]) : undefined
         if (s.status === 'running' && s.host === 'claude-code') fail(409, 'claude-code cannot take a message while a turn runs')
-        writeAct('principal', { via: `writer@${device}`, op: 'message', at: id, after: b.text, ...(attach ? { attach } : {}), session: id })
+        const written = writeAct('principal', { via: `writer@${device}`, op: 'message', at: id, after: b.text, ...(attach ? { attach } : {}), session: id })
+        emitMessage(s, written, true)
         if (s.status === 'running') later(s, [() => emit(s, { kind: 'text', thread: s.thread, data: { text: `(steered: ${b.text}) ` } })])
         else runTurn(s, String(b.text), false)
         return json(202, {})
@@ -967,7 +977,7 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
         s.steps.forEach(clearTimeout)
         s.steps = []
         writeAct('principal', { via: `writer@${device}`, op: 'stop', at: id, session: id })
-        if (s.status === 'running') endTurn(s, { stopped: true })
+        if (s.status === 'running') endTurn(s, { status: 'interrupted' })
         return json(202, {})
       }
       const requestId = decodeURIComponent(sm[3])
