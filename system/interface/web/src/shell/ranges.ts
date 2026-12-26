@@ -3,7 +3,9 @@
 // converts.
 //
 // - **Within a block** (`page.x#^k3f9:2-12`): offsets in the block's text as
-//   drawn: every text node inside the block's element, in document order.
+//   drawn: the text nodes of the block's own line (`lineOf`), in document
+//   order, and one character for each line break. Python counts the same way
+//   (`pages/drawn.py`); `system/tests/fixtures/drawn.json` holds shared cases.
 // - **Within the body** (`page.x:120-148`): offsets in the page's body, the
 //   file after its frontmatter, as `pages.lib` counts them. The DOM does not
 //   draw the body as written (markers, block ids and marks are gone), so the
@@ -60,6 +62,47 @@ function textNodes(root: Node, skip?: string): Text[] {
     out.push(n as Text)
   }
   return out
+}
+
+/** What draws a block's own words: a text node, or a line break inside the block. */
+type Piece = { node: Text | Element; text: string }
+
+/**
+ * The pieces of what `root` draws, in document order. A `<br>` is one
+ * character, unless it is the editor's own (`ProseMirror-trailingBreak`) or the
+ * text after it already starts with the line break (the reader writes both).
+ */
+function pieces(root: Node): Piece[] {
+  const out: Piece[] = []
+  const walker = document.createTreeWalker(root, 5 /* SHOW_ELEMENT | SHOW_TEXT */)
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n instanceof Text) out.push({ node: n, text: n.data })
+    else if (n instanceof Element && n.tagName === 'BR' && !n.classList.contains('ProseMirror-trailingBreak')) {
+      const after = n.nextSibling
+      if (!(after instanceof Text && after.data.startsWith('\n'))) out.push({ node: n, text: '\n' })
+    }
+  }
+  return out
+}
+
+/** What holds a block's own words, not those of the blocks inside it. */
+const LINE = 'p, h1, h2, h3, h4, h5, h6, pre'
+
+/**
+ * The element holding a block's own line: the block itself, or the first line
+ * inside a list item. Null where the block's text is more than one line drawn
+ * here: a callout (its own text is the icon, and the lines inside it are other
+ * blocks), and a later paragraph of a quote (the quote is one block).
+ */
+export function lineOf(block: Element): Element | null {
+  if (block.matches(LINE)) {
+    const quote = block.parentElement?.closest('blockquote')
+    return quote && block !== quote.firstElementChild ? null : block
+  }
+  if (block.matches('.callout')) return null
+  const line = block.querySelector(LINE)
+  if (!line || (block.tagName === 'LI' && line.closest('li') !== block)) return block
+  return line
 }
 
 /** The DOM point at UTF-16 offset `u` of the nodes' joined text. A start between two nodes goes to the next one. */
@@ -136,12 +179,12 @@ function wordsMask(body: string): Mask {
 
 // --- DOM → address
 
-/** Code points from the start of `el` to the DOM point (`node`, `offset`). */
+/** Code points from the start of `el` to the DOM point (`node`, `offset`), a line break counting as one. */
 export function cpOffset(el: Node, node: Node, offset: number): number {
   const range = document.createRange()
   range.selectNodeContents(el)
   range.setEnd(node, offset)
-  return cpLength(range.toString())
+  return cpLength(pieces(range.cloneContents()).map((p) => p.text).join(''))
 }
 
 /** The drawn body text of `root` before the DOM point (`node`, `offset`). */
@@ -186,9 +229,37 @@ export function bodyRangeOf(root: Element, range: Range, content: string): [numb
 
 /** A DOM range over code points `[start, end)` of a block's text as drawn. */
 export function blockRange(block: Element, start: number, end: number): Range | null {
-  const nodes = textNodes(block)
-  const text = nodes.map((t) => t.data).join('')
-  return rangeAt(nodes, toUtf16(text, start), toUtf16(text, Math.max(start, end)))
+  const parts = pieces(lineOf(block) ?? block)
+  const text = parts.map((p) => p.text).join('')
+  const from = toUtf16(text, start)
+  const to = toUtf16(text, Math.max(start, end))
+  const range = document.createRange()
+  let acc = 0
+  let begun = false
+  for (const { node, text: held } of parts) {
+    const next = acc + held.length
+    if (!begun && from < next) {
+      if (node instanceof Text) range.setStart(node, Math.max(0, from - acc))
+      else range.setStartBefore(node)
+      begun = true
+    }
+    if (begun && to <= next) {
+      if (node instanceof Text) range.setEnd(node, Math.max(0, to - acc))
+      else range.setEndAfter(node)
+      return range
+    }
+    acc = next
+  }
+  const last = parts[parts.length - 1]
+  if (!last) return null
+  if (last.node instanceof Text) {
+    if (!begun) range.setStart(last.node, last.node.data.length)
+    range.setEnd(last.node, last.node.data.length)
+  } else {
+    if (!begun) range.setStartAfter(last.node)
+    range.setEndAfter(last.node)
+  }
+  return range
 }
 
 /** A line of markdown as drawn: no indent, quote, marker, box, heading, id or marks. */

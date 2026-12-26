@@ -11,7 +11,6 @@ import dataclasses
 import importlib
 import inspect
 import unittest
-import unittest.mock
 from pathlib import Path
 
 from addresses.grammar import Address
@@ -155,14 +154,6 @@ class NamesTest(unittest.TestCase):
                     if inspect.isgenerator(result):
                         next(result)
                 self.assertIn("not built yet", str(ctx.exception))
-
-    def test_serve_is_not_built_yet(self) -> None:
-        from daemon import serve
-
-        if not still_a_stub(serve.main):
-            self.skipTest("serve.py is built (J10)")
-        with unittest.mock.patch("sys.stderr"):
-            self.assertEqual(serve.main(), 2)
 
 
 if __name__ == "__main__":

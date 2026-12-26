@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import env
 from activity.current import load_current
@@ -271,18 +272,50 @@ def _content(f: dict) -> str:
 
 
 def _selected_text(selection: str, lookup: "_Lookup") -> str | None:
-    """The selected characters, from the block's text as last recorded (None when the record lacks it)."""
+    """The selected words: from the page's file, else from the block's text as last recorded.
+
+    Ranges in a block count its text as drawn (`pages.drawn`). None when
+    neither has the words, or the page is sensitive.
+    """
     try:
         address = parse_address(selection)
     except ValueError:
         return None
-    if address.block is None or address.start is None or address.end is None:
+    if address.start is None or address.end is None:
         return None
-    block = Address(address.target, block=address.block)
-    text = lookup.block_text(block)
+    from pages.drawn import drawn_text, range_text
+
+    path = _page_file(address.target)
+    if path is not None:
+        import layout
+        from pages.lib import read_page
+
+        try:
+            return None if layout.is_sensitive(path) else range_text(read_page(path), address) or None
+        except (OSError, ValueError):
+            return None
+    if address.block is None:
+        return None
+    recorded = lookup.block_text(Address(address.target, block=address.block))
+    text = drawn_text(recorded) if recorded is not None else None
     if text is None or address.end > len(text):
         return None
     return text[address.start : address.end] or None
+
+
+def _page_file(target: str) -> "Path | None":
+    """The page's file in the page home, by its name alone: no id index, so it is quick at every prompt.
+
+    None on the old layout, which has no page home, and for a page kept
+    elsewhere or under another name.
+    """
+    import layout
+
+    if not target.startswith("page.") or "/" in target:
+        return None
+    home = layout.store_for("page")
+    path = home / f"{target.removeprefix('page.')}.md" if home is not None else None
+    return path if path is not None and path.is_file() else None
 
 
 # --- reading helpers ----------------------------------------------------------

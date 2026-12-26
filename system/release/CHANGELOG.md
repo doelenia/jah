@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.32] - 2026-12-26
+
+### Added
+
+- Interface: Jah gets the exact words the principal selected. A range in a block counts its text as drawn, on both sides, so bold text or a link before a selection no longer shifts it; the prompt note also shows the words selected in a block without an id. The docs describe the daemon as built.
+
+
 ## [0.8.31] - 2026-12-26
 
 ### Added

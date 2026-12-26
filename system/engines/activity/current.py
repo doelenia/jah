@@ -126,12 +126,14 @@ def current_lock(principal: str | None = None) -> Iterator[None]:
 
 
 def record_act(fields: dict, *, principal: str | None = None) -> Act:
-    """With the daemon off: append one act (`append_act`) and apply it to current.yaml.
+    """Append one act (`append_act`) and apply it to current.yaml, under `current_lock()`.
 
-    Both happen under `current_lock()`, so current.yaml sees acts in record
-    order even when several writers run at once. While the daemon runs, send
-    the act through its API instead (`POST /api/act`); the daemon keeps
-    current.yaml itself.
+    Both happen under the lock, so current.yaml sees acts in record order even
+    when several writers run at once. With the daemon off, the CLI, the hooks
+    and the MCP server call it directly. While the daemon runs they send the act
+    through its API (`POST /api/act`) instead, and the daemon calls `record_act`
+    for every act it writes (the watcher, the world routes, the session routes),
+    then sends `act` and `current` events (`daemon.world.World.record`).
     """
     with current_lock(principal):
         act = append_act(fields, principal=principal)

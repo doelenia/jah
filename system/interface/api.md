@@ -1,6 +1,6 @@
 # Daemon API
 
-> **Being built.** Nothing here runs yet. This is the contract the daemon, the web app, the hooks and the MCP server are being built against. Until the daemon lands, `python3 system/interface/daemon/serve.py` prints "not built yet" and exits with code 2, and every route below answers 501. Until this note is removed, read this file as what the code must do, not as what it does.
+> **In testing.** The daemon, the web app, the hooks and the MCP server are built and tested on fixture copies and with fake chat hosts. They have not yet run against a real Jah, a real Codex or a real Claude Code.
 
 The daemon (`jah serve`) is one local process. It watches the principal's declared files, writes acts, keeps `current.yaml`, serves the web app and this API, and drives chat sessions. It holds nothing that is not on disk: kill it at any time and nothing is lost; on start it rebuilds from files. It calls the engines and copies no protocol logic. The protocol itself (addresses, acts, `current.yaml`, suggestions, interfaces) is in `system/agent/interface.md`.
 
@@ -83,7 +83,8 @@ This stops Jah from answering its own requests through the bridge: an agent hold
 | 403 | the wrong credential for the route or the op; a changing browser request from another origin; a spent `/open` key; a file path outside the page's `files/` |
 | 404 | an unknown id, address, session or request |
 | 409 | a stale or null `base_hash` on an existing page (`{"error", "hash"}`, with the file's current hash); a suggestion already accepted or rejected; a message to a host that cannot take one now |
-| 501 | the route is not built yet |
+| 413 | a body too large: a JSON body over 32 MB, an upload over 64 MB |
+| 500 | the engines failed (`compile-context` for a new session included), or there is no Jah to serve (no `jah.yaml` under the data root) |
 | 502 | a chat host could not start or answer |
 
 ## World routes
@@ -108,7 +109,7 @@ type TreeNode = {
 ```
 
 - **`kind`:** `context` for an instance whose type has `role: context` (personal, a project, at any depth); `part` for what a context or part declares besides collections (its single fields and designed parts, such as `context.md` or `program/`); `collection` for a directory, or a group of items; `item` for anything inside a collection.
-- **Roots, in order:** `Now` first: the pages whose id starts with `page.now-`, newest first. Then the top-level contexts, personal first, then each project.
+- **Roots, in order:** `Now` first: the pages whose id starts with `page.now-`, newest first. Then the top-level contexts, personal first, then each project. Archived contexts are not roots.
 - **Under each context:** its declared fields and designed parts, in declaration order (a nested context appears, as `kind: "context"`, under the part that declares it); then its items, grouped by type. The groups are virtual: a group lists the items whose `in` names the context (for personal, the items with no `in` or with `personal.main`), and is not a folder of the context. One group per item type that has linked items. Now pages appear only under the `Now` root, never also in personal's group of pages.
 - **`in` is always a list of context ids:** for an item, its resolved membership (a page's map reduced to its keys; an item with no membership gives `["personal.main"]`); for a part or a collection, its owner's context; for a nested context, its nearest enclosing context (`[]` for a top-level one).
 - **Virtual nodes** (the `Now` root and the by-type groups) have `kind: "collection"` and `virtual: true`. The `Now` root: `address: "now"`, `title: "Now"`, `type: "type.page"`, the page home's `path`, `in: []`. A by-type group: `address: "<context id>/<type key>"` (`project.demo/session`), the home's name as `title`, `type` the type it groups (`type.session`), the home's `path` (`items/sessions`), `in` the context it is listed under. No instance stands behind a virtual node: the shell only folds it, and never sends its address to `/api/instance`.
@@ -129,7 +130,7 @@ InstanceView = {address, id, type, path, fields, content?, interface: {id, rende
 | `path` | from the principal root |
 | `fields` | the instance's fields: a page's frontmatter, otherwise its `instance.yaml` fields. An item's context is `fields.in` (an item with none belongs to `personal.main`); a client never guesses a context from `path` |
 | `content` | the text the instance holds, when it has one: a page's whole file (frontmatter included), a document's text |
-| `interface` | from `resolve_interface`: `id`, `renderer`, `options` when set, and `alternatives`, each `{id, renderer, options?}` |
+| `interface` | from `resolve_interface`: `id`, `renderer`, `options` when set, and `alternatives`, each `{id, renderer, options?}`. When none resolves: `{id: "", renderer: "fields", alternatives: []}` |
 | `items` | for a directory only: its items, each `{address, id?, title?, type?, path?, fields?}`, from declared structure (pages from their frontmatter) |
 | `item_fields` | for a directory only: the content type's `type.yaml` `fields`, which the collection uses for columns |
 | `actions` | from `actions_for`: each workflow as `{id, name, inputs?}`, `inputs` as the workflow declares them |
@@ -146,12 +147,13 @@ InstanceView = {address, id, type, path, fields, content?, interface: {id, rende
 
 - `path` is the path as the page writes it (`files/2026-12/9f2c1a.png`), relative to the page.
 - Only files under that page directory's `files/` are served. Anything else (`..`, an absolute path, a file beside the page) answers 403.
+- It is served with `X-Content-Type-Options: nosniff` and a sandboxing `Content-Security-Policy`, so an uploaded SVG or HTML file cannot run in the daemon's origin.
 
 **`GET /api/search?q=`** → `[{id, title, type, path}]`, from `search_ids(q)`, at most 20. An optional `limit` changes the cap. The writer's `[[` and the reader's `jah:` links use it.
 
 **Saving.** Only pages are saved (`PUT /api/page`), and only pages are created (`POST /api/pages`). In v1 a renderer's change to anything else is not saved: documents open read-only in the reader.
 
-**`GET /api/current`** → `current.yaml` as a JSON object (`interface.md` §5), plus `device`: the daemon machine's short name (not stored in `current.yaml`), so the browser can name its device.
+**`GET /api/current`** → `current.yaml` as a JSON object (`interface.md` §5), plus `device`: the daemon machine's short name (`serve.py --device`, else `JAH_DEVICE`, else the host name before its first dot, lower case; not stored in `current.yaml`), so the browser can name its device.
 
 **`GET /api/activity?since=`** → `[act, …]`: the acts after `since` (an act id, not included), oldest first, each as its record line. Without `since`, today's acts by `env.now()`. **`since` is a position, not a lookup:** it need not exist (`2026-12-21.999999` means "from 2026-12-22 on"), and an unknown `since` never answers 404.
 
@@ -169,6 +171,7 @@ InstanceView = {address, id, type, path, fields, content?, interface: {id, rende
 
 - It saves an existing page only; pages are created through `POST /api/pages`. An `id` with no page answers 404. A null `base_hash` on an existing page answers 409 with the current `hash`, like a stale one. Neither creates a page.
 - `markdown` is the whole file, frontmatter included (what `serializePage` returns). Its frontmatter `id` must equal `id`, or it answers 400.
+- The file is written as `markdown`, byte for byte, atomically.
 - `base_hash` is the `hash` the client last read. If the file changed since, it answers 409 with the current `hash`, and nothing is written.
 - The daemon writes the file and one act per changed block (`pages.diff_blocks`), `actor: principal`, `via: writer@<device>`. The watcher does not record the same write again. When the save changes the page's `in`, it rebuilds the `items.yaml` of each context added or removed (`layout.refresh_items`).
 - An optional `view` (`<device>.main`) names the pane and the device. Without it, the device is the daemon's machine name.
@@ -176,6 +179,7 @@ InstanceView = {address, id, type, path, fields, content?, interface: {id, rende
 **`POST /api/files`** (multipart: `page_id` and `file`) → `{path}`. UI only.
 
 - The file is stored in the page directory's `files/YYYY-MM/`, under a short random name with the upload's extension.
+- At most 64 MB (413 above). An extension that is not 1–10 letters or digits is stored as `.bin`.
 - `path` is relative to the page (`files/2026-12/9f2c1a.png`), ready for `![alt](path)` and `GET /api/file`.
 
 **`POST /api/act`** `{fields}` → the act, as written (with `id` and `t`).
@@ -186,7 +190,8 @@ InstanceView = {address, id, type, path, fields, content?, interface: {id, rende
   - `AGENT_OPS` from an agent;
   - `PRINCIPAL_OPS` from the UI only.
 - Content and instance ops do not come through here: they come from `PUT /api/page` and the watcher. Session ops come from the session routes.
-- `accept`: the daemon applies the suggestion's `act` (`pages.apply_act`) and writes the `accept` line. A `ref` that is not an open suggestion answers 409; an unknown one, 404.
+- `accept`: the daemon applies the suggestion's `act` (`pages.apply_act`) and writes the `accept` line. A `ref` that is not an open suggestion answers 409; an unknown one, 404. One that no longer applies (its `before` changed) answers 409: nothing is written, and the suggestion stays open.
+- From the UI, a missing `via` is `writer@<device>`.
 - `answer`: answer a running session through its approval route, which both reaches the host and writes the act. Here, `answer` answers 400.
 - An agent's `suggest` carries `at`, `act`, `why` and, when it has them, `evidence`.
 - Each written act goes out on `/ws` as an `act` event, and `current.yaml` as a `current` event.
@@ -206,24 +211,28 @@ InstanceView = {address, id, type, path, fields, content?, interface: {id, rende
 
 A session started here is a Jah session: a folder made by `new-session`, then `compile-context`, then a thread on a chat host. `host` is a key of `chat.RUNNERS`: `codex` or `claude-code`. All but `GET` are UI only.
 
-**`POST /api/sessions`** `{host, project?, workflow_id?, target?, prompt}` → `{session_id, thread}`
+**`POST /api/sessions`** `{host, context?, project?, workflow_id?, target?, prompt}` → `{session_id, thread}`
 
 | Field | Value |
 |-------|-------|
 | `host` | `codex` or `claude-code` |
-| `project` | the project's instance id (`project.ausna`). Required when the target is outside any project (Now, a personal page), since `new-session` needs one; otherwise the target's project, which is its `in`. The field stays `project` until J11 changes it to a context |
+| `context` | the context the session belongs to: a context id (`project.ausna`, `personal.main`), a project name or a path, as `new-session` takes it |
+| `project` | the older name for `context`, still accepted; used only when `context` is absent |
 | `workflow_id` | the workflow a button stands for (`workflow.…`), recorded on the session |
 | `target` | the address the session works on: the open instance, for a workflow button |
 | `prompt` | the first message |
 
+- The session's context is, in order: `context`; else `project`; else the first context in the target's `in` (a target that is itself a context is its own); else `personal.main`. So a session started from Now or a personal page goes to `personal.main`, unless the panel names a context.
+- The daemon makes the session as `new-session` does (in the sessions home, with `in: [<context>]`, `target` and `workflow_id`; the goal is the prompt's first line and `input.md` holds the whole prompt), runs `compile-context`, then starts a thread on the host in the Jah root. The host's first message is a short header naming the session folder and its `compiled_context.md`, then the prompt as written.
 - The answer: `session_id` and `thread`, the host's thread or session id, which is also kept in the session's `host_thread`. **`session_id` is always the session's instance id** (`session.jah.2026-12-23-004`), unique across Jah (`interface.md` §2). The web app treats it as opaque: it never reads a context, a date or a path out of it. In routes it is URL-encoded (`/api/sessions/session.jah.2026-12-23-004`).
-- It writes a `start` act (`at` the session id, `target`).
-- No `project` and a target outside any project: 400. An unknown project or workflow: 404. A host that cannot start: 502.
+- It writes a `start` act (`at` the session id, `target`, `session`) once the folder is made and compiled, before the host starts. The files it writes are its own: the watcher does not record them.
+- A missing or malformed field: 400. An unknown context, project, target or workflow: 404. An archived project: 409. `compile-context` failing: 500, with `session_id`. A host that is not installed here: 502, and nothing is made. A host that cannot start the thread: 502, with `session_id` (the folder exists).
 
 **`POST /api/sessions/{id}/messages`** `{text, attach?}` → 202 `{}`
 
 - `attach` is a list of addresses. The daemon sends each one with its text, so the host sees what the principal selected.
-- It writes a `message` act (`after` the text, `attach`).
+- A sensitive attachment goes by address only; its text is not sent.
+- It writes a `message` act (`after` the text, `attach`) once the host has the message (or the `deliver` event is out). A session with no thread on a host here answers 409.
 - While a turn runs, the message steers it (`Runner.steer`). A host that cannot steer answers 409.
 - For `host: claude-code` with a channel attached (`Bus.channels("claude-code")` is not empty), the message goes out as a `deliver` event to the newest channel instead of a new `claude -p` process.
 
@@ -232,7 +241,7 @@ A session started here is a Jah session: a folder made by `new-session`, then `c
 **`POST /api/sessions/{id}/approvals/{request_id}`** `{allow}` → 200 `{}`. UI only.
 
 - `allow` is `true` or `false`. The answer goes back to the host, and an `answer` act is written (`ref` the request id, `after` `allow` or `deny`).
-- An unknown request: 404. One already answered: 409.
+- An unknown request: 404. One already answered: 409. One whose turn has ended: 409.
 - Only Codex sends permission requests in v1. Claude Code sessions run under the principal's own Claude Code permission settings; a refused tool shows as an `error` event, and the panel says to continue in Claude Code.
 
 **`GET /api/sessions/{id}`** → the session's state:
@@ -240,7 +249,7 @@ A session started here is a Jah session: a folder made by `new-session`, then `c
 ```ts
 {
   session_id: string;
-  host: "codex" | "claude-code";
+  host: "codex" | "claude-code" | null;
   thread: string;
   path: string;                 // the session folder, from the principal root (items/sessions/jah.2026-12-23-004)
   target?: string;
@@ -251,6 +260,8 @@ A session started here is a Jah session: a folder made by `new-session`, then `c
 }
 ```
 
+`host` is `null` for a session no chat host has run on this machine. The daemon keeps each session's host and thread in `sessions.json` in the machine folder (`env.machine_dir()`), so after a restart a message resumes the thread.
+
 After a restart `events` starts empty; the panel then draws from the session folder and the session's `message` acts.
 
 ## WebSocket `/ws`
@@ -260,7 +271,7 @@ Two roles:
 - `/ws?role=ui`: the web app, with the UI cookie.
 - `/ws?role=channel&host=claude-code`: the MCP server running as a Claude Code channel, with the agent credential. The daemon registers it with `Bus.attach_channel` and removes it with `Bus.detach_channel` when it closes.
 
-Every frame is one JSON object. **Clients send nothing;** a frame from a client is ignored.
+Every frame is one JSON object. **Clients send nothing;** a frame from a client is ignored. A request without a WebSocket upgrade, or with another `role`, answers 400; the wrong credential for its role, 403.
 
 Server → client, on `role=ui`:
 
@@ -276,6 +287,8 @@ To the newest channel of that host only (`Bus.channels(host)[-1]`), on `role=cha
 | Event | When |
 |-------|------|
 | `{"type": "deliver", "host", "session_id", "text"}` | a message from the interface for the running Claude Code session |
+
+The channel answers with its `reply` tool: `POST /api/act` `{op: "message", at: <session_id>, after: <text>}` with the agent credential, published as an `act` event.
 
 Session event kinds and the keys their `data` always has (a host may add more):
 
@@ -297,7 +310,7 @@ The hooks, the MCP server and the CLI write through the engines directly, and th
 
 ```python
 # daemon/app.py
-create_app() -> aiohttp.web.Application   # the auth middleware, app["bus"], routes_world.setup(app), routes_sessions.setup(app)
+create_app(...) -> aiohttp.web.Application   # the auth middleware, app["bus"], app["world"], the world and session routes, then the web app
 
 # daemon/auth.py
 middleware              # finds the credential on each request
@@ -312,7 +325,14 @@ Bus.detach_channel(channel_id: str) -> None
 Bus.channels(host: str) -> list[str]      # newest last
 
 # daemon/routes_world.py, daemon/routes_sessions.py
-setup(app) -> None      # adds the routes above; each answers 501 until built
+setup(app) -> None      # adds the routes above
+
+# daemon/world.py
+World.record(fields) -> Act              # the daemon's one writer: record_act, then `act` and `current` events
+World.note_written(*paths) -> None       # files the daemon wrote itself, so the watcher does not record them
+
+# daemon/sessions.py
+SessionManager          # the session routes' work, on chat.get_runner
 
 # daemon/serve.py
 main()                  # run as python3 system/interface/daemon/serve.py
@@ -347,9 +367,10 @@ The web app lives in `system/interface/web/`. Its renderers draw an `InstanceVie
 
 - **Where renderers live:** `system/interface/web/src/renderers/<name>/`. The `renderer` field of an interface names one of them (the `interface` type's `type.yaml`).
 - **The shell builds no path:** it creates pages, today's Now included, with `POST /api/pages`; it takes an instance's context from `fields.in`, never from a pattern in its path; it treats `session_id` as opaque.
+- **Ranges:** the client writes and reads ranges in code points (`interface.md` §2), converting from the DOM's UTF-16 offsets. A block's range counts its text as drawn; a body range is joined to what is drawn by its text.
 - `src/renderers/types.ts`:
-  - `InstanceView = {address, id, type, path, fields, content?, interface: {id, renderer, options?, alternatives}, actions: {id, name, inputs?}[]}`
-  - `RendererApi = {search(q); upload(file, pageId) -> path; fileUrl(pageId, relPath) -> string; act(fields); sessions: {start(req), message(id, text, attach?), stop(id), answer(id, requestId, allow), subscribe(id, onEvent) -> unsubscribe}}`
+  - `InstanceView = {address, id, type, path, fields, content?, interface: {id, renderer, options?, alternatives}, actions: {id, name, inputs?}[], items?, item_fields?}` (`items` and `item_fields` for a directory only)
+  - `RendererApi = {search(q); upload(file, pageId) -> path; fileUrl(pageId, relPath) -> string; act(fields); sessions: {start(req), message(id, text, attach?), stop(id), answer(id, requestId, allow), subscribe(id, onEvent) -> unsubscribe, get?(id)}}`
   - `RendererProps = {view: InstanceView; api: RendererApi; onChange(content: string): void}`
   - `Renderer = {name: string; mount(el: HTMLElement, props: RendererProps): {update(view: InstanceView): void; destroy(): void}}`
 - `src/renderers/index.ts`: `renderers: Record<string, Renderer>`, registering `writer`, `reader`, `collection`, `fields`, `session`.
@@ -368,6 +389,7 @@ How `RendererApi` maps onto this API:
 | `sessions.message(id, text, attach?)` | `POST /api/sessions/{id}/messages` |
 | `sessions.stop(id)` | `POST /api/sessions/{id}/stop` |
 | `sessions.answer(id, requestId, allow)` | `POST /api/sessions/{id}/approvals/{request_id}` |
+| `sessions.get(id)` | `GET /api/sessions/{id}` |
 | `sessions.subscribe(id, onEvent) -> unsubscribe` | `session` events on `/ws?role=ui` for that `session_id` |
 
 A renderer's `onChange(content)` gives the page's whole markdown; the shell saves it with `PUT /api/page`. A new page is made first with `POST /api/pages`, which is the shell's route, not the renderers'.

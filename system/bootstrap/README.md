@@ -12,7 +12,7 @@ Each seed mirrors the folder it becomes. Where it goes is read from the declarat
 | `personal.seed/` | `personal/` | The personal context: `instance.yaml`, `profile.md`, `documents/` (sensitive) |
 | `projects.seed/` | `projects/` | The projects directory, empty |
 | `items.seed/` | `items/` | One home per item type: `sessions/`, `tasks/`, `pages/`, `sources/`, `issues/`, `knowledge/`, `activity/` |
-| `setup.seed/` | `setup/` | `interfaces/`, `workflows/`, `rules/` (with the type-coherence rule), `preferences/`, `connectors/`, `moved.yaml`, `migrations/` |
+| `setup.seed/` | `setup/` | `interfaces/`, `workflows/`, `skills/`, `rules/` (with the type-coherence rule), `preferences/`, `connectors/`, `moved.yaml`, `migrations/` |
 | `registry.seed.yaml` | `setup/registry.yaml` | Starter registry; entry paths are relative to `setup/` |
 | `types/` | `setup/types/` | Starter type packages; `base`, `document`, `page`, `directory` and `session` carry the starter interfaces |
 

@@ -29,7 +29,7 @@ users/<id>/
   personal/           instance.yaml, profile.md, documents/ (sensitivity: high), items.yaml (generated)
   projects/           instance.yaml (no projects yet)
   items/              instance.yaml; sessions/, tasks/, pages/, sources/, issues/, knowledge/, activity/ — each with its instance.yaml
-  setup/              instance.yaml, registry.yaml, types/ (the starter type packages), interfaces/, workflows/,
+  setup/              instance.yaml, registry.yaml, types/ (the starter type packages), interfaces/, workflows/, skills/,
                       rules/ (the type-coherence rule), preferences/, connectors/, moved.yaml, migrations/
 ```
 

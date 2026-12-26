@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.31** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.32** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.32 (2026-12-26)
+- Interface: Jah gets the exact words the principal selected. A range in a block counts its text as drawn, on both sides, so bold text or a link before a selection no longer shifts it; the prompt note also shows the words selected in a block without an id. The docs describe the daemon as built.
+
 ### 0.8.31 (2026-12-26)
 - Interface: the web app meets the daemon. Sessions load their state, selections and suggestions count characters as the engines do, links scroll to and mark their range, a directory shows its items, and a session started outside a project asks for its context.
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.28 (2026-12-26)
 - Sessions read what the principal just did: `compile-context` gains Recent Activity, Related Pages, Resolved Skills and Available Skills, and `--stdout`; `validate-structure` checks page folders; `check-write` says when a change lands as a suggestion.
-
-### 0.8.27 (2026-12-26)
-- Interface: sessions from the daemon. Start, message, stop and approve a Jah session on Codex or Claude Code through `/api/sessions`; `create_session` is importable, and `new-session` takes optional `--target`, `--host-thread` and `--task-id`.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

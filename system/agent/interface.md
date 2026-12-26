@@ -62,7 +62,7 @@ page.issue-0-thoughts#^k3f9:14-58
 - **target:** an instance id when the thing has one (`page.issue-0-thoughts`, `context.ausna`, `session.jah.2026-12-22-002`); otherwise a path from the principal root (`projects/jah/design/README.md`). A path that moved resolves through `setup/moved.yaml`.
 - **block-id:** four characters `[a-z0-9]`, written at the end of the block's line in the file (`^k3f9`). A block earns an id only when something points at it: a link, an `in`, a suggestion.
 - **field-name:** a field of the instance (`#in`, `#title`).
-- **range:** character offsets, 0-based, end exclusive: within the block when a block is given, otherwise within the body. Offsets count Unicode code points, not UTF-16 units (they differ after an emoji such as 💡); the web client converts.
+- **range:** character offsets, 0-based, end exclusive: within the block when a block is given, otherwise within the body. Offsets count Unicode code points, not UTF-16 units (they differ after an emoji such as 💡); the web client converts. **Within a block, they count its text as drawn:** marks, code ticks, link targets, images and backslashes are left out, and a line break counts as one. So `^k3f9:2-3` names `b` in `a **b** c`. Within the body, they count the file's own characters. `pages.drawn.range_text(page, address)` gives the words an address names.
 - **Sessions are addressed by their id**, which is unique across Jah: `session.<slug>.<YYYY-MM-DD>-<NNN>`, where `<slug>` is the folder name of the context the session was born in (`session.jah.2026-12-23-004`; folder `items/sessions/jah.2026-12-23-004/`). What Jah writes (the `session` field of an act, `session_id` in the API) is that id. Before 1.0.0 (the old layout), session ids repeated across projects, so sessions were addressed by their path; `migrate-storage` gives every session its unique id.
 - A selection is an address. A suggestion points at an address. An act changes what an address holds.
 
@@ -176,7 +176,7 @@ PRINCIPAL_OPS   # accept, reject, answer
 | Looking | one `view` per visit of at least 5 s, written when the pane leaves the instance |
 | Selecting | one `select` if it lasts 3 s, or if a chat turn starts while it is current |
 | A file changed outside any interface | acts from the watcher's diff, `actor: external`, `via: file`: by block for pages, by file otherwise |
-| An agent writing a file | the same, attributed `actor: jah`, `via: <host>`, `session` when a host hook reports the write (Claude Code `PostToolUse`; Codex to check) |
+| An agent writing a file | the same, attributed `actor: jah`, `via: <host>`, `session` when a host hook reports the write (`PostToolUse`: Claude Code's `Write`, `Edit`, `MultiEdit` and `NotebookEdit`; Codex's `apply_patch`) |
 | A change Jah proposes on a `requires_approval` instance | `suggest`, unless the principal asked for that change in words (§7) |
 
 **The record stays small without deleting anything.** Typing is one act per block per pause, not one per keystroke. A look is one `view` per visit. A selection becomes an act only if it lasts or a chat turn follows it.
@@ -184,8 +184,12 @@ PRINCIPAL_OPS   # accept, reject, answer
 **The watcher.** The daemon watches `watch_roots()` and records acts only for files that `tracked_file` knows: pages, declared document fields, `instance.yaml`. Everything else is ignored (derived files such as `items.yaml` included), and the activity store, hidden folders, `node_modules`, `.next`, `.venv` and `.git` are never watched.
 
 - A changed page is diffed block by block with `pages.diff_blocks`. Any other file is recorded by file, as `diff` or `summary`.
+- How it watches: on macOS, one recursive FSEvents watch of the principal root, filtered by path before anything else (a pruned name anywhere, the activity store, or a file not directly in a declared folder drops the event); with any other observer, one watch per declared folder, without recursion. `JAH_WATCH_OBSERVER` (`auto`, `fsevents`, `kqueue`, `polling`) chooses. When a folder or an `instance.yaml` appears, disappears or changes, it reads `watch_roots()` again.
+- A change waits 2 seconds after its last event, then is compared with what the watcher last saw of the file. The daemon takes that baseline at start, in the background. It keeps a file's text up to 256 KB (1 MB for a page); a larger file is compared by size and modification time, and a change to it is recorded as a `summary`.
+- A file gone is a `delete` at its address (`before`: its path); a file gone and one come with the same id at once is a `move` (`before`, `after`: the paths). A new `instance.yaml` is a `create` whose `after` is its fields; another new file is a `create` with its `diff`.
+- When an item in the `items` or `setup` homes changes, the watcher rebuilds the `items.yaml` of each context its `in` named before or after (`layout.refresh_items`).
 - A file is recorded as Jah's (`actor: jah`) when an agent's host reports the write through `POST /api/attribute` before or soon after the watcher sees it (`api.md`). Otherwise it is `external`.
-- A write the daemon made itself (a page saved from the writer, an accepted suggestion) is recorded once, by the route that made it, not again by the watcher.
+- A write the daemon made itself (a page saved from the writer, an accepted suggestion, a new session's folder) is recorded once, by the route that made it, not again by the watcher.
 - The watcher runs only inside the daemon. With the daemon off, a file changed outside any interface makes no act; the file itself stays the truth.
 
 ## 5. The present: `current.yaml`
@@ -227,10 +231,11 @@ This `apply_act` updates the present. `pages.apply_act` (§8) applies an accepte
 
 ## 6. Reading activity
 
-- **Prompt hook** (`UserPromptSubmit`, in Claude Code and Codex). It reads `current.yaml` and the acts after `seen[<host>]`, and renders a short note within the host's cap: Claude Code 10,000 characters, Codex about 2,500 tokens. The note puts the current view and selection first, then the acts in time order, grouped by instance, cut to the cap, pointing to `jah_activity` for the rest. Then it moves `seen[<host>]` to the last act the note covers: through `POST /api/seen` when the daemon runs, otherwise directly. When nothing is new, it says nothing.
-- **MCP `jah_activity(since?)`:** the same content, in full.
-- **MCP `jah_act(fields)`:** makes an act. It is limited to `AGENT_OPS`, so a change to a page that Jah was not asked for goes in as a `suggest` (§7).
-- **`compile-context`:** a **Recent activity** section, with the acts of the last 3 days (by `env.now()`) on the instances and pages of the session's context, rendered short; and a **Related pages** section, with the pages and blocks whose `in` names that context.
+- **Prompt hook** (`UserPromptSubmit`, in Claude Code and Codex). It reads `current.yaml` and the acts after `seen[<host>]`, and renders a short note within the host's cap: Claude Code 10,000 characters, Codex about 2,500 tokens. The note puts the current view and the selection, with its words, first, then the acts in time order, grouped by instance, cut to the cap, pointing to `jah_activity` for the rest. Then it moves `seen[<host>]` to the last act the note covers: through `POST /api/seen` when the daemon runs, otherwise directly. When nothing is new, it says nothing. Both hosts read the same output, `{"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "<note>"}}`; the hook never blocks a prompt.
+- **MCP `jah_activity(since?)`:** the same content, in full: the acts after `since`, or today's acts without it. It never moves `seen`.
+- **MCP `jah_act(fields)`:** makes an act. It is limited to `AGENT_OPS`, so a change to a page that Jah was not asked for goes in as a `suggest` (§7). A content op on a target where `requires_approval` is true is sent as a `suggest` of that change; on any other target an agent changes the file by writing it.
+- **MCP `jah_list_items(context, type?)`:** what is linked to a context.
+- **`compile-context`:** a **Recent Activity** section, with the acts of the last 3 days (today and the two days before, by `env.now()`) on the context, its declared parts and its linked items, old ids and paths read through `moved.yaml`, rendered short; and a **Related Pages** section, with the pages and blocks whose `in` names that context. `--stdout` prints the compiled context without writing.
 
 In code, `activity/note.py`:
 

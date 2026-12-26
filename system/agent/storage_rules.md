@@ -71,12 +71,13 @@ users/<id>/
     workflows/              content_type workflow  catalog index.md
     rules/                  content_type rule      <group>/<name>.yaml
     preferences/            content_type preference
+    skills/                 content_type skill     <name>/ (SKILL.md, check.md, instance.yaml); optional
     connectors/             plain storage
     moved.yaml              old path → new path; old id → new id (directory ids only)
     migrations/             one manifest per migration
 ```
 
-- The `items` and `setup` instances have ids `items.<principal>` and `setup.<principal>`; their directory fields have ids `directory.<field>.items` and `directory.<field>.setup`. Every field above is required, so a new principal and a migrated one have each one, empty if need be, with its `instance.yaml`.
+- The `items` and `setup` instances have ids `items.<principal>` and `setup.<principal>`; their directory fields have ids `directory.<field>.items` and `directory.<field>.setup`. Every field above is required, except `skills` (a principal with no skills may have no folder; `init_jah.py` and the migration create it empty), so a new principal and a migrated one have each one, empty if need be, with its `instance.yaml`.
 - `moved.yaml` and `migrations/` are declared fields of `setup` (plain storage).
 - **Machine state** lives outside the repo (which may sit in a synced folder): `env.machine_dir()` = `$JAH_STATE/<principal>-<hash>/` when `JAH_STATE` is set, else `~/.jah/<principal>-<hash>/`, where `<hash>` is the first 8 hex digits of the SHA-256 of the resolved Jah root. The daemon's `daemon.json` lives there, never in the user folder.
 - **`system_version`** on `users/<id>/instance.yaml` is the `system/release/VERSION` that wrote the layout (`init_jah.py` or `migrate-storage`).

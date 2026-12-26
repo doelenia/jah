@@ -751,22 +751,17 @@ def address_text(address: str) -> str | None:
         return ""
     if path.suffix != ".md":
         return None
-    from pages.lib import find_block, read_page
+    from pages.drawn import range_text
+    from pages.lib import read_page
 
     try:
-        page = read_page(path)
+        text = range_text(read_page(path), parsed)
     except Exception:
         return None
-    text = page.body
-    if parsed.block:
-        block = find_block(page, parsed.block)
-        if block is None:
-            return None
-        text = block.text
-    elif parsed.start is None:
-        text = page.body.strip()
-    if parsed.start is not None and parsed.end is not None:
-        text = text[parsed.start: parsed.end]
+    if text is None:
+        return None
+    if parsed.block is None and parsed.start is None:
+        text = text.strip()
     if len(text) > ATTACH_TEXT_MAX:
         text = text[: ATTACH_TEXT_MAX - 1] + "…"
     return text

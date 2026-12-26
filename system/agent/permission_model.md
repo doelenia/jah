@@ -42,6 +42,8 @@ Jah has no ethical permission class. Agent disapproval is not a reason to refuse
 python3 system/engines/cli.py check-write <session-path> --target <path>
 ```
 
+`check-write` also gives the advisory "lands as a suggestion unless the principal asked for this change" for a target where `requires_approval` is true (every page; `interface.md` § Suggestion by permission).
+
 ## Principal auto-update (L3)
 
 Agents may **update existing principal instances and type definitions without asking**, including:

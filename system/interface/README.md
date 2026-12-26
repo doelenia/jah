@@ -2,7 +2,7 @@
 
 Human-facing Jah surfaces: the local daemon, the web app the principal writes in, and the bridges that let chat hosts (Claude Code, Codex) see and act on what the principal is doing.
 
-> **Being built.** The daemon's world side runs (see "Run the daemon"): watching, acts, `current.yaml`, the world API, the web app and `/ws`. The session routes, the MCP server and the hooks are still being added; until they land, those routes answer 501 and those commands do not exist yet.
+> **In testing.** The daemon, the web app, the hooks and the MCP server are built and tested on fixture copies and with fake chat hosts; they have not yet run against a real Jah. The hooks and the MCP server come as samples, never installed from here.
 
 ## The rule
 
@@ -17,8 +17,8 @@ Agent guidance stays in `system/agent/`. The protocol this layer follows is `sys
 | Path | What it is |
 |------|------------|
 | `daemon/` | `jah serve`: one local process on `127.0.0.1`. Watches the principal's declared files, writes acts, keeps `current.yaml`, serves the web app, the world and session API, and `/ws`. Writes `daemon.json` in the machine folder (`env.machine_dir()`), outside the repo. Run as `python3 system/interface/daemon/serve.py` |
-| `mcp_server/` | The MCP server, over stdio: `jah_activity` and `jah_act` for Claude Code and Codex; with `--channel`, a Claude Code channel that receives messages from the interface |
-| `hooks/` | Chat host hooks: `UserPromptSubmit` adds a note of the principal's recent activity at each prompt; Claude Code's `PostToolUse` attributes Jah's file writes. Sample configs, never installed from here |
+| `mcp_server/` | The MCP server, over stdio: `jah_activity`, `jah_act` and `jah_list_items` for Claude Code and Codex; with `--channel`, a Claude Code channel that receives messages from the interface |
+| `hooks/` | Chat host hooks: `UserPromptSubmit` adds a note of the principal's recent activity at each prompt; `PostToolUse` attributes Jah's file writes. Sample configs, never installed from here |
 | `chat/` | Runners that hold a chat: `codex app-server` and `claude -p --resume`, behind one `Runner` interface |
 | `web/` | The web app (TypeScript, Vite, Vitest; no UI framework): the shell, the renderers in `src/renderers/<name>/` (`writer`, `reader`, `collection`, `fields`, `session`), and the page format in `src/markdown/` |
 | `api.md` | The daemon's routes, credentials and events |
