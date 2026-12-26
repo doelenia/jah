@@ -218,6 +218,9 @@ export function createHttpApi(options: HttpApiOptions = {}): ShellApi {
           if (e.type === 'session' && e.session_id === id) onEvent(e.event)
         })
       },
+      get(id: string) {
+        return call<SessionState>('GET', `/api/sessions/${encodeURIComponent(id)}`)
+      },
     },
 
     // --- the shell's routes
@@ -250,6 +253,7 @@ export function createHttpApi(options: HttpApiOptions = {}): ShellApi {
       return call<Act[]>('GET', `/api/activity${query({ since })}`)
     },
     session(id: string) {
+      // Kept for the shell; the renderers reach the same route as `sessions.get`.
       return call<SessionState>('GET', `/api/sessions/${encodeURIComponent(id)}`)
     },
     subscribe,

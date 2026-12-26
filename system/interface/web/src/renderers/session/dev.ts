@@ -14,6 +14,7 @@ codex.setSession({
   session_id: ID,
   host: 'codex',
   thread: 'thr_demo_0001',
+  path: 'items/sessions/demo.2026-12-22-001',
   status: 'idle',
   pending_approvals: [],
   events: [
@@ -23,7 +24,7 @@ codex.setSession({
   ],
 })
 const claude = createWorldApi({ latency: 60 })
-claude.setSession({ session_id: ID, host: 'claude-code', thread: '5d0c9a5e-2f1b-4a8e-9b3c-claude', status: 'idle', pending_approvals: [], events: [] })
+claude.setSession({ session_id: ID, host: 'claude-code', thread: '5d0c9a5e-2f1b-4a8e-9b3c-claude', path: 'items/sessions/demo.2026-12-22-001', status: 'idle', pending_approvals: [], events: [] })
 
 const view = codex.views[ID]
 const cases: DevCase[] = [

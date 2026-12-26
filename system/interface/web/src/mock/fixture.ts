@@ -12,7 +12,9 @@
 //   `session.<slug>.<YYYY-MM-DD>-<NNN>`, kept in `items/sessions/<slug>.<date>-<NNN>/`.
 //
 // Left out, because the shell does not use them: rules, knowledge, connectors,
-// the demo issue, `items.yaml` (derived), the registry and the types.
+// the demo issue, `items.yaml` (derived) and the registry. Of the types, only
+// the `type.yaml` of each content type a directory here holds
+// (`fixture/types/`, copied from the fixture), for a directory's `item_fields`.
 //
 // Beyond the fixture (mock only): the personal workflow is `workflow.personal.place_blocks`,
 // a page workflow, so that Now has a button and the shell's "which project?"
@@ -143,14 +145,14 @@ export const SESSIONS = [
     path: 'items/sessions/demo.2026-12-22-001',
     target: 'page.demo-notes#^d1a2',
     workflow_id: 'workflow.demo.expand_page',
-    project: 'project.demo',
+    context: 'project.demo',
   },
   {
     session_id: 'session.club.2026-12-20-001',
     host: 'claude-code' as const,
     thread: 'thr_club_0001',
     path: 'items/sessions/club.2026-12-20-001',
-    project: 'project.club',
+    context: 'project.club',
   },
 ]
 
@@ -203,6 +205,22 @@ export const HOMES: { type: string; id: string; title: string; path: string }[] 
   { type: 'workflow', id: 'directory.workflows.setup', title: 'Workflows', path: 'setup/workflows' },
   { type: 'preference', id: 'directory.preferences.setup', title: 'Preferences', path: 'setup/preferences' },
 ]
+
+/** The content types' `type.yaml` (`fixture/types/<type key>.yaml`), by file name. */
+const TYPE_FILES = import.meta.glob<string>('./fixture/types/*.yaml', { query: '?raw', import: 'default', eager: true })
+
+/**
+ * Each content type's `fields`, as its `type.yaml` declares them, by type key
+ * (`task`): what a directory's `InstanceView` gives as `item_fields`. `source`
+ * is not registered in the fixture, so the readings have none.
+ */
+export const TYPE_FIELDS: Record<string, Record<string, Record<string, unknown>>> = Object.fromEntries(
+  Object.entries(TYPE_FILES).map(([name, text]) => {
+    const key = name.replace(/^.*\/|\.yaml$/g, '')
+    const doc = (parse(text) ?? {}) as { fields?: Record<string, Record<string, unknown>> }
+    return [key, doc.fields ?? {}]
+  }),
+)
 
 /** The record's day files, one per day as in the activity home, by file name. */
 const DAYS = import.meta.glob<string>('./fixture/activity/*.jsonl', { query: '?raw', import: 'default', eager: true })

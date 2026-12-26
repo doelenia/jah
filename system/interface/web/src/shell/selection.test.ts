@@ -3,6 +3,7 @@
 // otherwise offsets in the page body, found by the selected text.
 
 import { afterEach, describe, expect, it } from 'vitest'
+import { EMOJI_PAGE, PY, emojiDom, selectText } from './emoji-page'
 import { selectionAddress } from './selection'
 
 const content = '---\nid: page.issue-0-thoughts\n---\n\n# Who the call is for\n\n- Thesis\n  - a trajectory, not a description ^k3f9\n'
@@ -58,5 +59,33 @@ describe('selectionAddress', () => {
     outside.textContent = 'elsewhere'
     document.body.append(outside)
     expect(selectionAddress(root, select(outside.firstChild!, 0, outside.firstChild!, 4), { target: 'page.x', content })).toBeNull()
+  })
+})
+
+describe('selectionAddress counts code points, as pages.lib does', () => {
+  const target = { target: 'page.emoji', content: EMOJI_PAGE }
+
+  it('an emoji before a selection in a block: the same range as Python', () => {
+    const root = emojiDom()
+    // UTF-16 would say 5-15.
+    expect(selectionAddress(root, selectText(root, 'trajectory'), target)).toBe(`page.emoji#^k3f9:${PY.k3f9Trajectory.join('-')}`)
+  })
+
+  it('the reader marks its blocks data-block: read the same way', () => {
+    const root = emojiDom('data-block')
+    expect(selectionAddress(root, selectText(root, 'trajectory'), target)).toBe(`page.emoji#^k3f9:${PY.k3f9Trajectory.join('-')}`)
+  })
+
+  it('emojis before a selection in the body: the same range as Python', () => {
+    const root = emojiDom()
+    // UTF-16 would say 73-78.
+    expect(selectionAddress(root, selectText(root, 'ahead'), target)).toBe(`page.emoji:${PY.bodyAhead.join('-')}`)
+  })
+
+  it('a word that is also inside syntax, and twice on screen: the occurrence selected', () => {
+    const root = emojiDom()
+    // "call" first appears in the body inside `[!callout]`, which is never drawn.
+    expect(selectionAddress(root, selectText(root, 'call', 0), target)).toBe(`page.emoji:${PY.bodyCallHeading.join('-')}`)
+    expect(selectionAddress(root, selectText(root, 'call', 1), target)).toBe(`page.emoji:${PY.bodyCallLast.join('-')}`)
   })
 })

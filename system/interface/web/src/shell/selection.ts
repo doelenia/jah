@@ -1,10 +1,12 @@
 // A selection in a pane, as an address (`interface.md` §2): `<target>#^<block>:<start>-<end>`
 // when it lies in one block that has an id, with offsets in the block's text as
 // drawn; otherwise `<target>:<start>-<end>`, with offsets in the page's body,
-// found by the selected text. Null when it cannot be named (collapsed, outside
-// the pane, in the title, or text the body does not hold as written).
+// found by the selected text (the same occurrence as on screen). Offsets count
+// code points, as `pages.lib` does, not the DOM's UTF-16 units (`./ranges`).
+// Null when it cannot be named (collapsed, outside the pane, in the title, or
+// text the body does not hold as written).
 
-import { splitFrontmatter } from '../markdown/frontmatter'
+import { BLOCK_WITH_ID, blockIdOf, bodyRangeOf, cpOffset } from './ranges'
 
 export type SelectionTarget = {
   /** The instance id, or the path when there is none. */
@@ -13,16 +15,9 @@ export type SelectionTarget = {
   content?: string
 }
 
-function textOffset(block: Element, node: Node, offset: number): number {
-  const range = document.createRange()
-  range.selectNodeContents(block)
-  range.setEnd(node, offset)
-  return range.toString().length
-}
-
 function blockOf(node: Node | null, root: Element): Element | null {
   const el = node instanceof Element ? node : node?.parentElement ?? null
-  const block = el?.closest('[data-block-id]') ?? null
+  const block = el?.closest(BLOCK_WITH_ID) ?? null
   return block && root.contains(block) ? block : null
 }
 
@@ -31,27 +26,25 @@ export function selectionAddress(root: Element, sel: Selection | null, target: S
   const range = sel.getRangeAt(0)
   if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return null
   const startEl = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement
-  if (startEl?.closest('.writer-title, [data-no-select-act]')) return null
+  if (startEl?.closest('.writer-title, .reader-title, [data-no-select-act]')) return null
   const text = range.toString()
   if (!text.trim()) return null
 
   const a = blockOf(range.startContainer, root)
   const b = blockOf(range.endContainer, root)
   if (a && a === b) {
-    const id = a.getAttribute('data-block-id')
+    const id = blockIdOf(a)
     // A list item's own line only: an item nested inside it is another block.
     const itemOf = (n: Node) => (n instanceof Element ? n : n.parentElement)?.closest('li') ?? null
     const insideNested = a.tagName === 'LI' && (itemOf(range.startContainer) !== a || itemOf(range.endContainer) !== a)
     if (id && !insideNested) {
-      const start = textOffset(a, range.startContainer, range.startOffset)
-      const end = textOffset(a, range.endContainer, range.endOffset)
+      const start = cpOffset(a, range.startContainer, range.startOffset)
+      const end = cpOffset(a, range.endContainer, range.endOffset)
       if (end > start) return `${target.target}#^${id}:${start}-${end}`
     }
   }
 
   if (target.content === undefined) return null
-  const body = splitFrontmatter(target.content).body
-  const at = body.indexOf(text)
-  if (at < 0) return null
-  return `${target.target}:${at}-${at + text.length}`
+  const found = bodyRangeOf(root, range, target.content)
+  return found ? `${target.target}:${found[0]}-${found[1]}` : null
 }

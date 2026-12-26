@@ -8,8 +8,12 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHttpApi } from '../api/http'
+import type { ShellApi } from '../api/types'
+import { splitFrontmatter } from '../markdown/frontmatter'
 import { createMockDaemon, type MockDaemonOptions } from '../mock'
 import { isoWithOffset } from '../util/time'
+import { EMOJI_PAGE, PY, fakeHighlights, selectText } from './emoji-page'
+import { selectionAddress } from './selection'
 import { mountShell, actIdBefore, deviceFrom, type Shell } from './shell'
 
 type PmNode = { isText: boolean; text?: string }
@@ -149,7 +153,7 @@ describe('chips', () => {
 })
 
 describe('sessions from a workflow button', () => {
-  it('from Now: asks for the project, defaulting to the most recent, and opens the session on the side', async () => {
+  it('from Now: asks for the context, defaulting to the most recent project, and opens the session on the side', async () => {
     const { shell, mock, host } = await boot()
     await shell.open('page.now-2026-12-22')
     const button = host.querySelector<HTMLButtonElement>('[data-pane="main"] [data-action="workflow.personal.place_blocks"]')!
@@ -157,37 +161,37 @@ describe('sessions from a workflow button', () => {
     button.click()
     await until(() => !!host.querySelector('[data-pane="side"] .session-form'))
     const form = host.querySelector<HTMLFormElement>('[data-pane="side"] .session-form')!
-    const project = form.querySelector<HTMLSelectElement>('select[name="project"]')!
-    // Every project, the nested one too.
-    expect([...project.options].map((o) => o.value)).toEqual(['project.demo', 'project.club'])
-    expect(project.value).toBe('project.demo')
+    const context = form.querySelector<HTMLSelectElement>('select[name="context"]')!
+    // Personal, then every project, the nested one too.
+    expect([...context.options].map((o) => o.value)).toEqual(['personal.main', 'project.demo', 'project.club'])
+    expect(context.value).toBe('project.demo')
     form.querySelector<HTMLButtonElement>('[data-host="claude-code"]')!.click()
     form.querySelector<HTMLButtonElement>('button[type="submit"]')!.click()
     await until(() => shell.side.address === 'session.demo.2026-12-22-002' && !!shell.side.view)
-    expect(mock.state.sessions.get('session.demo.2026-12-22-002')).toMatchObject({ host: 'claude-code', project: 'project.demo', target: 'page.now-2026-12-22', workflow_id: 'workflow.personal.place_blocks' })
+    expect(mock.state.sessions.get('session.demo.2026-12-22-002')).toMatchObject({ host: 'claude-code', context: 'project.demo', target: 'page.now-2026-12-22', workflow_id: 'workflow.personal.place_blocks' })
     expect(host.querySelector('[data-pane="side"] .pane-content')!.getAttribute('data-renderer')).toBe('session')
     const ops = mock.state.acts.slice(50).map((a) => `${a.op} ${a.at}`)
     expect(ops).toEqual(['open page.now-2026-12-22', 'close context.demo', 'start session.demo.2026-12-22-002', 'open session.demo.2026-12-22-002'])
   })
 
-  it("takes the project from the page's in, a nested project included: no project question", async () => {
+  it("takes the context from the page's in, a nested project included: no context question", async () => {
     const { shell, api, mock, host } = await boot()
     const page = await api.createPage({ title: 'Club agenda', in: ['project.club'] })
     await shell.open(page.id)
     host.querySelector<HTMLButtonElement>('[data-pane="main"] [data-action="workflow.personal.place_blocks"]')!.click()
     await until(() => !!host.querySelector('[data-pane="side"] .session-form'))
-    expect(host.querySelector('[data-pane="side"] select[name="project"]')).toBeNull()
+    expect(host.querySelector('[data-pane="side"] select[name="context"]')).toBeNull()
     host.querySelector<HTMLButtonElement>('[data-pane="side"] button[type="submit"]')!.click()
     await until(() => shell.side.address === 'session.club.2026-12-22-001')
-    expect(mock.state.sessions.get('session.club.2026-12-22-001')).toMatchObject({ project: 'project.club', target: page.id })
+    expect(mock.state.sessions.get('session.club.2026-12-22-001')).toMatchObject({ context: 'project.club', target: page.id })
   })
 
-  it('inside a project: no project question', async () => {
+  it('inside a project: no context question', async () => {
     const { shell, host } = await boot()
     await shell.open('page.demo-notes')
     host.querySelector<HTMLButtonElement>('[data-action="workflow.demo.expand_page"]')!.click()
     await until(() => !!host.querySelector('[data-pane="side"] .session-form'))
-    expect(host.querySelector('[data-pane="side"] select[name="project"]')).toBeNull()
+    expect(host.querySelector('[data-pane="side"] select[name="context"]')).toBeNull()
   })
 })
 
@@ -221,6 +225,42 @@ describe('the navigator', () => {
     host.querySelector<HTMLButtonElement>('.nav-item[data-address="session.demo.2026-12-22-001"]')!.click()
     await until(() => shell.side.view?.id === 'session.demo.2026-12-22-001')
     expect(shell.main.address).toBe('page.issue-0-thoughts')
+  })
+
+  it("the session panel shows its host and status, from sessions.get (the view's fields do not say)", async () => {
+    const { shell, host, api } = await boot()
+    const asked: string[] = []
+    const get = api.sessions.get
+    api.sessions.get = (id) => {
+      asked.push(id)
+      return get(id)
+    }
+    const meta = () => host.querySelector('[data-pane="side"] .session-meta')?.textContent ?? ''
+    await shell.open('session.demo.2026-12-22-001', 'side')
+    expect(shell.side.view!.fields.host).toBeUndefined()
+    await until(() => meta().startsWith('codex'))
+    expect(meta()).toBe('codex · idle · session.demo.2026-12-22-001')
+    expect(asked).toEqual(['session.demo.2026-12-22-001'])
+    await shell.open('session.club.2026-12-20-001', 'side')
+    await until(() => meta().startsWith('claude'))
+    expect(host.querySelector('[data-pane="side"] .jah-session')!.getAttribute('data-host')).toBe('claude-code')
+  })
+
+  it('a directory opens as a table of its items, with columns from item_fields', async () => {
+    const { shell, host } = await boot()
+    await shell.open('directory.tasks.items')
+    const table = () => host.querySelector('[data-pane="main"] .collection-table')
+    await until(() => !!table())
+    expect(host.querySelector('[data-pane="main"] .jah-collection')!.getAttribute('data-layout')).toBe('table')
+    const heads = [...table()!.querySelectorAll('th button')].map((b) => b.getAttribute('data-sort'))
+    // status, priority, scope, in, session: the declared scalars; description is kept in its own file.
+    expect(heads).toEqual(['title', 'status', 'priority', 'scope', 'in', 'session'])
+    const rows = [...table()!.querySelectorAll('tbody tr')]
+    expect(rows.map((r) => r.getAttribute('data-address'))).toEqual(['task.demo.collect_feedback', 'task.demo.walk_demo'])
+    expect(rows[1].querySelector('[data-field="status"]')!.textContent).toBe('in_progress')
+    // An item opens on a click, as any jah: link.
+    rows[1].querySelector<HTMLAnchorElement>('a.collection-item')!.click()
+    await until(() => shell.main.view?.id === 'task.demo.walk_demo')
   })
 })
 
@@ -260,6 +300,91 @@ describe('following', () => {
   })
 })
 
+describe('ranges in code points', () => {
+  /** A page whose emojis make UTF-16 offsets and code points differ (`emoji-page.ts`). */
+  async function emojiPage(api: ShellApi): Promise<string> {
+    const made = await api.createPage({ title: 'Emoji' })
+    expect(made.id).toBe('page.emoji')
+    const file = await api.page(made.id)
+    await api.savePage(made.id, splitFrontmatter(file.markdown).head + splitFrontmatter(EMOJI_PAGE).body, file.hash)
+    return made.id
+  }
+
+  /** Where scrollIntoView was called. */
+  function scrolls(): { seen: Element[]; restore(): void } {
+    const proto = HTMLElement.prototype as { scrollIntoView?: (arg?: unknown) => void }
+    const before = proto.scrollIntoView
+    const seen: Element[] = []
+    proto.scrollIntoView = function (this: Element) {
+      seen.push(this)
+    }
+    return {
+      seen,
+      restore() {
+        proto.scrollIntoView = before
+      },
+    }
+  }
+
+  it('opening an address with a range scrolls to it and marks it: in a block, then in the body', async () => {
+    const fake = fakeHighlights()
+    const scroll = scrolls()
+    try {
+      const { shell, api, mock, host } = await boot()
+      const id = await emojiPage(api)
+      const n = mock.state.acts.length
+      await shell.open(`${id}#^k3f9:${PY.k3f9Trajectory.join('-')}`)
+      expect(fake.marks.get('jah-target-main')!.map((r) => r.toString())).toEqual(['trajectory'])
+      expect(scroll.seen.at(-1)!.getAttribute('data-block-id')).toBe('k3f9')
+      // The pane shows the page; the open act names the page, not the range.
+      expect(opsSince(mock, n)).toEqual(['open page.emoji'])
+      // Already open: only the scroll and the mark move.
+      await shell.open(`${id}:${PY.bodyAhead.join('-')}`)
+      expect(fake.marks.get('jah-target-main')!.map((r) => r.toString())).toEqual(['ahead'])
+      expect(scroll.seen.at(-1)!.textContent).toContain('Thesis 🚀 ahead')
+      expect(opsSince(mock, n)).toEqual(['open page.emoji'])
+      // Another instance clears the mark.
+      await shell.open('page.demo-notes')
+      expect(fake.marks.has('jah-target-main')).toBe(false)
+      expect(host.querySelector('[data-pane="main"] .ProseMirror')).not.toBeNull()
+    } finally {
+      scroll.restore()
+      fake.restore()
+    }
+  })
+
+  it('follows a jah: link with a range, and what Jah opens at a range', async () => {
+    const fake = fakeHighlights()
+    try {
+      const { shell, api, mock, host } = await boot()
+      const id = await emojiPage(api)
+      const root = host.querySelector('[data-pane="main"] .jah-writer')!
+      root.dispatchEvent(new CustomEvent('jah:open', { bubbles: true, detail: { href: `jah:${id}:${PY.bodyCallLast.join('-')}`, id, block: null } }))
+      await until(() => shell.main.view?.id === id && fake.marks.has('jah-target-main'))
+      const [call] = fake.marks.get('jah-target-main')!
+      expect(call.toString()).toBe('call')
+      expect(call.startContainer.parentElement!.closest('li')!.textContent).toBe('the call again')
+      await mock.agent.act({ via: 'claude-code', op: 'open', at: `${id}#^k3f9:4-14`, view: 'mac.side' })
+      await until(() => shell.side.view?.id === id && fake.marks.has('jah-target-side'))
+      expect(fake.marks.get('jah-target-side')!.map((r) => r.toString())).toEqual(['trajectory'])
+    } finally {
+      fake.restore()
+    }
+  })
+
+  it('a selection in the writer after emojis is named in code points, as pages.lib counts', async () => {
+    const { shell, api, host } = await boot()
+    const id = await emojiPage(api)
+    await shell.open(id)
+    const content = host.querySelector('[data-pane="main"] .pane-content')!
+    const target = { target: id, content: shell.main.view!.content }
+    expect(selectionAddress(content, selectText(content, 'trajectory'), target)).toBe(`${id}#^k3f9:${PY.k3f9Trajectory.join('-')}`)
+    expect(selectionAddress(content, selectText(content, 'ahead'), target)).toBe(`${id}:${PY.bodyAhead.join('-')}`)
+    expect(selectionAddress(content, selectText(content, 'call', 1), target)).toBe(`${id}:${PY.bodyCallLast.join('-')}`)
+    document.getSelection()!.removeAllRanges()
+  })
+})
+
 describe('Now that does not exist yet', () => {
   it('opens empty and is created by the first save', async () => {
     const { shell, mock, host } = await boot({ now: () => new Date('2026-12-23T09:30:00-03:00') })
@@ -285,5 +410,30 @@ describe('helpers', () => {
 
   it('deviceFrom: the one device current.yaml knows', () => {
     expect(deviceFrom({ views: { mac: {} } }, null)).toBe('mac')
+  })
+
+  it("deviceFrom: the daemon's device before the guesses, after what was set by hand", () => {
+    expect(deviceFrom({ device: 'studio', views: { mac: {} } }, null)).toBe('studio')
+    expect(deviceFrom({ device: 'studio' }, null)).toBe('studio')
+    expect(deviceFrom({ device: 'studio' }, { getItem: (k) => (k === 'jah.device' ? 'laptop' : null) })).toBe('laptop')
+    expect(deviceFrom({ device: 'my mac!' }, null)).toBe('my-mac-')
+  })
+})
+
+describe('the device', () => {
+  it("names this browser's acts after the daemon's machine, from GET /api/current", async () => {
+    const mock = createMockDaemon({ now: () => new Date('2026-12-22T18:00:00-03:00'), device: 'studio' })
+    const api = createHttpApi({ fetch: mock.fetch, WebSocket: mock.WebSocket, fileUrl: mock.fileUrl })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const shell = mountShell(host, { api, now: mock.now, iso: (d) => isoWithOffset(d, -180), idleMs: 20, history: false, storage: null })
+    shells.push(shell)
+    await shell.ready
+    // current.yaml's one device is `mac`; the daemon says `studio`.
+    expect(Object.keys(mock.state.current.views ?? {})).toEqual(['mac'])
+    expect(shell.device).toBe('studio')
+    const n = mock.state.acts.length
+    await shell.open('page.demo-notes')
+    expect(mock.state.acts.slice(n).map((a) => [a.op, a.view, a.via])).toEqual([['open', 'studio.main', 'writer@studio']])
   })
 })

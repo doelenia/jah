@@ -54,14 +54,19 @@ export type Shell = {
   destroy(): void
 }
 
-/** `<device>` for acts: `?device=`, then storage, then the one device in `current.yaml`, then the platform. */
+/**
+ * `<device>` for acts: `?device=`, then storage (both set by hand), then the
+ * daemon machine's name (`device` in `GET /api/current`), then the guesses:
+ * the one device in `current.yaml`, then the platform.
+ */
 export function deviceFrom(current: Current | null, storage?: Pick<Storage, 'getItem'> | null): string {
   const param = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('device') : null
   const stored = storage?.getItem('jah.device') ?? null
+  const daemon = typeof current?.device === 'string' ? current.device.trim() : ''
   const known = Object.keys(current?.views ?? {})
   const platform = typeof navigator !== 'undefined' ? navigator.platform || '' : ''
   const guess = /mac/i.test(platform) ? 'mac' : /win/i.test(platform) ? 'windows' : /linux/i.test(platform) ? 'linux' : 'web'
-  const name = param || stored || (known.length === 1 ? known[0] : '') || guess
+  const name = param || stored || daemon || (known.length === 1 ? known[0] : '') || guess
   return name.replace(/[^A-Za-z0-9_-]/g, '-') || 'web'
 }
 
@@ -155,6 +160,13 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
     return (node?.in ?? contextIds(fields?.in)).find((id) => ids.has(id)) ?? null
   }
   const projects = (): ProjectChoice[] => projectNodes().map((n) => ({ id: n.address, title: n.title }))
+  /** What a session outside any project may belong to: personal, then each project. */
+  const contexts = (): ProjectChoice[] => [
+    ...nodes()
+      .filter((n) => n.kind === 'context' && n.type === 'type.personal')
+      .map((n) => ({ id: n.address, title: n.title })),
+    ...projects(),
+  ]
   /** Sessions open in the side pane. Known by their type, never by the shape of their id. */
   const paneFor = (address: string): PaneName => (nodeOf(address)?.type === 'type.session' ? 'side' : 'main')
   const recentProject = (): string | null => {
@@ -292,7 +304,7 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
       workflow: action,
       target,
       targetTitle: title,
-      projects: inProject ? null : projects(),
+      projects: inProject ? null : contexts(),
       defaultProject: inProject ? null : recentProject(),
       defaultHost: (storage?.getItem('jah.host') as SessionStartRequest['host'] | null) ?? undefined,
       start: async (req) => {

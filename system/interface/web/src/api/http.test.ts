@@ -138,6 +138,46 @@ describe('reading', () => {
     expect(fromDayBefore[0].id).toBe('2026-12-22.1')
   })
 
+  it('current: current.yaml plus device, the daemon machine\'s name, which current.yaml does not hold', async () => {
+    const { api, mock } = setup()
+    expect((await api.current()).device).toBe('mac')
+    expect(mock.state.current).not.toHaveProperty('device')
+    const other = setup({ device: 'studio' })
+    expect((await other.api.current()).device).toBe('studio')
+  })
+
+  it("instance: a directory carries its items and its content type's item_fields", async () => {
+    const { api } = setup()
+    const tasks = await api.instance('directory.tasks.items')
+    expect(tasks.interface.renderer).toBe('collection')
+    // Its items, in the order of a listing, each as api.md names it.
+    expect(tasks.items!.map((i) => [i.address, i.id, i.title, i.type, i.path])).toEqual([
+      ['task.demo.collect_feedback', 'task.demo.collect_feedback', 'Collect feedback', 'type.task', 'items/tasks/collect-feedback'],
+      ['task.demo.walk_demo', 'task.demo.walk_demo', 'Walk the demo', 'type.task', 'items/tasks/walk-demo'],
+    ])
+    expect(tasks.items![1].fields).toMatchObject({ status: 'in_progress', priority: 'high', in: ['project.demo'] })
+    // The task type's `type.yaml` fields.
+    expect(Object.keys(tasks.item_fields!)).toEqual(['status', 'priority', 'scope', 'in', 'session', 'description'])
+    expect(tasks.item_fields!.status).toMatchObject({ type: 'scalar', allowed_values: ['pending', 'in_progress', 'done', 'cancelled'] })
+    expect(tasks.item_fields!.description).toMatchObject({ type: 'type.document', storage: 'description.md' })
+
+    // Pages from their frontmatter, Now pages included; a file with no id has no id.
+    const pages = await api.instance('directory.pages.items')
+    expect(pages.items!.map((i) => i.address)).toEqual(['page.demo-notes', 'page.issue-0-thoughts', 'page.now-2026-12-22'])
+    expect(pages.items![0]).toMatchObject({ title: 'Demo notes', fields: { id: 'page.demo-notes', in: { 'project.demo': 'all' } } })
+    expect(Object.keys(pages.item_fields!)).toEqual(['title', 'created', 'in', 'content'])
+    const documents = await api.instance('directory.documents.personal')
+    expect(documents.items).toEqual([{ address: 'personal/documents/insurance.md', title: 'insurance.md', type: 'type.document', path: 'personal/documents/insurance.md', fields: {} }])
+    // A nested context is an item of the collection that declares it; a type the fixture does not register gives no item_fields.
+    expect((await api.instance('directory.projects.program')).items!.map((i) => i.address)).toEqual(['project.club'])
+    const readings = await api.instance('directory.readings.program')
+    expect(readings.items!.map((i) => i.address)).toEqual(['projects/demo/program/readings/first-reading.md'])
+    expect(readings).not.toHaveProperty('item_fields')
+    // Only directories carry them.
+    expect(await api.instance('task.demo.walk_demo')).not.toHaveProperty('items')
+    expect(await api.instance('page.demo-notes')).not.toHaveProperty('items')
+  })
+
   it('files: served under the page\'s files/ only; fileUrl names the route', async () => {
     const { api, mock } = setup()
     expect(api.fileUrl('page.issue-0-thoughts', 'files/2026-12/9f2c1a.png')).toBe('/api/file?page_id=page.issue-0-thoughts&path=files%2F2026-12%2F9f2c1a.png')
@@ -330,14 +370,14 @@ describe('/ws?role=ui', () => {
 })
 
 describe('sessions', () => {
-  it('from Now, start needs a project (Q10); with one it starts, streams and asks for approval', async () => {
+  it('from Now, with a context (Q10) it starts there, streams and asks for approval', async () => {
     const { api, mock } = setup()
     const req = { host: 'codex' as const, workflow_id: 'workflow.personal.place_blocks', target: 'page.now-2026-12-22', prompt: 'Place blocks: 2026-12-22.' }
-    const e = await rejection(api.sessions.start(req))
-    expect([e.status, e.body.error]).toEqual([400, 'project is required when the target is outside any project'])
+    // A context that names nothing is a 404, under either name.
+    expect((await rejection(api.sessions.start({ ...req, context: 'project.nowhere' }))).status).toBe(404)
     expect((await rejection(api.sessions.start({ ...req, project: 'project.nowhere' }))).status).toBe(404)
 
-    const started = await api.sessions.start({ ...req, project: 'project.demo' })
+    const started = await api.sessions.start({ ...req, context: 'project.demo' })
     // The session id is the instance id: `session.<slug>.<date>-<NNN>`, numbered per slug and day.
     expect(started).toEqual({ session_id: 'session.demo.2026-12-22-002', thread: 'thr_mock_demo_20261222_002' })
     expect(mock.state.acts.at(-1)).toMatchObject({ op: 'start', at: 'session.demo.2026-12-22-002', target: 'page.now-2026-12-22', session: 'session.demo.2026-12-22-002' })
@@ -350,6 +390,8 @@ describe('sessions', () => {
     const state = await api.session(started.session_id)
     expect(state).toMatchObject({ host: 'codex', status: 'running', path: 'items/sessions/demo.2026-12-22-002', workflow_id: 'workflow.personal.place_blocks' })
     expect(state.pending_approvals).toHaveLength(1)
+    // The renderers reach the same route as `sessions.get`.
+    expect(await api.sessions.get(started.session_id)).toEqual(state)
 
     await api.sessions.answer(started.session_id, 'req_1', true)
     await until(() => events.some((ev) => ev.kind === 'turn_end'))
@@ -371,7 +413,21 @@ describe('sessions', () => {
     expect(sessions.children!.map((c) => c.address)).toEqual(['session.demo.2026-12-22-001', 'session.demo.2026-12-22-002'])
   })
 
-  it('a target inside a project needs no project', async () => {
+  it('with no context, a target outside any project goes to personal.main (§1.4); project is still a name for one', async () => {
+    const { api, mock } = setup()
+    const now = await api.sessions.start({ host: 'codex', workflow_id: 'workflow.personal.place_blocks', target: 'page.now-2026-12-22', prompt: 'Place blocks.' })
+    expect(now.session_id).toBe('session.personal.2026-12-22-001')
+    expect((await api.instance(now.session_id)).fields.in).toEqual(['personal.main'])
+    expect(await api.sessions.get(now.session_id)).toMatchObject({ path: 'items/sessions/personal.2026-12-22-001', target: 'page.now-2026-12-22' })
+    const old = await api.sessions.start({ host: 'claude-code', project: 'project.club', target: 'page.now-2026-12-22', prompt: 'Plan.' })
+    expect(old.session_id).toBe('session.club.2026-12-22-001')
+    expect(mock.state.sessions.get(old.session_id)!.context).toBe('project.club')
+    // A context given wins over the target's in.
+    const there = await api.sessions.start({ host: 'codex', context: 'personal.main', target: 'page.demo-notes', prompt: 'Read.' })
+    expect(there.session_id).toBe('session.personal.2026-12-22-002')
+  })
+
+  it('a target inside a project needs no context', async () => {
     const { api } = setup()
     const started = await api.sessions.start({ host: 'claude-code', workflow_id: 'workflow.demo.expand_page', target: 'page.demo-notes', prompt: 'Expand page.' })
     expect(started.session_id).toBe('session.demo.2026-12-22-002')

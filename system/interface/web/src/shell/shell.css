@@ -315,6 +315,17 @@ body:has(.jah-shell) {
   color: var(--ink);
 }
 
+/* Ranges an address names (`ranges.ts`): the one a pane scrolled to, and an open chip's.
+   Drawn with the CSS Custom Highlight API, so the selection is never touched. */
+::highlight(jah-target-main),
+::highlight(jah-target-side) {
+  background-color: var(--tint);
+}
+::highlight(jah-chip-main),
+::highlight(jah-chip-side) {
+  background-color: rgba(47, 95, 179, 0.14);
+}
+
 /* Chips (knowledge.design-ghost-interactive-chip) */
 
 .chip {

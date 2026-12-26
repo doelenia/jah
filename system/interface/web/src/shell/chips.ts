@@ -5,6 +5,7 @@
 
 import type { Act } from '../renderers/types'
 import { splitAddress } from '../util/address'
+import { findBlock, locate, markRange } from './ranges'
 
 export const MAX_CHIPS = 3
 
@@ -31,6 +32,18 @@ export function placementBlock(s: Act): string | null {
   }
   const before = new Set(ids(act.before))
   return ids(act.after).find((id) => !before.has(id)) ?? null
+}
+
+/**
+ * Where a chip sits and what it points at in the drawn instance: the block of
+ * `placementBlock`, else the block around the range its `at` names (in code
+ * points: within a block, or within the body of `content`, the page file).
+ * Null when neither is drawn: the chip then sits beside the title.
+ */
+export function placementOf(s: Act, root: Element, content?: string): { block: HTMLElement | null; range: Range | null } {
+  const at = String(s.at ?? '')
+  const found = splitAddress(at).range ? locate(root, at, content) : { block: null, range: null }
+  return { block: findBlock(root, placementBlock(s)) ?? found.block, range: found.range }
 }
 
 function show(value: unknown): string | null {
@@ -65,6 +78,10 @@ export type ChipLayerOptions = {
   content: HTMLElement
   onAccept(s: Act): Promise<void>
   onReject(s: Act): Promise<void>
+  /** The file shown (a page's whole markdown), for suggestions whose `at` is a range in its body. */
+  source?(): string | undefined
+  /** The name of the highlight that marks an open chip's range (default `jah-chip`). */
+  highlight?: string
 }
 
 const GAP = 6
@@ -75,6 +92,7 @@ export class ChipLayer {
   private observer: MutationObserver | null = null
   private resize: ResizeObserver | null = null
   private pending = false
+  private marked: string | null = null
 
   constructor(opts: ChipLayerOptions) {
     this.opts = opts
@@ -95,6 +113,7 @@ export class ChipLayer {
       if (!keep.has(id)) {
         chip.el.remove()
         this.chips.delete(id)
+        if (this.marked === id) this.mark(null)
       }
     }
     for (const s of suggestions.slice(0, MAX_CHIPS)) {
@@ -116,9 +135,9 @@ export class ChipLayer {
     const marginTop = this.opts.margin.getBoundingClientRect().top
     // A chip with no block sits beside the title (or the first thing drawn).
     const head = this.opts.content.querySelector<HTMLElement>('.writer-title, h1, h2, h3, p')
+    const source = this.opts.source?.()
     const wanted = [...this.chips.values()].map(({ s, el }) => {
-      const block = placementBlock(s)
-      const target = (block && /^[a-z0-9]{4}$/.test(block) ? this.opts.content.querySelector<HTMLElement>(`[data-block-id="${block}"]`) : null) ?? head
+      const target = placementOf(s, this.opts.content, source).block ?? head
       const top = target ? target.getBoundingClientRect().top - marginTop : 0
       return { el, top: Math.max(0, top) }
     })
@@ -136,6 +155,14 @@ export class ChipLayer {
     this.resize?.disconnect()
     for (const { el } of this.chips.values()) el.remove()
     this.chips.clear()
+    this.mark(null)
+  }
+
+  /** Mark the range an open chip points at, or clear the mark. */
+  private mark(s: Act | null): void {
+    const name = this.opts.highlight ?? 'jah-chip'
+    this.marked = s?.id ?? null
+    markRange(name, s ? placementOf(s, this.opts.content, this.opts.source?.()).range : null)
   }
 
   private schedule(): void {
@@ -211,6 +238,8 @@ export class ChipLayer {
       card.hidden = !card.hidden
       el.classList.toggle('is-open', !card.hidden)
       label.setAttribute('aria-expanded', String(!card.hidden))
+      if (!card.hidden) this.mark(s)
+      else if (this.marked === s.id) this.mark(null)
       this.layout()
     })
     const answer = async (fn: (s: Act) => Promise<void>) => {

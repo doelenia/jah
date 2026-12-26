@@ -2,7 +2,9 @@
 // beyond the `RendererApi` the renderers get. The client (`http.ts`) and the
 // mock daemon (`../mock`) both speak these shapes.
 
-import type { Act, InstanceView, RendererApi, SessionEvent } from '../renderers/types'
+import type { Act, InstanceView, RendererApi, SessionEvent, SessionsApi, SessionState } from '../renderers/types'
+
+export type { SessionState }
 
 /** What a node of `GET /api/tree` is: a context, a designed part, a collection of items, or an item. */
 export type TreeNodeKind = 'context' | 'part' | 'collection' | 'item'
@@ -56,26 +58,18 @@ export type PageFile = {
 /** `GET /api/document?address=`. */
 export type DocumentFile = { address: string; path: string; markdown: string; hash: string }
 
-/** `current.yaml` (`interface.md` §5). */
+/** `current.yaml` (`interface.md` §5), as `GET /api/current` gives it. */
 export type Current = {
   views?: Record<string, { main?: string; side?: string; selection?: string }>
   recent?: string[]
   pinned?: string[]
   open_suggestions?: string[]
   seen?: Record<string, string>
-}
-
-/** `GET /api/sessions/{id}`. */
-export type SessionState = {
-  session_id: string
-  host: 'codex' | 'claude-code'
-  thread: string
-  path: string
-  target?: string
-  workflow_id?: string
-  status: 'running' | 'idle'
-  pending_approvals: { request_id: string; data: Record<string, unknown> }[]
-  events: SessionEvent[]
+  /**
+   * `GET /api/current` only: the daemon machine's short name, so the browser
+   * can name its device. Not in `current.yaml`, so a `current` event lacks it.
+   */
+  device?: string
 }
 
 /** A frame of `/ws?role=ui`. */
@@ -107,6 +101,8 @@ export class ApiError extends Error {
 
 /** The renderers' API plus the routes only the shell uses. */
 export type ShellApi = RendererApi & {
+  /** The session routes, with `get` always given (`GET /api/sessions/{id}`). */
+  sessions: SessionsApi & { get(id: string): Promise<SessionState> }
   /** `GET /api/tree`. */
   tree(): Promise<Tree>
   /** `GET /api/instance?address=`. */
@@ -130,7 +126,7 @@ export type ShellApi = RendererApi & {
   current(): Promise<Current>
   /** `GET /api/activity?since=`: the acts after `since`, or today's. */
   activity(since?: string): Promise<Act[]>
-  /** `GET /api/sessions/{id}`. */
+  /** `GET /api/sessions/{id}`; the same as `sessions.get(id)`. */
   session(id: string): Promise<SessionState>
   /** Every frame of `/ws?role=ui`, and the connection's state. Returns the function that stops them. */
   subscribe(onEvent: (event: ShellEvent) => void): () => void
