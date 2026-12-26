@@ -89,6 +89,8 @@ python3 system/engines/cli.py validate-structure
 
 Checks: baseline present, grown fields valid, storage paths exist, no orphan directories, directory containers have matching `instance.yaml`; on the new layout also the rule above (no context declares an item type, each item type has one home, every `in` names a declared context, every `items.yaml` is current).
 
+**Page folders.** A directory whose `content_type` is page (the pages home, `items/pages/`) holds pages and their images only: at its root, `*.md` pages, `files/` (images, as `files/<YYYY-MM>/…`), `instance.yaml` and `README.md`, nothing else, and no image outside `files/`. Every page but `README.md` starts with frontmatter that has `id` (`page.<name>`), `type: page`, `title` and `created` (ISO 8601), and no two pages share an id. `validate-structure` checks this on both layouts.
+
 A field declaration may say **`derived: true`**: Jah rebuilds that file, nobody edits it by hand, no engine reads it as truth, and the id index and migrations skip it.
 
 ## References

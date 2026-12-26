@@ -22,12 +22,16 @@ SECTIONS = [
     "Session Goal", "Agency (read first — do not skip)", "Operation Checklist (read first — do not skip)",
     "Constitution", "Agent Protocol", "System Principles", "Scoped Types", "Personal Profile",
     "Personal Preferences", "Rule Index", "Session-start Rules", "Project Context", "Project Instance",
-    "Grown Project Fields", "Linked Items", "Linked Task", "Related Tasks", "Related Sessions",
-    "Matched Knowledge", "Directory Boundaries", "Principal Connectors", "Resolved Workflows",
-    "Available Workflows", "Session Input", "Required Output Files", "Approval Boundaries",
+    "Grown Project Fields", "Linked Items", "Recent Activity", "Linked Task", "Related Tasks",
+    "Related Sessions", "Related Pages", "Matched Knowledge", "Directory Boundaries", "Principal Connectors",
+    "Resolved Workflows", "Available Workflows", "Resolved Skills", "Available Skills", "Session Input",
+    "Required Output Files", "Approval Boundaries",
 ]
 # S5's sections (rules and knowledge): compared by the coordinator once S5 is merged (switch-plan §4, S4).
 S5_SECTIONS = {"Rule Index", "Session-start Rules", "Matched Knowledge"}
+# K1's sections: the skills engine fills them, and its scope is v1-only (dev-plan §4, K1), so their
+# bodies are not compared across layouts; context/test_recent_pages.py tests how they are placed.
+SKILL_SECTIONS = {"Resolved Skills", "Available Skills"}
 DEMO_LINKED = {"interface": 1, "issue": 1, "page": 2, "rule": 1, "session": 1, "task": 2, "workflow": 1}
 CLUB_LINKED = {"rule": 1, "session": 1}
 
@@ -351,7 +355,7 @@ class SameSectionsOnBothLayoutsTest(unittest.TestCase):
             self.assertEqual(list(v0), SECTIONS)
             self.assertEqual(list(v1), SECTIONS)
             for title in SECTIONS:
-                if title in S5_SECTIONS:
+                if title in S5_SECTIONS or title in SKILL_SECTIONS:
                     continue
                 with self.subTest(context=context_id, section=title):
                     if title == "Linked Items":  # the items.yaml line exists on v1 only

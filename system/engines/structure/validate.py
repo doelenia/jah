@@ -4,7 +4,10 @@ layout, the placement rule (switch-plan §1.1, `system/agent/storage_rules.md`).
 
 On every layout: each container or context instance has its type's required baseline fields,
 grown fields of known types, declared storage on disk (directory fields with an instance.yaml
-whose content_type matches), and nothing undeclared at its root.
+whose content_type matches), and nothing undeclared at its root. Each directory whose
+`content_type` is page holds only `*.md` pages, `files/`, `instance.yaml` and `README.md` at
+its root (images only under `files/`); every page but `README.md` has frontmatter with `id`,
+`type: page`, `title` and `created`; and page ids are unique across those directories.
 
 On the new layout (`layout.version() == "v1"`) also:
 - no context declares an instance of an item type (a collection, a list, or a single field);
@@ -426,15 +429,154 @@ def validate_placement(root: Path, principal: str, registry: dict) -> list[str]:
     return Placement(root, principal, registry).run()
 
 
+# ---------------------------------------------------------------- page folders (both layouts)
+
+PAGE_FOLDER_ENTRIES = ("files", "instance.yaml", "README.md")  # beside the pages (`*.md`)
+PAGE_FIELDS = ("id", "type", "title", "created")
+IMAGE_SUFFIXES = frozenset({
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".heic", ".heif", ".svg", ".bmp", ".tif", ".tiff", ".avif",
+})
+_FAST_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def _is_page_type(type_name: object, principal: str, registry: dict) -> bool:
+    key = resolve_type_key(str(type_name or "").strip().removeprefix("type."), registry)
+    return bool(key) and "page" in extends_chain(key, principal)
+
+
+def page_folders(instance_paths: list[Path], principal: str, registry: dict) -> list[Path]:
+    """The directories whose `content_type` is page (or a subtype), from their instance.yaml files."""
+    found: list[Path] = []
+    for path in instance_paths:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        if "content_type" not in text:
+            continue
+        try:
+            data = yaml.load(text, Loader=_FAST_LOADER)  # a safe loader: plain data only
+        except yaml.YAMLError:
+            continue
+        if not isinstance(data, dict) or str(data.get("type") or "") not in DIRECTORY_TYPES:
+            continue
+        if data.get("content_type") and _is_page_type(data["content_type"], principal, registry):
+            found.append(path.parent)
+    return found
+
+
+def _page_frontmatter(path: Path) -> dict | None | str:
+    """A page file's frontmatter: a mapping, None when it has none, or an error message."""
+    from pages.lib import load_yaml, split_frontmatter
+
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(65536)
+    except OSError as error:
+        return f"cannot be read ({error.strerror or error})"
+    _, yaml_text, _ = split_frontmatter(head.decode("utf-8", errors="replace"))
+    if yaml_text is None:
+        return None
+    try:
+        data = load_yaml(yaml_text)
+    except yaml.YAMLError:
+        return "has frontmatter that is not valid YAML"
+    return data if isinstance(data, dict) else "has frontmatter that is not a mapping"
+
+
+def _is_iso_time(value: object) -> bool:
+    from datetime import date, datetime
+
+    if isinstance(value, (date, datetime)):
+        return True
+    if not isinstance(value, str) or not value.strip():
+        return False
+    text = value.strip()
+    text = text[:-1] + "+00:00" if text.endswith(("Z", "z")) else text
+    try:
+        datetime.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
+def validate_page_folders(root: Path, folders: list[Path], principal: str, registry: dict) -> list[str]:
+    """Page folders hold pages: only `*.md`, `files/`, `instance.yaml` and `README.md` at the root
+    (images only under `files/`); every page but `README.md` has frontmatter with `id`, `type: page`,
+    `title` and `created`; page ids are unique across every page folder."""
+    issues: list[str] = []
+    first_seen: dict[str, str] = {}
+
+    def rel(path: Path) -> str:
+        try:
+            return path.relative_to(root).as_posix()
+        except ValueError:
+            return str(path)
+
+    for folder in folders:
+        try:
+            entries = sorted(folder.iterdir(), key=lambda p: p.name)
+        except OSError:
+            continue
+        where = rel(folder)
+        for entry in entries:
+            name = entry.name
+            if name.startswith("."):
+                continue
+            if name in PAGE_FOLDER_ENTRIES:
+                if name == "files" and not entry.is_dir():
+                    issues.append(f"WARN: {where}/ page folder has a file 'files' where its files/ folder goes")
+                continue
+            if entry.is_dir():
+                issues.append(f"WARN: {where}/ page folder holds '{name}/' (only *.md pages, files/, "
+                              "instance.yaml and README.md belong at its root)")
+                continue
+            if entry.suffix.lower() in IMAGE_SUFFIXES:
+                issues.append(f"WARN: {where}/ page folder holds image '{name}' outside files/")
+                continue
+            if entry.suffix != ".md":
+                issues.append(f"WARN: {where}/ page folder holds '{name}' (only *.md pages, files/, "
+                              "instance.yaml and README.md belong at its root)")
+                continue
+            page = f"{where}/{name}"
+            front = _page_frontmatter(entry)
+            if front is None:
+                issues.append(f"WARN: {page} page has no frontmatter (it needs {', '.join(PAGE_FIELDS)})")
+                continue
+            if isinstance(front, str):
+                issues.append(f"WARN: {page} page {front}")
+                continue
+            missing = [key for key in PAGE_FIELDS if front.get(key) in (None, "")]
+            if missing:
+                issues.append(f"WARN: {page} page frontmatter misses {', '.join(repr(k) for k in missing)}")
+            if front.get("type") not in (None, "") and not _is_page_type(front.get("type"), principal, registry):
+                issues.append(f"WARN: {page} page frontmatter type is '{front.get('type')}', not page")
+            if front.get("created") not in (None, "") and not _is_iso_time(front.get("created")):
+                issues.append(f"WARN: {page} page frontmatter created '{front.get('created')}' is not an ISO 8601 time")
+            page_id = front.get("id")
+            if page_id in (None, ""):
+                continue
+            if not isinstance(page_id, str) or not page_id.startswith("page."):
+                issues.append(f"WARN: {page} page id '{page_id}' does not start with 'page.'")
+                continue
+            if page_id in first_seen:
+                issues.append(f"WARN: {page} page id '{page_id}' is already used by {first_seen[page_id]}")
+            else:
+                first_seen[page_id] = page
+    return issues
+
+
 def main() -> int:
     principal = active_principal()
     root = principal_root(principal)
     registry = load_registry(principal)
     issues: list[str] = []
 
-    for instance_path in sorted(root.rglob("instance.yaml")):
+    instance_paths = sorted(root.rglob("instance.yaml"))
+    for instance_path in instance_paths:
         validate_container_instance(instance_path, root, principal, registry, issues)
     issues.extend(validate_placement(root, principal, registry))
+    issues.extend(validate_page_folders(root, page_folders(instance_paths, principal, registry), principal, registry))
 
     for msg in issues:
         print(msg)

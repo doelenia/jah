@@ -10,7 +10,10 @@ After compilation, agents **orient and plan** before any implementation writes (
 
 ```bash
 python3 system/engines/cli.py compile-context users/<id>/items/sessions/<slug>.<YYYY-MM-DD>-<NNN>
+python3 system/engines/cli.py compile-context <session-path> --stdout   # print it; write nothing
 ```
+
+`--stdout` prints the compiled context instead of writing `compiled_context.md`, and skips the `items.yaml` rebuild, so it writes nothing (a read-only look at a session).
 
 The engine finds the session's **context** through `layout.session_context`: the one context named in the session's `in` (a project, or `personal.main`). Every other file comes through declarations (`system/engines/layout.py`), never from fixed folder names: the homes under `items/` and `setup/`, plus any collection a designed part declares. Where things live: `storage_rules.md`.
 
@@ -28,12 +31,25 @@ At every session start it first rebuilds that context's `items.yaml` (the genera
 10. Directory container boundaries (`items/knowledge/`, `items/sources/index.md`, `setup/workflows/index.md`, `items/tasks/index.md`, and the catalogs of collections declared by designed parts)
 11. **Principal connectors** — `connectors.md` protocol + `setup/connectors/README.md` index when present
 12. **Linked items** — counts by type of what is linked to the context, and the path of its `items.yaml`
-13. **Resolved workflows** — selective (see below)
-14. Session `input.md`
+13. **Recent activity** — the acts of the last 3 days on the context (below)
+14. **Related pages** — the pages whose `in` names the context, with their words (below)
+15. **Resolved workflows** — selective (see below)
+16. **Skills** — resolved and available (below)
+17. Session `input.md`
 
-Output sections: Session Goal, **Agency**, **Operation Checklist**, **Constitution**, **Agency** (full contract), Agent Protocol, System Principles, Scoped Types, Personal Profile, Personal Preferences, **Rule Index**, **Session-start Rules**, Project Context, Project Instance, Grown Project Fields, **Linked Items**, Linked Task, Related Tasks, Related Sessions, Matched Knowledge, Directory Boundaries, **Principal Connectors**, Resolved Workflows, Available Workflows, Session Input, Required Output Files, Approval Boundaries.
+Output sections: Session Goal, **Agency**, **Operation Checklist**, **Constitution**, **Agency** (full contract), Agent Protocol, System Principles, Scoped Types, Personal Profile, Personal Preferences, **Rule Index**, **Session-start Rules**, Project Context, Project Instance, Grown Project Fields, **Linked Items**, **Recent Activity**, Linked Task, Related Tasks, Related Sessions, **Related Pages**, Matched Knowledge, Directory Boundaries, **Principal Connectors**, Resolved Workflows, Available Workflows, **Resolved Skills**, **Available Skills**, Session Input, Required Output Files, Approval Boundaries.
 
 `compiled_context.md` embeds the profile, so the session's `compiled_context` field is `sensitivity: high`: acts on it record no content.
+
+## Recent activity and related pages
+
+**Recent Activity** follows Linked Items. It lists the acts of today and the two days before (by `env.now()`, so `JAH_NOW` sets "today") on the session's context: the context itself (`project.demo`), what it declares (its `context.md`, its designed parts and what they hold, never a nested context's), and every item linked to it (`layout.linked_items`). Each act's target is read as it is named now: an old id through `moved.yaml`'s `ids` (`session.2026-12-22-001` → `session.demo.2026-12-22-001`) and an old path through its `paths`, because acts keep the ids and paths they were written with. An `accept` or `reject` counts where its suggestion was. Acts are grouped by instance, oldest first, one short line each (`activity/note.py`'s `format_act`); past 60 acts the earliest are counted, not shown. A whole day: `activity --day <YYYY-MM-DD>`.
+
+**Related Pages** follows Related Sessions. It shows each page whose `in` names the context, newest first: the whole page when `in` says `all`, or only the blocks `in` lists (each with the blocks nested under it). Each page is fenced, cut to 150 lines, with 600 lines for the section; pages that do not fit are listed by path. Linked Items gives the counts; this section gives the words.
+
+## Skills
+
+**Resolved Skills** and **Available Skills** follow Available Workflows. Resolved Skills holds the full `SKILL.md` of each skill named in the session's `skills` field or in an invoked workflow's `skills`. Available Skills lists the name, way and description of up to 8 other active skills that are in scope for the session's context and match its goal; an agent loads one with `resolve-skill <id>`. When the skills engine is not installed, both sections say so.
 
 ## Which setup items apply
 
@@ -109,6 +125,8 @@ python3 system/engines/cli.py resolve-rules users/<id>/items/sessions/<slug>.<YY
   --trigger pre_write --target <path>
 python3 system/engines/cli.py check-write <session-path> --target <path>
 ```
+
+`check-write` also gives the advisory "lands as a suggestion unless the principal asked for this change" for a target where `requires_approval` is true, such as every page (`interface.md` § Suggestion by permission).
 
 Workflows declare `dependencies` on preferences and rules; `evaluation.md` checks compliance.
 

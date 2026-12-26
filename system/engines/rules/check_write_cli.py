@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Advisory check before writing to a path — warns on L4+ without pre_approval checkpoint."""
+"""Advisory check before writing to a path — warns on L4+ without pre_approval checkpoint, on
+type-system work without a coherence review, and on a target where `requires_approval` is true."""
 
 from __future__ import annotations
 
@@ -9,9 +10,11 @@ import sys
 import layout
 from rules.check_write import (
     advisory_message,
+    approval_advisory,
     classify_write_level,
     has_pre_approval_checkpoint,
     has_type_coherence_review,
+    target_requires_approval,
     type_coherence_advisory,
 )
 from rules.lib import resolve_session
@@ -31,7 +34,8 @@ def main() -> int:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="Exit 1 when L4+ write lacks pre_approval checkpoint (for CI opt-in)",
+        help="Exit 1 when any advisory applies (an L4+ write without a pre_approval checkpoint, "
+        "type-system work without a coherence review, a target that requires approval; for CI opt-in)",
     )
     args = parser.parse_args()
 
@@ -46,11 +50,13 @@ def main() -> int:
     trace_text = trace_path.read_text(encoding="utf-8") if trace_path.is_file() else ""
     has_checkpoint = has_pre_approval_checkpoint(trace_text)
     has_review = has_type_coherence_review(trace_text, args.target)
+    requires = target_requires_approval(args.target)
 
     print(f"target: {args.target}")
     print(f"level: {level}")
     print(f"pre_approval_checkpoint: {'yes' if has_checkpoint else 'no'}")
     print(f"type_coherence_review: {'yes' if has_review else 'no'}")
+    print(f"requires_approval: {'yes' if requires else 'no'}")
 
     warnings: list[str] = []
     approval_warning = advisory_message(level, args.target, has_checkpoint)
@@ -59,6 +65,9 @@ def main() -> int:
     coherence_warning = type_coherence_advisory(args.target, has_review)
     if coherence_warning:
         warnings.append(coherence_warning)
+    suggestion_warning = approval_advisory(args.target, requires)
+    if suggestion_warning:
+        warnings.append(suggestion_warning)
 
     for warning in warnings:
         print(f"warning: {warning}", file=sys.stderr)
