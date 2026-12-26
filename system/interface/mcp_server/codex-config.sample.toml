@@ -1,0 +1,7 @@
+# Jah's MCP server for Codex: a block for ~/.codex/config.toml, or for a trusted project's .codex/config.toml.
+# Replace <JAH_ROOT> with the absolute path of the Jah checkout (the folder holding jah.yaml and system/).
+# No channel here: Claude Code channels are Claude Code's own feature.
+
+[mcp_servers.jah]
+command = "<JAH_ROOT>/system/interface/.venv/bin/python"
+args = ["<JAH_ROOT>/system/interface/mcp_server/server.py", "--host", "codex"]
