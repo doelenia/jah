@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.29** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.30** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.30 (2026-12-26)
+- Interface: Claude Code and Codex hear what the principal did. A prompt hook adds the activity note, a write hook marks Jah's own edits, and an MCP server offers `jah_activity`, `jah_act` and `jah_list_items`, with an optional Claude Code channel. Samples only; nothing is installed.
+
 ### 0.8.29 (2026-12-26)
 - New type `skill`: a reusable way of doing a kind of work, kept in `setup/skills/` in the Agent Skills format. `resolve-skill`, `validate-skills` and `export-skills` read, check and link them; workflows and sessions can name the skills they use.
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.26 (2026-12-26)
 - Interface: the daemon core. `serve.py` watches declared files, records acts, keeps `current.yaml` and each context's `items.yaml`, and serves the world API, `/ws` and the web app on 127.0.0.1.
-
-### 0.8.25 (2026-12-24)
-- Storage switch S7: after the migration, an old session id that was unique resolves to its new id through moved.yaml; repeated ones are listed by plan and left unmapped.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).
