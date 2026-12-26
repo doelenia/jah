@@ -226,6 +226,36 @@ describe('session', () => {
     expect(error.querySelector('.approval-allow')).toBeNull()
   })
 
+  it('says each refused tool in a line, and offers Claude Code once, when the turn ends', async () => {
+    const api = createWorldApi()
+    api.setSession({ session_id: ID, host: 'claude-code', thread: 'abc', path: 'items/sessions/demo.2026-12-22-001', status: 'running', pending_approvals: [], events: [] })
+    const { root, handle } = open(api)
+    await handle.settled()
+    const refuse = (reason: string) => ev('error', { message: `Claude Code refused Bash: ${reason}`, refused: true, tool: 'Bash', reason })
+    api.emit(ID, refuse('Brace expansion'))
+    api.emit(ID, ev('text', { text: 'Another way, then.' }))
+    api.emit(ID, refuse('It changes folder'))
+    expect([...root.querySelectorAll('.msg-refused')].map((e) => e.textContent)).toEqual(['refused · Bash: Brace expansion', 'refused · Bash: It changes folder'])
+    expect(root.querySelector('.continue')).toBeNull()
+    api.emit(ID, ev('turn_end', { status: 'completed' }))
+    expect(root.querySelectorAll('.continue')).toHaveLength(1)
+    expect(root.querySelector('.msg-error-text')?.textContent).toBe('2 steps were refused: Claude Code cannot ask for permission here.')
+    api.emit(ID, ev('text', { text: 'Next turn.' }))
+    api.emit(ID, ev('turn_end', { status: 'completed' }))
+    expect(root.querySelectorAll('.continue')).toHaveLength(1)
+  })
+
+  it('names a file tool and its file, not the whole path', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.emit(ID, ev('tool', { name: 'Write', detail: '/Users/x/My Jah/users/x/items/sessions/demo.001/trace.md' }))
+    api.emit(ID, ev('tool', { name: 'Bash', detail: '/usr/local/bin/thing' }))
+    const lines = [...root.querySelectorAll<HTMLElement>('.msg-tool')]
+    expect(lines.map((e) => e.textContent)).toEqual(['tool · Write demo.001/trace.md', 'tool · /usr/local/bin/thing'])
+    expect(lines[0].title).toBe('Write: /Users/x/My Jah/users/x/items/sessions/demo.001/trace.md')
+  })
+
   it('does not offer Claude Code for a Codex error', async () => {
     const api = createWorldApi()
     const { root, handle } = open(api)

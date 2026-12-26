@@ -53,6 +53,19 @@ describe('placement and words', () => {
     expect(describeSuggestion(s)).toMatchObject({ op: 'belongs in', before: null, after: 'project.demo: n7c1' })
   })
 
+  it('a placement says only what changes', () => {
+    const said = (before: unknown, after: unknown) => {
+      const { before: b, after: a } = describeSuggestion(suggest('page.a#in', { op: 'edit', at: 'page.a#in', before, after }))
+      return [b, a]
+    }
+    expect(said({ 'project.x': ['k3f9'] }, { 'project.x': ['k3f9', 'n7c1'] })).toEqual([null, 'project.x: n7c1'])
+    expect(said({ 'project.x': ['k3f9'] }, { 'project.y': ['k3f9'] })).toEqual(['project.x: k3f9', 'project.y: k3f9'])
+    expect(said(['project.x'], ['project.x', 'project.y'])).toEqual([null, 'project.y: the whole page'])
+    expect(said({ 'project.x': ['k3f9'] }, { 'project.x': 'all' })).toEqual([null, 'project.x: the whole page'])
+    expect(said(['project.x'], { 'project.x': ['k3f9'] })).toEqual(['project.x: the whole page', 'project.x: k3f9'])
+    expect(said(['project.x'], null)).toEqual(['project.x: the whole page', null])
+  })
+
   it('a title change sits at the top', () => {
     expect(placementBlock(suggest('page.issue-0-thoughts#title', { op: 'edit', at: 'page.issue-0-thoughts#title', before: 'A', after: 'B' }))).toBeNull()
   })

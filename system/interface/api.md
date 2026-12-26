@@ -1,6 +1,6 @@
 # Daemon API
 
-> **Tested so far** (2026-12-26): on fixture copies, and end to end on a migrated copy of a principal's Jah with a real Codex. Claude Code's hooks, `claude -p` and the channel have run only against the fake host.
+> **Tested so far** (2026-12-26): on fixture copies, and end to end on a migrated copy of a principal's Jah with a real Codex and a real Claude Code.
 
 The daemon (`jah serve`) is one local process. It watches the principal's declared files, writes acts, keeps `current.yaml`, serves the web app and this API, and drives chat sessions. It holds nothing that is not on disk: kill it at any time and nothing is lost; on start it rebuilds from files. It calls the engines and copies no protocol logic. The protocol itself (addresses, acts, `current.yaml`, suggestions, interfaces) is in `system/agent/interface.md`.
 
@@ -243,7 +243,7 @@ A session started here is a Jah session: a folder made by `new-session`, then `c
 
 - `allow` is `true` or `false`. The answer goes back to the host, and an `answer` act is written (`ref` the request id, `after` `allow` or `deny`).
 - An unknown request: 404. One already answered: 409. One whose turn has ended: 409.
-- Only Codex sends permission requests in v1. Claude Code sessions run under the principal's own Claude Code permission settings; a refused tool shows as an `error` event, and the panel says to continue in Claude Code.
+- Only Codex sends permission requests in v1. Claude Code sessions run under the principal's own Claude Code permission settings; a refused tool is an `error` event with `refused: true`, `tool` and, when the host says it, `reason`. The panel shows each as a line and, when the turn ends, offers to continue in Claude Code.
 
 **`GET /api/sessions/{id}`** → the session's state:
 
@@ -299,7 +299,7 @@ Session event kinds and the keys their `data` always has (a host may add more):
 | `tool` | `name`: the tool the agent is using, and `detail` when the host says what on: the command, the file, the search |
 | `approval_request` | `request_id`, `description`: what the agent asks to do. For a command also `command` (whole), `cwd` and, if the agent gave one, `reason` |
 | `turn_end` | `status`: `completed`, `interrupted` (the principal stopped it), `failed`, or `cut_short` (the daemon went off during it) |
-| `error` | `message` |
+| `error` | `message`; for a refused tool also `refused: true`, `tool`, `reason?` |
 | `message` | a `message` act on the session: `id`, `t`, `actor`, `via`, `text`, `attach` if any, and `running`: whether a turn runs here now (absent on one read back after a restart). A message a channel took starts no turn here |
 
 ## When the daemon is off

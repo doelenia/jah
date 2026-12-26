@@ -9,9 +9,10 @@
 //   show at once and wait for theirs.
 // - Approval requests with allow and deny: only the principal's click answers
 //   (`api.sessions.answer`). Codex sends them; Claude Code does not in v1.
-// - For a Claude Code session, a refused tool arrives as an `error` event and
-//   shows with "continue in Claude Code" and the command that resumes the
-//   session there (dev plan Q11).
+// - For a Claude Code session, a refused tool arrives as an `error` event with
+//   `refused`: Claude usually goes on another way, so it is a line among the
+//   tool lines, and the turn ends with one "continue in Claude Code" and the
+//   command that resumes the session there (dev plan Q11).
 // - Stop, while a turn runs.
 //
 // With `api.sessions.get` (optional, `SessionApi`) the panel first draws what
@@ -59,7 +60,10 @@ function toolLine(data: Record<string, unknown>): HTMLElement {
   const name = String(data.name ?? 'unknown')
   const detail = typeof data.detail === 'string' ? data.detail : data.detail ? JSON.stringify(data.detail) : ''
   const run = /^(?:\/bin\/)?(?:zsh|bash|sh) -l?c (['"])([\s\S]*)\1$/.exec(detail)?.[2] ?? detail // the shell around it says nothing
-  const line = el('p', 'msg-tool jah-chrome', `tool · ${run ? run.replace(/\s+/g, ' ').slice(0, 300) : name}`)
+  // A file is named by its folder and name, with what was done to it; a command says that itself.
+  const file = /^\/(?:[^/\n]+\/)*([^/\n]+\/[^/\n]+)$/.exec(run)?.[1]
+  const what = file && !/^(?:Bash|commandExecution)$/.test(name) ? `${name} ${file}` : run
+  const line = el('p', 'msg-tool jah-chrome', `tool · ${what ? what.replace(/\s+/g, ' ').slice(0, 300) : name}`)
   line.title = detail ? `${name}: ${detail.slice(0, 2000)}` : name
   return line
 }
@@ -309,9 +313,18 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
     append(box)
   }
 
-  const drawError = (message: string) => {
+  let refused = 0 // tools refused in the turn under way
+  const drawRefusal = (data: Record<string, unknown>) => {
+    refused++
+    const reason = typeof data.reason === 'string' && data.reason ? `: ${data.reason}` : ''
+    const line = el('p', 'msg-tool msg-refused jah-chrome', `refused · ${String(data.tool ?? 'a tool')}${reason}`)
+    line.title = String(data.message ?? line.textContent)
+    append(line)
+  }
+
+  const drawError = (message: string, name = 'error') => {
     const box = el('div', 'msg msg-error')
-    box.append(label('error'), el('p', 'msg-error-text jah-chrome', message || 'the host reported an error'))
+    box.append(label(name), el('p', 'msg-error-text jah-chrome', message || 'the host reported an error'))
     if (host === 'claude-code') {
       const cont = el('div', 'continue jah-chrome')
       const command = claudeResumeCommand(thread)
@@ -354,6 +367,8 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
         turnOpen = false
         if (e.data.status === 'interrupted') append(el('p', 'msg-stopped jah-chrome', 'stopped'))
         else if (e.data.status === 'cut_short') append(el('p', 'msg-stopped jah-chrome', 'cut short: Jah stopped during this turn'))
+        if (refused) drawError(`${refused === 1 ? '1 step was' : `${refused} steps were`} refused: Claude Code cannot ask for permission here.`, 'refused')
+        refused = 0
         if (!history) setStatus('idle')
         break
       case 'message':
@@ -363,7 +378,8 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
         break
       case 'error':
         closeReply()
-        drawError(String(e.data.message ?? ''))
+        if (e.data.refused === true) drawRefusal(e.data)
+        else drawError(String(e.data.message ?? ''))
         break
     }
   }
@@ -375,6 +391,7 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
     unsubscribe = null
     reply = null
     turnOpen = false
+    refused = 0
     approvals.clear()
     drawn.clear()
     unconfirmed = []

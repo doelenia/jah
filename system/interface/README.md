@@ -2,7 +2,7 @@
 
 Human-facing Jah surfaces: the local daemon, the web app the principal writes in, and the bridges that let chat hosts (Claude Code, Codex) see and act on what the principal is doing.
 
-> **Tested so far** (2026-12-26): on fixture copies, and end to end on a migrated copy of a principal's Jah with a real Codex. Claude Code's hooks, `claude -p` and the channel have run only against the fake host. The hooks and the MCP server come as samples: connecting a host is a step the principal takes (below).
+> **Tested so far** (2026-12-26): on fixture copies, and end to end on a migrated copy of a principal's Jah with a real Codex and a real Claude Code. The hooks and the MCP server come as samples: connecting a host is a step the principal takes (below).
 
 ## The rule
 

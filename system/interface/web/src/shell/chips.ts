@@ -84,6 +84,30 @@ function show(value: unknown, quote?: (id: string) => string | null): string | n
   return String(value)
 }
 
+/** An `in` as a map: a list names whole pages. */
+function placesOf(value: unknown): Record<string, 'all' | string[]> {
+  if (typeof value === 'string') return { [value]: 'all' }
+  if (Array.isArray(value)) return Object.fromEntries(value.map((context) => [String(context), 'all' as const]))
+  if (!value || typeof value !== 'object') return {}
+  return Object.fromEntries(Object.entries(value).map(([context, v]) => [context, Array.isArray(v) ? v.map(String) : v === 'all' || v === true ? 'all' : [String(v)]]))
+}
+
+/** What `value` places that `than` does not: a line that stays where it is is not part of the change. `gone` when `value` is the old `in`. */
+function placedOnlyIn(value: unknown, than: unknown, gone: boolean): Record<string, 'the whole page' | string[]> | null {
+  const other = placesOf(than)
+  const out: Record<string, 'the whole page' | string[]> = {}
+  for (const [context, blocks] of Object.entries(placesOf(value))) {
+    const there = other[context]
+    if (there === 'all' && (gone || blocks === 'all')) continue // a line of a page now placed whole does not leave
+    if (blocks === 'all') out[context] = 'the whole page'
+    else {
+      const rest = blocks.filter((id) => !there?.includes(id))
+      if (rest.length) out[context] = rest
+    }
+  }
+  return Object.keys(out).length ? out : null
+}
+
 /** What a suggestion proposes, in words for the chip's card. `quote` gives the words of a block that `in` names. */
 export function describeSuggestion(s: Act, quote?: (id: string) => string | null): { op: string; before: string | null; after: string | null; why: string | null } {
   const act = (s.act ?? {}) as Record<string, unknown>
@@ -91,8 +115,8 @@ export function describeSuggestion(s: Act, quote?: (id: string) => string | null
   const op = String(act.op ?? 'change')
   return {
     op: isPlace(at.field) ? 'belongs in' : at.field ? `${op} · ${at.field}` : at.block ? `${op} · ^${at.block}` : op,
-    before: show(act.before, isPlace(at.field) ? quote : undefined),
-    after: show(act.after, isPlace(at.field) ? quote : undefined),
+    before: isPlace(at.field) ? show(placedOnlyIn(act.before, act.after, true), quote) : show(act.before),
+    after: isPlace(at.field) ? show(placedOnlyIn(act.after, act.before, false), quote) : show(act.after),
     why: typeof s.why === 'string' ? s.why : null,
   }
 }
