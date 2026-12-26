@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.31] - 2026-12-26
+
+### Added
+
+- Interface: the web app meets the daemon. Sessions load their state, selections and suggestions count characters as the engines do, links scroll to and mark their range, a directory shows its items, and a session started outside a project asks for its context.
+
+
 ## [0.8.30] - 2026-12-26
 
 ### Added

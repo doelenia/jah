@@ -351,7 +351,7 @@ export function createWorldApi(options: { latency?: number; extraHits?: SearchHi
         session_id: id,
         host: 'codex',
         thread: String(v?.fields.host_thread ?? 'fake-thread'),
-        path: v?.path,
+        path: v?.path ?? '',
         status: 'idle',
         pending_approvals: [],
         events: [],

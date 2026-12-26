@@ -175,7 +175,7 @@ describe('session', () => {
 
   it('shows a Claude Code refusal with "continue in Claude Code" (Q11)', async () => {
     const api = createWorldApi()
-    api.setSession({ session_id: ID, host: 'claude-code', thread: '7f9c2b1e-claude', status: 'running', pending_approvals: [], events: [] })
+    api.setSession({ session_id: ID, host: 'claude-code', thread: '7f9c2b1e-claude', path: 'items/sessions/demo.2026-12-22-001', status: 'running', pending_approvals: [], events: [] })
     const { root, handle } = open(api)
     await handle.settled()
     expect(root.querySelector('.session-meta')?.textContent).toBe(`claude · running · ${ID}`)
@@ -202,6 +202,7 @@ describe('session', () => {
       session_id: ID,
       host: 'codex',
       thread,
+      path: 'items/sessions/demo.2026-12-22-001',
       status: 'running',
       pending_approvals: [{ request_id: 'req-open', data: { request_id: 'req-open', description: 'still waiting' } }],
       events: past,

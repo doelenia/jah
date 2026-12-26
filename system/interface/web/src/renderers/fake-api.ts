@@ -137,7 +137,7 @@ export function createFakeApi(options: FakeApiOptions = {}): FakeRendererApi {
         sessionCount += 1
         const d = now()
         // As the daemon would name it; the slug stands in for the context's folder name.
-        const slug = (req.project ?? 'personal.main').replace(/^[^.]+\./, '')
+        const slug = (req.context ?? req.project ?? 'personal.main').replace(/^[^.]+\./, '')
         const session_id = `session.${slug}.${localIso(d).slice(0, 10)}-${pad(sessionCount, 3)}`
         const thread = `fake-thread-${sessionCount}`
         threads.set(session_id, thread)

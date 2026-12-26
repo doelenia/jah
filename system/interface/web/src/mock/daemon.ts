@@ -18,10 +18,16 @@
 // type under it (items whose `in` names it; no `in` means `personal.main`), and
 // the Now pages in a `Now` root of their own. Like the daemon, the mock alone
 // picks paths and ids (`POST /api/pages`, `POST /api/sessions`).
+//
+// A directory's `InstanceView` carries its `items` (the instances directly
+// inside it, from the declared structure; pages from their frontmatter) and
+// its content type's `item_fields`. `GET /api/current` adds `device`, the
+// daemon machine's name. A session's context is `context`, else `project`,
+// else the first context in the target's `in`, else `personal.main` (dev plan §1.4).
 
 import { readFrontmatter, splitFrontmatter, writeFrontmatter } from '../markdown/frontmatter'
 import { placeholderImage } from '../renderers/fake-api'
-import type { Act, InstanceView, InterfaceRef, SearchHit, SessionEvent } from '../renderers/types'
+import type { Act, InstanceItem, InstanceView, InterfaceRef, SearchHit, SessionEvent } from '../renderers/types'
 import type { Current, ErrorBody, PageCreated, SessionState, Tree, TreeNode } from '../api/types'
 import type { WebSocketLike } from '../api/http'
 import { contextIds, splitAddress } from '../util/address'
@@ -39,6 +45,7 @@ import {
   PAGES,
   SESSIONS,
   STRUCTURE,
+  TYPE_FIELDS,
   WORKFLOWS,
   fixtureActs,
   fixtureCurrent,
@@ -66,7 +73,13 @@ type Credential = 'ui' | 'agent'
 
 type PageRecord = { id: string; path: string; markdown: string; hash: string }
 
-type SessionRecord = SessionState & { project: string; turn: number; answered: Set<string>; steps: ReturnType<typeof setTimeout>[] }
+type SessionRecord = SessionState & {
+  /** The context the session belongs to (`project.demo`, `personal.main`). */
+  context: string
+  turn: number
+  answered: Set<string>
+  steps: ReturnType<typeof setTimeout>[]
+}
 
 export type MockDaemon = {
   fetch(input: string | URL | Request, init?: RequestInit): Promise<Response>
@@ -375,7 +388,6 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
   const isContext = (id: string) => contexts().some((c) => c.address === id)
   /** A project is a context other than personal, at any depth. */
   const projectIds = () => new Set(contexts().filter((c) => c.type !== 'type.personal').map((c) => c.address))
-  const isProject = (id: string) => projectIds().has(id)
 
   /** The project an address belongs to, from its node's `in` (null: personal, or unknown). */
   const projectOf = (address: string | undefined): string | null => {
@@ -385,6 +397,17 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
     const projects = projectIds()
     if (projects.has(node.address)) return node.address
     return node.in.find((id) => projects.has(id)) ?? null
+  }
+
+  /**
+   * The context of an address, as `POST /api/sessions` takes it when none is
+   * given: a context itself, else the first context in its node's `in`.
+   */
+  const contextOf = (address: string | undefined): string | null => {
+    if (!address) return null
+    const node = findNode(splitAddress(address).target)
+    if (!node) return null
+    return node.kind === 'context' ? node.address : (node.in[0] ?? null)
   }
 
   /** The folder name of a context: the `<slug>` of the session ids born in it. */
@@ -432,6 +455,32 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
     actions: actionsFor('type.page', p.id),
   })
 
+  /** A directory's items: the instances directly inside its folder, in the order a listing gives them. */
+  const directoryItems = (path: string): InstanceItem[] => {
+    const inside = (p: string) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes('/')
+    const out: InstanceItem[] = []
+    for (const p of pages.values()) {
+      if (inside(p.path)) out.push({ address: p.id, id: p.id, title: titleOf(p.markdown, p.id), type: 'type.page', path: p.path, fields: readFrontmatter(p.markdown).frontmatter })
+    }
+    for (const d of documents.values()) {
+      if (!inside(d.path)) continue
+      out.push({ address: d.address, ...(d.id ? { id: d.id } : {}), title: d.path.split('/').pop()!, type: d.type, path: d.path, fields: d.fields })
+    }
+    for (const o of others.values()) {
+      if (!inside(o.path)) continue
+      const name = o.fields.title ?? o.fields.name
+      out.push({ address: o.id, id: o.id, title: typeof name === 'string' ? name : o.id, type: o.type, path: o.path, fields: o.fields })
+    }
+    return out.sort((a, b) => (a.path! < b.path! ? -1 : a.path! > b.path! ? 1 : 0))
+  }
+
+  /** What a directory's view adds: its items, and its content type's fields when the fixture declares them. */
+  const directoryParts = (type: string, path: string, fields: Record<string, unknown>): Pick<InstanceView, 'items' | 'item_fields'> => {
+    if (type !== 'type.directory') return {}
+    const declared = TYPE_FIELDS[String(fields.content_type ?? '').replace(/^type\./, '')]
+    return { items: directoryItems(path), ...(declared ? { item_fields: JSON.parse(JSON.stringify(declared)) } : {}) }
+  }
+
   const instanceView = (address: string): InstanceView => {
     const { target } = splitAddress(address)
     const page = pages.get(target)
@@ -450,7 +499,18 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       }
     }
     const other = others.get(target)
-    if (other) return { address, id: other.id, type: other.type, path: other.path, fields: other.fields, interface: interfaceFor(other.type, other.id), actions: actionsFor(other.type, other.id) }
+    if (other) {
+      return {
+        address,
+        id: other.id,
+        type: other.type,
+        path: other.path,
+        fields: other.fields,
+        interface: interfaceFor(other.type, other.id),
+        actions: actionsFor(other.type, other.id),
+        ...directoryParts(other.type, other.path, other.fields),
+      }
+    }
     return fail(404, `unknown address: ${address}`)
   }
 
@@ -605,7 +665,7 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
     s.status = 'running'
     s.turn += 1
     const name = s.host === 'codex' ? 'codex' : 'claude'
-    const words = (first ? `(mock ${name}) Reading ${s.target ?? s.project} and the session's context. ` : `(mock ${name}) On it: ${text} `).split(/(?<= )/)
+    const words = (first ? `(mock ${name}) Reading ${s.target ?? s.context} and the session's context. ` : `(mock ${name}) On it: ${text} `).split(/(?<= )/)
     const steps: (() => void)[] = [() => emit(s, { kind: 'tool', thread: s.thread, data: { name: first ? 'compile-context' : 'read' } })]
     for (const w of words) steps.push(() => emit(s, { kind: 'text', thread: s.thread, data: { text: w } }))
     if (first && s.host === 'codex' && s.workflow_id) {
@@ -703,7 +763,8 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       const hits = searchHits().filter((h) => !needle || h.title.toLowerCase().includes(needle) || h.id.toLowerCase().includes(needle))
       return json(200, hits.slice(0, limit))
     }
-    if (method === 'GET' && path === '/api/current') return json(200, JSON.parse(JSON.stringify(current)))
+    // `device` is the daemon machine's name; it is not part of `current.yaml`.
+    if (method === 'GET' && path === '/api/current') return json(200, { ...JSON.parse(JSON.stringify(current)), device })
     if (method === 'GET' && path === '/api/activity') {
       const since = q('since')
       if (!since) return json(200, acts.filter((a) => a.id.startsWith(`${today()}.`)))
@@ -836,15 +897,17 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       if (host !== 'codex' && host !== 'claude-code') fail(400, 'host must be codex or claude-code')
       if (typeof b.prompt !== 'string' || !b.prompt.trim()) fail(400, 'missing prompt')
       const target = typeof b.target === 'string' ? b.target : undefined
-      const targetProject = projectOf(target)
-      const project = typeof b.project === 'string' ? b.project : targetProject
-      if (!project) fail(400, 'project is required when the target is outside any project')
-      if (!isProject(project!)) fail(404, `unknown project: ${project}`)
+      if (b.context !== undefined && typeof b.context !== 'string') fail(400, 'context must be a context id')
+      if (b.project !== undefined && typeof b.project !== 'string') fail(400, 'project must be a context id')
+      // `context`, else `project` (a name for one), else the target's `in`, else personal.
+      const given = (b.context as string | undefined) ?? (b.project as string | undefined)
+      if (given !== undefined && !isContext(given)) fail(404, `unknown context: ${given}`)
+      const context = given ?? contextOf(target) ?? 'personal.main'
       const workflow = typeof b.workflow_id === 'string' ? b.workflow_id : undefined
       if (workflow && !WORKFLOWS.some((w) => w.id === workflow)) fail(404, `unknown workflow: ${workflow}`)
       // `session.<slug>.<YYYY-MM-DD>-<NNN>`, numbered per slug and day (§1.3).
       const day = today()
-      const contextSlugName = contextSlug(project!)
+      const contextSlugName = contextSlug(context)
       const prefix = `session.${contextSlugName}.${day}-`
       let n = 0
       for (const id of others.keys()) if (id.startsWith(prefix)) n = Math.max(n, Number(id.slice(prefix.length)))
@@ -860,7 +923,7 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
         status: 'idle',
         pending_approvals: [],
         events: [],
-        project: project!,
+        context,
         turn: 0,
         answered: new Set(),
         steps: [],
@@ -871,7 +934,7 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
         id: session_id,
         type: 'type.session',
         path: s.path,
-        fields: { name: `Session ${day}-${num}`, status: 'in_progress', in: [project!], goal, ...(workflow ? { workflow_id: workflow } : {}), ...(target ? { target } : {}), host_thread: s.thread, created_at: iso() },
+        fields: { name: `Session ${day}-${num}`, status: 'in_progress', in: [context], goal, ...(workflow ? { workflow_id: workflow } : {}), ...(target ? { target } : {}), host_thread: s.thread, created_at: iso() },
       })
       writeAct('principal', { via: `writer@${device}`, op: 'start', at: session_id, ...(target ? { target } : {}), session: session_id })
       runTurn(s, String(b.prompt), true)
@@ -884,7 +947,7 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       const s = sessions.get(id) ?? fail(404, `unknown session: ${id}`)
       const action = sm[2]
       if (method === 'GET' && !action) {
-        const { project: _p, turn: _t, answered: _a, steps: _s, ...state } = s
+        const { context: _p, turn: _t, answered: _a, steps: _s, ...state } = s
         void _p, void _t, void _a, void _s
         return json(200, JSON.parse(JSON.stringify(state)))
       }

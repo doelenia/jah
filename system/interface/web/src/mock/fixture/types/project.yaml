@@ -1,0 +1,16 @@
+id: type.project
+extends: type.base
+description: "A context: a place the principal works in. Declares its own context, its designed parts and the derived items.yaml; never a collection or list of an item type (those live in their home and name the project with `in`)."
+role: context
+fields:
+  context:
+    type: type.context
+    cardinality: one
+    storage: context.md
+  items:
+    type: scalar
+    cardinality: one
+    optional: true
+    derived: true
+    storage: items.yaml
+    description: "Generated from the `in` fields: what is linked to this context. Jah rebuilds it (rebuild-links); never edit by hand, and no engine reads it as truth."

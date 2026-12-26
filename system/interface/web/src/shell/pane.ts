@@ -10,6 +10,7 @@ import type { Act, InstanceView, InterfaceRef, MountedRenderer } from '../render
 import { splitAddress, targetOf } from '../util/address'
 import { ChipLayer } from './chips'
 import { Looking } from './looking'
+import { findBlock, locate, markRange } from './ranges'
 import { PageSaver, type SaveState } from './saver'
 import { selectionAddress } from './selection'
 
@@ -44,7 +45,7 @@ export type PaneContext = {
 export type OpenOptions = {
   /** Write no `open` act (the screen restored, or Jah already wrote it). */
   silent?: boolean
-  /** Scroll to this block once open. */
+  /** Scroll to this block once open (a range in the address is scrolled to and marked). */
   block?: string | null
   /** Fetch again even when it is already open. */
   force?: boolean
@@ -144,21 +145,31 @@ export class Pane {
       now: ctx.now,
       iso: ctx.iso,
     })
-    this.chips = new ChipLayer({ margin: this.margin, content: this.content, onAccept: (s) => ctx.accept(s), onReject: (s) => ctx.reject(s) })
+    this.chips = new ChipLayer({
+      margin: this.margin,
+      content: this.content,
+      onAccept: (s) => ctx.accept(s),
+      onReject: (s) => ctx.reject(s),
+      source: () => this.view?.content,
+      highlight: `jah-chip-${name}`,
+    })
 
     // jah: links. The writer sends `jah:open` on ⌘-click; a plain link outside
-    // an editor (the reader) is followed on click.
+    // an editor (the reader) is followed on click. The whole address is
+    // followed, so a range in it is scrolled to.
     this.content.addEventListener('jah:open', (e) => {
-      const d = (e as CustomEvent<{ id: string; block: string | null }>).detail
-      if (d?.id) ctx.follow(d.id, d.block ?? null, this)
+      const d = (e as CustomEvent<{ href?: string; id: string; block: string | null }>).detail
+      if (!d?.id) return
+      const href = typeof d.href === 'string' && d.href.startsWith('jah:') ? d.href.slice(4) : ''
+      ctx.follow(href && targetOf(href) === d.id ? href : d.id, d.block ?? null, this)
     })
     this.content.addEventListener('click', (e) => {
       if (e.defaultPrevented) return
       const a = (e.target as Element | null)?.closest?.('a[href^="jah:"]')
       if (!a || a.closest('[contenteditable="true"]')) return
       e.preventDefault()
-      const { target, block } = splitAddress(a.getAttribute('href')!.slice(4))
-      ctx.follow(target, block, this)
+      const address = a.getAttribute('href')!.slice(4)
+      ctx.follow(address, splitAddress(address).block, this)
     })
 
     const onSelection = () => this.selectionChanged()
@@ -179,7 +190,7 @@ export class Pane {
   async open(address: string, opts: OpenOptions = {}): Promise<void> {
     const target = targetOf(address)
     if (!opts.force && this.address !== null && targetOf(this.address) === target && this.view) {
-      if (opts.block) this.scrollToBlock(opts.block)
+      this.scrollTo(address, opts.block)
       return
     }
     const seq = ++this.seq
@@ -222,7 +233,7 @@ export class Pane {
     }
     this.mount(view)
     this.looking.show(target, { silent: opts.silent })
-    if (opts.block) this.scrollToBlock(opts.block)
+    this.scrollTo(address, opts.block)
   }
 
   /** The file or the instance changed elsewhere: draw it again, unless text is pending here. */
@@ -325,9 +336,33 @@ export class Pane {
   }
 
   scrollToBlock(block: string): void {
-    if (!/^[a-z0-9]{4}$/.test(block)) return
-    const target = this.content.querySelector(`[data-block-id="${block}"]`)
-    target?.scrollIntoView?.({ block: 'center' })
+    findBlock(this.content, block)?.scrollIntoView?.({ block: 'center' })
+  }
+
+  /**
+   * Scroll to what an address names in the open instance: its range (code
+   * points, in a block or in the body), which is also marked, else its block
+   * (or `block`). An address with neither leaves the scroll as it is.
+   */
+  scrollTo(address: string, block?: string | null): void {
+    const parts = splitAddress(address)
+    markRange(this.highlightName, null)
+    if (parts.range) {
+      const found = locate(this.content, address, this.view?.content)
+      const el = found.block ?? found.range?.startContainer.parentElement ?? null
+      if (el) {
+        el.scrollIntoView?.({ block: 'center' })
+        markRange(this.highlightName, found.range)
+        return
+      }
+    }
+    const b = block ?? parts.block
+    if (b) this.scrollToBlock(b)
+  }
+
+  /** The highlight that marks the range this pane scrolled to (`::highlight()` in `shell.css`). */
+  private get highlightName(): string {
+    return `jah-target-${this.name}`
   }
 
   destroy(): void {
@@ -445,6 +480,7 @@ export class Pane {
     this.mounted = null
     this.mountedWith = null
     this.lastBlock = null
+    markRange(this.highlightName, null)
     this.content.replaceChildren()
     delete this.content.dataset.renderer
   }

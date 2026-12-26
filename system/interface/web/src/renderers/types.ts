@@ -27,6 +27,24 @@ export type InstanceView = {
   interface: InterfaceRef & { alternatives: InterfaceRef[] }
   /** Workflows that can run on it. */
   actions: { id: string; name: string; inputs?: unknown }[]
+  /** For a directory only: its items, from declared structure (pages from their frontmatter). */
+  items?: InstanceItem[]
+  /** For a directory only: its content type's `type.yaml` `fields`, which the collection uses for columns. */
+  item_fields?: Record<string, Record<string, unknown>>
+}
+
+/** One item of a directory's `InstanceView` (`api.md`, `GET /api/instance`). */
+export type InstanceItem = {
+  /** The instance id, else the path from the principal root. */
+  address: string
+  id?: string | null
+  title?: string
+  /** The type id (`type.task`). */
+  type?: string
+  /** From the principal root. */
+  path?: string
+  /** A page's frontmatter, otherwise its `instance.yaml` fields. */
+  fields?: Record<string, unknown>
 }
 
 /** One result of `GET /api/search`. */
@@ -42,9 +60,16 @@ export type Act = {
   [field: string]: unknown
 }
 
-/** `POST /api/sessions`. */
+/**
+ * `POST /api/sessions`. The session's context is `context` when given, else
+ * `project` (an older name for one), else the first context in the target's
+ * `in`, else `personal.main` (dev plan §1.4).
+ */
 export type SessionStartRequest = {
   host: 'codex' | 'claude-code'
+  /** The context id the session belongs to (`project.ausna`, `personal.main`). */
+  context?: string
+  /** Still accepted as a name for `context`. */
   project?: string
   workflow_id?: string
   target?: string
@@ -60,6 +85,23 @@ export type SessionEvent = {
   data: Record<string, unknown>
 }
 
+/** `GET /api/sessions/{id}` (`api.md` § Session routes). */
+export type SessionState = {
+  session_id: string
+  /** null for a session no chat host has run on this machine. */
+  host: 'codex' | 'claude-code' | null
+  thread: string
+  /** The session folder, from the principal root. */
+  path: string
+  target?: string
+  workflow_id?: string
+  /** Running while a turn is in progress. */
+  status: 'running' | 'idle'
+  pending_approvals: { request_id: string; data: Record<string, unknown> }[]
+  /** This daemon run's events for the session, oldest first. */
+  events: SessionEvent[]
+}
+
 export type SessionsApi = {
   start(req: SessionStartRequest): Promise<SessionStarted>
   message(id: string, text: string, attach?: string[]): Promise<void>
@@ -67,6 +109,12 @@ export type SessionsApi = {
   answer(id: string, requestId: string, allow: boolean): Promise<void>
   /** Session events for one session; returns the function that stops them. */
   subscribe(id: string, onEvent: (event: SessionEvent) => void): () => void
+  /**
+   * `GET /api/sessions/{id}`: the session's host, thread, status, pending
+   * approvals and this daemon run's events. Optional: the session panel draws
+   * from the view and the live events without it.
+   */
+  get?(id: string): Promise<SessionState>
 }
 
 /** How a renderer reaches the daemon. The shell gives the real one; `fake-api.ts` an in-memory one. */

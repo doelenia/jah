@@ -1,7 +1,9 @@
 // The form a workflow button opens in the side pane: which host, the first
 // message, and, when the instance lies outside any project (Now, a personal
-// page), which project the session belongs to, defaulting to the most recent
-// one (dev plan Q10). `POST /api/sessions` needs that project.
+// page), which context the session belongs to: personal or a project,
+// defaulting to the most recent project (dev plan Q10). It is sent as
+// `context` (dev plan §1.4); without one the daemon would take the target's
+// `in`, which for Now is `personal.main`.
 
 import type { SessionStartRequest } from '../renderers/types'
 
@@ -13,7 +15,7 @@ export type SessionFormOptions = {
   target: string
   /** The instance's title, for the first message. */
   targetTitle: string
-  /** Null when the target lies in a project; otherwise the projects to choose from. */
+  /** Null when the target lies in a project; otherwise the contexts to choose from (personal, the projects). */
   projects: ProjectChoice[] | null
   defaultProject?: string | null
   defaultHost?: SessionStartRequest['host']
@@ -38,9 +40,9 @@ export function sessionForm(opts: SessionFormOptions): HTMLElement {
     const row = document.createElement('label')
     row.className = 'session-form-row'
     const name = document.createElement('span')
-    name.textContent = 'project'
+    name.textContent = 'context'
     project = document.createElement('select')
-    project.name = 'project'
+    project.name = 'context'
     for (const p of opts.projects) {
       const option = document.createElement('option')
       option.value = p.id
@@ -137,7 +139,7 @@ export function sessionForm(opts: SessionFormOptions): HTMLElement {
         workflow_id: opts.workflow.id,
         target: opts.target,
         prompt: text,
-        ...(project ? { project: project.value } : {}),
+        ...(project ? { context: project.value } : {}),
       })
     } catch (err) {
       error.textContent = err instanceof Error ? err.message : String(err)

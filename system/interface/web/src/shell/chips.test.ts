@@ -4,7 +4,8 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import type { Act } from '../renderers/types'
-import { ChipLayer, MAX_CHIPS, chipsFor, describeSuggestion, placementBlock } from './chips'
+import { ChipLayer, MAX_CHIPS, chipsFor, describeSuggestion, placementBlock, placementOf } from './chips'
+import { EMOJI_PAGE, EMOJI_PAGE_EDITED, PY, emojiDom, fakeHighlights } from './emoji-page'
 
 let n = 0
 function suggest(at: string, act: Record<string, unknown> = { op: 'edit', at, before: 'a', after: 'b' }, why = 'because'): Act {
@@ -110,5 +111,42 @@ describe('ChipLayer', () => {
     expect(margin.querySelector<HTMLElement>('.chip-error')!.hidden).toBe(false)
     expect(accept.disabled).toBe(false)
     chips.destroy()
+  })
+})
+
+describe('placement by range (code points)', () => {
+  it("a suggestion at a block's span sits beside that block, not at the top", () => {
+    const root = emojiDom()
+    const heading = suggest(PY.headingAt, { op: 'edit', at: PY.headingAt, before: 'Who 💡 the call is for', after: 'Who the call is for' })
+    expect(placementBlock(heading)).toBeNull()
+    expect(placementOf(heading, root, EMOJI_PAGE).block!.tagName).toBe('H1')
+    const edited = emojiDom('data-block-id', 'the call, again')
+    expect(placementOf(suggest(PY.lastEditAt), edited, EMOJI_PAGE_EDITED).block!.textContent).toBe('the call, again')
+  })
+
+  it('a range inside a block points at its words; the reader\'s data-block counts', () => {
+    const root = emojiDom('data-block')
+    const found = placementOf(suggest('page.emoji#^k3f9:4-14'), root, EMOJI_PAGE)
+    expect(found.block!.getAttribute('data-block')).toBe('k3f9')
+    expect(found.range!.toString()).toBe('trajectory')
+  })
+
+  it('opening a chip marks its range; closing clears it', () => {
+    const fake = fakeHighlights()
+    try {
+      const root = emojiDom()
+      const margin = document.createElement('aside')
+      document.body.append(margin)
+      const layer = new ChipLayer({ margin, content: root, onAccept: async () => {}, onReject: async () => {}, source: () => EMOJI_PAGE, highlight: 'jah-chip-main' })
+      layer.set([suggest(`page.emoji:${PY.bodyCallLast.join('-')}`)])
+      const label = margin.querySelector<HTMLButtonElement>('.chip-label')!
+      label.click()
+      expect(fake.marks.get('jah-chip-main')!.map((r) => r.toString())).toEqual(['call'])
+      label.click()
+      expect(fake.marks.has('jah-chip-main')).toBe(false)
+      layer.destroy()
+    } finally {
+      fake.restore()
+    }
   })
 })
