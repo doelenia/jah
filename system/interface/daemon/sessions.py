@@ -283,7 +283,7 @@ class SessionManager:
         text = first_message(session_id, folder, prompt, target=target, workflow_id=workflow_id)
         session.status = "running"
         try:
-            thread = await runner.start(_cwd(), text)
+            thread = await runner.start(_cwd(), text, session=session_id)
         except Exception as exc:  # the host could not take the session
             session.status = "idle"
             message = f"{host} could not start: {exc}"
@@ -540,7 +540,7 @@ class SessionManager:
         session.status = "running"
         try:
             if session.resume:
-                thread = await runner.start(_cwd(), body, resume=session.thread)
+                thread = await runner.start(_cwd(), body, resume=session.thread, session=session.session_id)
                 if thread != session.thread:
                     await self._bind(session, thread)
                 session.resume = False

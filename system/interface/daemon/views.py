@@ -14,6 +14,7 @@ These run on the daemon's worker thread (`World.run`).
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,15 @@ def rel(path: Path, root: Path | None = None) -> str:
 
 def _type_of(data: dict, default: str) -> str:
     return type_id(data.get("type")) or type_id(default) or "type.base"
+
+
+def _group_title(home_doc: dict, type_key: str) -> str:
+    """The home's name, for the type it is the home of. Another type kept there is named by its key: "Thinking sessions"."""
+    held = home_doc.get("content_type")
+    if not home_doc or held in (None, type_key):
+        return _title(home_doc, type_key)
+    words = re.sub(r"[-_]+", " ", type_key).strip()
+    return words[:1].upper() + words[1:] + ("" if words.endswith("s") else "s")
 
 
 def _title(data: dict, fallback: str) -> str:
@@ -274,7 +284,7 @@ class _Builder:
                 })
             nodes.append({
                 "address": f"{ctx}/{type_key}",
-                "title": _title(home_doc, type_key),
+                "title": _group_title(home_doc, type_key),
                 "type": type_id(type_key) or "type.base",
                 "path": rel(home, self.root) if home is not None else "",
                 "kind": "collection",

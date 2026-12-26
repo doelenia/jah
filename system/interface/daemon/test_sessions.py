@@ -520,6 +520,7 @@ class ChannelTest(SessionApiCase):
         runs = read_log(self.claude_log)
         self.assertEqual(len(runs), 2)
         self.assertEqual(runs[1]["stdin"], "And the tasks?")
+        self.assertEqual([run["jah_session"] for run in runs], [sid, sid], "each run knows its Jah session")
         self.assertIn("--resume", runs[1]["argv"])
 
 

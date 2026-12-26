@@ -351,7 +351,7 @@ main()                  # run as python3 system/interface/daemon/serve.py
 @dataclass Event(kind: Literal["text","tool","approval_request","turn_end","error"], thread: str, data: dict)
 class Runner(Protocol):
     host: str
-    async start(cwd: Path, prompt: str, resume: str | None = None) -> str   # the thread id
+    async start(cwd: Path, prompt: str, resume: str | None = None, *, session: str | None = None) -> str   # the thread id; session: the Jah session id
     async send(thread, text)
     async steer(thread, text)                 # may raise NotSupported
     async stop(thread)
@@ -365,7 +365,7 @@ get_runner(host: str) -> Runner           # imports the runner only when asked
 ```
 
 - `CodexAppServerRunner` drives `codex app-server` over JSON-RPC on stdio; its approval requests become `approval_request` events.
-- `ClaudePrintRunner` runs `claude -p --resume <id>` per message, one writer per session; `steer` and `answer` raise `NotSupported`.
+- `ClaudePrintRunner` runs `claude -p --resume <id>` per message, one writer per session; `steer` and `answer` raise `NotSupported`. Each run gets the session's id as `JAH_SESSION`, which the hooks and the MCP server put on what the agent does. Codex runs every thread in one process, so its acts carry no session.
 
 ## The web side
 

@@ -44,6 +44,7 @@ class _Session:
     proc: asyncio.subprocess.Process | None = None
     task: asyncio.Task | None = None
     stopping: bool = False
+    jah_session: str | None = None  # the Jah session this chat belongs to
 
 
 @dataclass
@@ -90,7 +91,7 @@ class ClaudePrintRunner:
 
     # --- the Runner contract -------------------------------------------------------
 
-    async def start(self, cwd: Path, prompt: str, resume: str | None = None) -> str:
+    async def start(self, cwd: Path, prompt: str, resume: str | None = None, *, session: str | None = None) -> str:
         if self._closed:
             raise ClaudeError("the Claude runner is closed")
         if resume:
@@ -98,12 +99,13 @@ class ClaudePrintRunner:
         else:
             thread = str(uuid.uuid4())
             first = ["--session-id", thread]
-        session = self._sessions.get(thread)
-        if session is None:
-            session = self._sessions[thread] = _Session(cwd=str(Path(cwd)))
+        state = self._sessions.get(thread)
+        if state is None:
+            state = self._sessions[thread] = _Session(cwd=str(Path(cwd)))
         else:
-            session.cwd = str(Path(cwd))
-        await self._run(thread, session, prompt, first)
+            state.cwd = str(Path(cwd))
+        state.jah_session = session
+        await self._run(thread, state, prompt, first)
         return thread
 
     async def send(self, thread: str, text: str) -> None:
@@ -165,7 +167,10 @@ class ClaudePrintRunner:
         if self.partial_messages:
             args.append("--include-partial-messages")
         args += self.extra_args
-        env = {**os.environ, **self.env} if self.env else None
+        env = {**os.environ, **(self.env or {})}
+        env.pop("JAH_SESSION", None)  # never the daemon's own
+        if session.jah_session:
+            env["JAH_SESSION"] = session.jah_session
         await session.lock.acquire()  # released by _pump when the process ends
         if self._closed:
             session.lock.release()

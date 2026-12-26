@@ -110,7 +110,8 @@ class CodexAppServerRunner:
 
     # --- the Runner contract -------------------------------------------------------
 
-    async def start(self, cwd: Path, prompt: str, resume: str | None = None) -> str:
+    async def start(self, cwd: Path, prompt: str, resume: str | None = None, *, session: str | None = None) -> str:
+        # One app-server runs every thread, so `session` cannot be in its environment.
         await self._ensure_process()
         cwd_text = str(Path(cwd))
         if resume:

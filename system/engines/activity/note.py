@@ -28,6 +28,7 @@ never builds the id index. Spec: system/agent/interface.md (§6).
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -291,9 +292,11 @@ def _selected_text(selection: str, lookup: "_Lookup") -> str | None:
         from pages.lib import read_page
 
         try:
-            return None if layout.is_sensitive(path) else range_text(read_page(path), address) or None
+            words = None if layout.is_sensitive(path) else range_text(read_page(path), address)
         except (OSError, ValueError):
             return None
+        # A body range is the file's own text: leave out the ids at the ends of its lines.
+        return (re.sub(r"[ \t]+\^[a-z0-9]{4}(?=\n|$)", "", words) if words and address.block is None else words) or None
     if address.block is None:
         return None
     recorded = lookup.block_text(Address(address.target, block=address.block))

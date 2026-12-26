@@ -34,8 +34,12 @@ class Event:
 class Runner(Protocol):
     host: str
 
-    async def start(self, cwd: Path, prompt: str, resume: str | None = None) -> str:
-        """Start (or resume) a thread in `cwd` with a first prompt; returns the host's thread id."""
+    async def start(self, cwd: Path, prompt: str, resume: str | None = None, *, session: str | None = None) -> str:
+        """Start (or resume) a thread in `cwd` with a first prompt; returns the host's thread id.
+
+        `session` is the Jah session id. A host that runs each chat in a process of its own gets it as
+        `JAH_SESSION`, so what the agent does there is recorded as done in that session.
+        """
         ...
 
     async def send(self, thread: str, text: str) -> None:
