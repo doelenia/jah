@@ -8,16 +8,18 @@
 //   (`pages/drawn.py`); `system/tests/fixtures/drawn.json` holds shared cases.
 // - **Within the body** (`page.x:120-148`): offsets in the page's body, the
 //   file after its frontmatter, as `pages.lib` counts them. The DOM does not
-//   draw the body as written (markers, block ids and marks are gone), so the
-//   two are joined by text: the selected text is looked up in the body, and the
-//   body's text at a range is looked up in what is drawn, the same occurrence
-//   (first, second…) on both sides. A range that spans what is not drawn (a
-//   whole block's span, as `diff_blocks` writes it) is found by its first
-//   line's words.
+//   draw the body as written (markers, block ids, marks and link targets are
+//   gone), so the two are joined by what is drawn: `../markdown/drawn` gives
+//   the body's words with their places in it, and the DOM's words are the same
+//   ones in the same order, white space aside. So a range may run across marks,
+//   links, line breaks and blocks. When the pane and the text differ (an edit
+//   on its way), the words themselves are looked up, the same occurrence
+//   (first, second…) on both sides.
 //
 // The writer marks blocks with an id `data-block-id`, the reader `data-block`;
 // both are read.
 
+import { drawnBody, type Drawn } from '../markdown/drawn'
 import { splitFrontmatter } from '../markdown/frontmatter'
 import { splitAddress } from '../util/address'
 import { cpLength, toCodePoints, toUtf16 } from '../util/codepoints'
@@ -29,7 +31,7 @@ export const BLOCK_WITH_ID = '[data-block-id], [data-block]'
 const ANY_BLOCK = `${BLOCK_WITH_ID}, li, p, h1, h2, h3, h4, h5, h6, pre, blockquote, .callout, td, th`
 
 /** Text that is not the page's body: the title drawn from the frontmatter, chrome. */
-const NOT_BODY = '.writer-title, .reader-title, [data-no-select-act], .jah-chrome'
+export const NOT_BODY = '.writer-title, .reader-title, [data-no-select-act], .jah-chrome'
 
 const BLOCK_ID = /^[a-z0-9]{4}$/
 
@@ -105,76 +107,92 @@ export function lineOf(block: Element): Element | null {
   return line
 }
 
-/** The DOM point at UTF-16 offset `u` of the nodes' joined text. A start between two nodes goes to the next one. */
-function pointAt(nodes: Text[], u: number, side: 'start' | 'end'): { node: Text; offset: number } | null {
-  let acc = 0
-  for (const t of nodes) {
-    const len = t.data.length
-    if (side === 'start' ? u < acc + len : u <= acc + len) return { node: t, offset: Math.max(0, u - acc) }
-    acc += len
-  }
-  const last = nodes[nodes.length - 1]
-  return last ? { node: last, offset: last.data.length } : null
+// --- the body's words, on screen and in the file
+
+/** The words a pane draws, without white space, and the text nodes that hold them. */
+type Words = { text: string; nodes: Text[]; held: string[] }
+
+function wordsOf(root: Element): Words {
+  const nodes = textNodes(root, NOT_BODY)
+  const held = nodes.map((t) => t.data.replace(/\s+/g, ''))
+  return { text: held.join(''), nodes, held }
 }
 
-/** A DOM range over UTF-16 offsets `[start, end)` of the nodes' joined text. */
-function rangeAt(nodes: Text[], start: number, end: number): Range | null {
-  const a = pointAt(nodes, start, 'start')
-  const b = pointAt(nodes, end, 'end')
+/** The DOM range over the words `[start, end)`, from the first one's start to the last one's end. */
+function rangeOfWords(words: Words, start: number, end: number): Range | null {
+  if (end <= start) return null
+  const point = (index: number): { node: Text; offset: number } | null => {
+    let acc = 0
+    for (let n = 0; n < words.nodes.length; n++) {
+      if (index < acc + words.held[n].length) {
+        const data = words.nodes[n].data
+        for (let i = 0; i < data.length; i++) if (!/\s/.test(data[i]) && acc++ === index) return { node: words.nodes[n], offset: i }
+      }
+      acc += words.held[n].length
+    }
+    return null
+  }
+  const a = point(start)
+  const b = point(end - 1)
   if (!a || !b) return null
   const range = document.createRange()
   range.setStart(a.node, a.offset)
-  range.setEnd(b.node, b.offset)
+  range.setEnd(b.node, b.offset + 1)
   return range
 }
 
-/** Which UTF-16 offsets of a text may start or end a match: all, or a mask's. */
-type Mask = ((i: number) => boolean) | null
-
-function allowed(mask: Mask, at: number, len: number): boolean {
-  return !mask || (mask(at) && mask(at + len - 1))
+/** Which of the words a DOM range holds, `[start, end)`. */
+function wordsIn(words: Words, range: Range): [number, number] {
+  const count = (s: string) => s.replace(/\s+/g, '').length
+  let start = -1
+  let end = 0
+  let acc = 0
+  words.nodes.forEach((node, n) => {
+    const starts = node === range.startContainer
+    const ends = node === range.endContainer
+    const at = starts ? 0 : range.comparePoint(node, 0) // -1 before the range, 0 in it, 1 after
+    if (at === 0) {
+      if (start < 0) start = acc + (starts ? count(node.data.slice(0, range.startOffset)) : 0)
+      end = acc + (ends ? count(node.data.slice(0, range.endOffset)) : words.held[n].length)
+    }
+    acc += words.held[n].length
+  })
+  return start < 0 ? [0, 0] : [start, end]
 }
 
-/** How many times `needle` starts in `hay` before UTF-16 offset `limit` (overlaps counted). */
-function occurrencesBefore(hay: string, needle: string, limit: number, mask: Mask = null): number {
+let last: { body: string; writer?: Drawn; reader?: Drawn } | null = null
+
+/** The body's words as the writer or the reader draws them; kept for the body asked last. */
+function bodyWords(body: string, by: 'writer' | 'reader'): Drawn {
+  if (last?.body !== body) last = { body }
+  return (last[by] ??= drawnBody(body, by))
+}
+
+/** Those of the renderer that drew `words`, or the writer's when neither did (an edit on its way). */
+function bodyFor(body: string, words: Words): Drawn {
+  const writer = bodyWords(body, 'writer')
+  if (writer.text === words.text) return writer
+  const reader = bodyWords(body, 'reader')
+  return reader.text === words.text ? reader : writer
+}
+
+/** How many times `needle` starts in `hay` before `limit` (overlaps counted). */
+function occurrencesBefore(hay: string, needle: string, limit: number): number {
   let n = 0
-  for (let i = hay.indexOf(needle); i >= 0 && i < limit; i = hay.indexOf(needle, i + 1)) if (allowed(mask, i, needle.length)) n++
+  for (let i = hay.indexOf(needle); i >= 0 && i < limit; i = hay.indexOf(needle, i + 1)) n++
   return n
 }
 
-/** Where the `k`-th (from 0) occurrence of `needle` starts in `hay`, or -1. */
-function nthIndexOf(hay: string, needle: string, k: number, mask: Mask = null): number {
-  let n = 0
-  for (let i = hay.indexOf(needle); i >= 0; i = hay.indexOf(needle, i + 1)) {
-    if (!allowed(mask, i, needle.length)) continue
-    if (n === k) return i
-    n++
-  }
-  return -1
-}
-
-/** A line's syntax before its words: indent, quotes, a callout's marker, a heading's, a list marker, a box. */
-const LINE_SYNTAX = /^\s*(?:>\s?)*(?:\[!callout\]\s*)?(?:#{1,6}\s+)?(?:(?:[-*+]|\d+[.)])\s+)?(?:\[[ xX]\]\s+)?/
-const LINE_ID = /\s+\^[a-z0-9]{4}\s*$/
-const LINK_TARGET = /\]\([^)]*\)/g
-
-/**
- * The offsets of a body that hold drawn words, not syntax: a line's prefix
- * (`- [ ] `, `# `, `> [!callout] `), its trailing block id and link targets
- * are left out, so a word inside them is never taken for the one on screen.
- */
-function wordsMask(body: string): Mask {
-  const syntax = new Uint8Array(body.length)
-  let start = 0
-  for (const line of body.split('\n')) {
-    const prefix = LINE_SYNTAX.exec(line)?.[0].length ?? 0
-    syntax.fill(1, start, start + prefix)
-    const id = LINE_ID.exec(line)
-    if (id) syntax.fill(1, start + id.index, start + line.length)
-    for (const m of line.matchAll(LINK_TARGET)) syntax.fill(1, start + m.index! + 1, start + m.index! + m[0].length)
-    start += line.length + 1
-  }
-  return (i) => syntax[i] !== 1
+/** Where words `[start, end)` of `from` are in `to`: the same place when both are alike, else the same occurrence, else the first, or -1. */
+function sameWords(from: string, to: string, start: number, end: number): number {
+  if (from === to) return start
+  const needle = from.slice(start, end)
+  if (!needle) return -1
+  let k = occurrencesBefore(from, needle, start)
+  let at = to.indexOf(needle)
+  const first = at
+  while (k-- > 0 && at >= 0) at = to.indexOf(needle, at + 1)
+  return at < 0 ? first : at
 }
 
 // --- DOM → address
@@ -187,42 +205,21 @@ export function cpOffset(el: Node, node: Node, offset: number): number {
   return cpLength(pieces(range.cloneContents()).map((p) => p.text).join(''))
 }
 
-/** The drawn body text of `root` before the DOM point (`node`, `offset`). */
-function drawnBefore(root: Element, nodes: Text[], node: Node, offset: number): string {
-  const range = document.createRange()
-  range.selectNodeContents(root)
-  range.setEnd(node, offset)
-  let out = ''
-  for (const t of nodes) {
-    if (t === node) {
-      out += t.data.slice(0, offset)
-      break
-    }
-    if (range.comparePoint(t, t.data.length) !== 0) break
-    out += t.data
-  }
-  return out
-}
-
 /**
  * The body range, in code points, of what a DOM range selects in `root`, for
- * the page file `content`; null when the body does not hold the text as written.
+ * the page file `content`: from its first word to its last, whatever marks,
+ * links and blocks are between. Null when the body does not draw those words.
  */
 export function bodyRangeOf(root: Element, range: Range, content: string): [number, number] | null {
-  const text = range.toString()
-  if (!text) return null
+  const words = wordsOf(root)
+  const [start, end] = wordsIn(words, range)
+  if (end <= start) return null
   const body = splitFrontmatter(content).body
-  const nodes = textNodes(root, NOT_BODY)
-  const drawn = nodes.map((t) => t.data).join('')
-  const before = drawnBefore(root, nodes, range.startContainer, range.startOffset)
-  // The same occurrence of the text in the body's words as in what is drawn.
-  const mask = wordsMask(body)
-  let at = nthIndexOf(body, text, occurrencesBefore(drawn, text, before.length + 1) - 1, mask)
-  if (at < 0) at = nthIndexOf(body, text, 0, mask)
-  if (at < 0) at = body.indexOf(text)
+  const drawn = bodyFor(body, words)
+  const at = sameWords(words.text, drawn.text, start, end)
   if (at < 0) return null
-  const start = toCodePoints(body, at)
-  return [start, start + cpLength(text)]
+  const [from, to] = [drawn.from[at], drawn.to[at + end - start - 1]]
+  return to > from ? [toCodePoints(body, from), toCodePoints(body, to)] : null // a callout's own icon is not in the file
 }
 
 // --- address → DOM
@@ -262,49 +259,30 @@ export function blockRange(block: Element, start: number, end: number): Range | 
   return range
 }
 
-/** A line of markdown as drawn: no indent, quote, marker, box, heading, id or marks. */
-function drawnWords(line: string): string {
-  if (/^\s*(?:>\s?)*\[!callout\]/.test(line)) return ''
-  return line
-    .replace(/\s+\^[a-z0-9]{4}\s*$/, '')
-    .replace(/^\s*(?:>\s?)*/, '')
-    .replace(/^#{1,6}\s+/, '')
-    .replace(/^(?:[-*+]|\d+[.)])\s+/, '')
-    .replace(/^\[[ xX]\]\s+/, '')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\*\*|__|~~|`/g, '')
-    .trim()
-}
-
 /**
  * A DOM range in `root` for the body range `[start, end)` (code points) of
- * the file `content`; null when what it holds is not drawn.
+ * the file `content`; null when nothing it holds is drawn.
  */
 export function bodyRange(root: Element, content: string, start: number, end: number): Range | null {
   const body = splitFrontmatter(content).body
   const s16 = toUtf16(body, start)
   const e16 = toUtf16(body, Math.max(start, end))
-  if (e16 <= s16) return null
-  const nodes = textNodes(root, NOT_BODY)
-  const drawn = nodes.map((t) => t.data).join('')
-  const mask = wordsMask(body)
-  const find = (text: string, from: number): Range | null => {
-    if (!text) return null
-    let at = nthIndexOf(drawn, text, occurrencesBefore(body, text, from, mask))
-    if (at < 0) at = drawn.indexOf(text)
-    return at < 0 ? null : rangeAt(nodes, at, at + text.length)
-  }
-  const held = body.slice(s16, e16)
-  const exact = find(held, s16)
-  if (exact) return exact
-  // The range spans what is not drawn: the first line whose words are.
-  let offset = s16
-  for (const line of held.split('\n')) {
-    const words = drawnWords(line)
-    const found = find(words, offset + Math.max(0, line.indexOf(words)))
-    if (found) return found
-    offset += line.length + 1
+  const words = wordsOf(root)
+  const drawn = bodyFor(body, words)
+  const from = drawn.from.findIndex((a, i) => a >= s16 && drawn.to[i] <= e16 && drawn.to[i] > a)
+  if (from < 0) return null
+  let to = from
+  while (to < drawn.text.length && drawn.to[to] <= e16) to++
+  const at = sameWords(drawn.text, words.text, from, to)
+  if (at >= 0) return rangeOfWords(words, at, at + to - from)
+  // The pane shows something else there now: the first line of it that is still drawn.
+  for (let i = from; i < to; ) {
+    const newline = body.indexOf('\n', drawn.from[i])
+    let j = i
+    while (j < to && (newline < 0 || drawn.from[j] < newline)) j++
+    const line = sameWords(drawn.text, words.text, i, j)
+    if (line >= 0) return rangeOfWords(words, line, line + j - i)
+    i = j
   }
   return null
 }
