@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.33] - 2026-12-26
+
+### Added
+
+- Interface: the session panel no longer stays on "running" when a short turn ends before the send is answered.
+
+
 ## [0.8.32] - 2026-12-26
 
 ### Added

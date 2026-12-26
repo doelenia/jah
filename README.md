@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.32** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.33** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.33 (2026-12-26)
+- Interface: the session panel no longer stays on "running" when a short turn ends before the send is answered.
+
 ### 0.8.32 (2026-12-26)
 - Interface: Jah gets the exact words the principal selected. A range in a block counts its text as drawn, on both sides, so bold text or a link before a selection no longer shifts it; the prompt note also shows the words selected in a block without an id. The docs describe the daemon as built.
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.29 (2026-12-26)
 - New type `skill`: a reusable way of doing a kind of work, kept in `setup/skills/` in the Agent Skills format. `resolve-skill`, `validate-skills` and `export-skills` read, check and link them; workflows and sessions can name the skills they use.
-
-### 0.8.28 (2026-12-26)
-- Sessions read what the principal just did: `compile-context` gains Recent Activity, Related Pages, Resolved Skills and Available Skills, and `--stdout`; `validate-structure` checks page folders; `check-write` says when a change lands as a suggestion.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

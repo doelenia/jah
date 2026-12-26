@@ -264,7 +264,9 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
     append(box)
   }
 
+  let heard = 0 // events since the panel opened, so a send can tell whether the turn already moved on
   const handle = (e: SessionEvent, history = false) => {
+    heard++
     switch (e.kind) {
       case 'text':
         drawText(typeof e.data.text === 'string' ? e.data.text : String(e.data.text ?? ''))
@@ -368,13 +370,17 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
     turnOpen = false
     send.disabled = true
     note.textContent = ''
+    // Running from the send, not from its answer: a short turn can end before the answer arrives.
+    const before = status
+    const at = heard
+    setStatus('running')
     const p = api.sessions.message(sessionId, text).then(
       () => {
         send.disabled = false
-        setStatus('running')
       },
       (error: unknown) => {
         send.disabled = false
+        if (heard === at) setStatus(before)
         const msg = errorText(error)
         box.append(el('p', 'msg-failed jah-chrome', /409/.test(msg) ? `not sent: ${host ? HOST_NAMES[host] : 'the host'} cannot take a message during a turn; wait for it or stop it` : `not sent: ${msg}`))
       },

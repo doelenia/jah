@@ -111,6 +111,30 @@ describe('session', () => {
     expect(api.messages).toEqual([])
   })
 
+  it('is idle when the turn ended before the send was answered', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.sessions.message = async (id) => {
+      api.emit(id, ev('text', { text: 'Two tasks.' }))
+      api.emit(id, ev('turn_end'))
+    }
+    root.querySelector('textarea')!.value = 'And the tasks?'
+    root.querySelector('form')!.requestSubmit()
+    expect(root.dataset.status).toBe('idle')
+    await handle.settled()
+    await tick()
+    expect(root.dataset.status).toBe('idle')
+    // Not sent, with nothing heard since: as it was before.
+    api.sessions.message = async () => Promise.reject(new Error('daemon off'))
+    root.querySelector('textarea')!.value = 'Again?'
+    root.querySelector('form')!.requestSubmit()
+    expect(root.dataset.status).toBe('running')
+    await handle.settled()
+    await tick()
+    expect(root.dataset.status).toBe('idle')
+  })
+
   it('says why a message was not sent', async () => {
     const api = createWorldApi()
     api.sessions.message = () => Promise.reject(new Error('409 cannot steer'))
