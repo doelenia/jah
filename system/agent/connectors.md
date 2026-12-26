@@ -48,7 +48,7 @@ services:
         hosts: [claude-desktop, claude-code-cli, claude-web, cursor, codex, any-shell]
         status: active | dead | planned
         preferred_on: [<hosts where this is the route to use>]
-        config: "<file>#<server>"       # mcp-repo / mcp-user — e.g. ".mcp.json#gmail-minerva", "~/.cursor/mcp.json#Notion"
+        config: "<file>#<server>"       # mcp-repo / mcp-user — e.g. ".mcp.json#gmail-minerva", "~/.cursor/mcp.json#Notion", ".codex/config.toml#jah"
         discover: "<how to find tools>"  # host-connector — e.g. 'ToolSearch "notion"' (tools may be deferred, server named by id)
         tools: "<tool name pattern>"
         command: "<repo-relative CLI>"   # native-cli
@@ -65,12 +65,12 @@ services:
   - `codex`
   - `any-shell`: any agent with a shell, for native CLIs
 - **Kinds:**
-  - `mcp-repo`: a server in a repo MCP file (`.mcp.json`, `.cursor/mcp.json`)
+  - `mcp-repo`: a server in a repo MCP file (`.mcp.json`, `.cursor/mcp.json`, `.codex/config.toml`)
   - `mcp-user`: a server in a user-level MCP file (`~/.cursor/mcp.json`)
   - `host-connector`: an account-level connector the host provides (e.g. claude.ai connectors). It lives in no repo file; its server may be named by an opaque id, and its tools may be deferred.
   - `native-cli`, `direct-api`, `browser`: as in *Access methods* below
 - **Dead routes:** a route that no host can authenticate is marked `dead` and removed from MCP config. A dead route that stays configured makes the host announce "requires authentication" every session.
-- **Drift check:** `python3 system/engines/cli.py check-connectors` validates the route map and compares it with `.mcp.json`, `.cursor/mcp.json` and `~/.cursor/mcp.json`. It flags unregistered servers, missing or dead entries, and connector folders without an entry. Compiled context renders the route map as a *Connector Routes* table.
+- **Drift check:** `python3 system/engines/cli.py check-connectors` validates the route map and compares it with `.mcp.json`, `.cursor/mcp.json`, `~/.cursor/mcp.json` and `.codex/config.toml`. It flags unregistered servers, missing or dead entries, and connector folders without an entry. Compiled context renders the route map as a *Connector Routes* table.
 
 ## Availability rule
 

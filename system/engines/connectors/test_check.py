@@ -51,6 +51,21 @@ class ConnectorsOnBothLayouts:
             {"id": f"{name}-browser", "kind": "browser", "hosts": ["any-shell"], "status": "active"}]}
         path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
 
+    def test_a_codex_server_is_read_from_its_toml(self) -> None:
+        path = routes_file(PRINCIPAL)
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        data["services"]["jah"] = {"readme": "system/interface/mcp_server/README.md", "routes": [
+            {"id": "codex", "kind": "mcp-repo", "config": ".codex/config.toml#jah", "hosts": ["codex"], "status": "active"}]}
+        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+        missing = "jah/codex: active route but 'jah' not in .codex/config.toml"
+        self.assertIn(missing, check(PRINCIPAL)[0])
+        config = self.root / ".codex" / "config.toml"
+        config.parent.mkdir()
+        config.write_text('[mcp_servers.jah]\ncommand = "python3"\n\n[mcp_servers.other]\ncommand = "x"\n', encoding="utf-8")
+        errors, warnings, _ = check(PRINCIPAL)
+        self.assertNotIn(missing, errors)
+        self.assertIn("unregistered MCP server 'other' in .codex/config.toml", warnings)
+
     def test_store_and_route_map(self) -> None:
         self.assertEqual(connectors_dir(PRINCIPAL), self.p(self.store))
         self.assertEqual(routes_file(PRINCIPAL), self.p(f"{self.store}/routes.yaml"))
