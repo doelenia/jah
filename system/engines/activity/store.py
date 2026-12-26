@@ -49,7 +49,7 @@ DAY_FILE_RE = re.compile(r"(\d{4}-\d{2}-\d{2})\.jsonl")
 DAEMON_FILE = "daemon.json"
 
 # Content a sensitive target's act never carries (interface.md §3, content in acts).
-STRIPPED_FIELDS = ("before", "after", "diff")
+STRIPPED_FIELDS = ("before", "after", "diff", "words")
 
 # A non-page file's change carries a unified diff up to this size; above it, a summary only.
 MAX_DIFF_BYTES = 20 * 1024

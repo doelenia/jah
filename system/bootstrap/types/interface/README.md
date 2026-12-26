@@ -11,7 +11,7 @@ System protocol: `system/agent/type_system.md` § Interfaces; activity and sugge
 
 ## Status
 
-Declared, not yet drawn. The renderers (`writer`, `reader`, `collection`, `session`, `fields`) are being built in `system/interface/web/src/renderers/`. Until they run, an interface instance is a declaration that agents and engines can read.
+An interface instance is a declaration. The daemon's web app draws it with a renderer (`writer`, `reader`, `collection`, `session`, `fields`) from `system/interface/web/src/renderers/`; agents and engines read it.
 
 ## Instance format
 

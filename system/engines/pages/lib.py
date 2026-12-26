@@ -1340,14 +1340,21 @@ def apply_act(act: Act) -> None:
     if address.field is not None:
         if op != "edit":
             raise ValueError(f"{op} cannot address a field")
+        if address.field == "about" and not _old_layout():
+            raise ValueError("stale act: where a page belongs is its `in`")
         current = frontmatter.get(address.field)
         if current != f.get("before"):
             raise ValueError(f"stale act: {address.field} changed since")
-        if f.get("after") is None:
+        after, body = f.get("after"), page.body
+        if address.field == "in":
+            from pages.suggest import settle
+
+            after, body = settle(page, f)  # a block named by its range gets its id now
+        if after is None:
             frontmatter.pop(address.field, None)
         else:
-            frontmatter[address.field] = f.get("after")
-        write_page(path, frontmatter, page.body)
+            frontmatter[address.field] = after
+        write_page(path, frontmatter, body)
         return
 
     body = page.body

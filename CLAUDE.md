@@ -16,6 +16,7 @@ Local-first personal OS. The principal's intention outranks task files, rules, a
 - Principal: `jah.yaml` → `users/<active_principal>/` (contexts `personal/`, `projects/`; `items/`; `setup/` — `system/agent/storage_rules.md`)
 - Session: `new-session` → `compile-context` → follow Agency, then the Operation Checklist, in `compiled_context.md`
 - Orient → Plan (`trace.md`) → Act → Capture
+- When the daemon runs (`system/interface/README.md`), read `jah_activity` for what the principal is looking at and did last; suggest a change to their pages with `jah_act`.
 - `resolve-rules` prints the same Agency bullets above matched rules. Those rules are evidence.
 
 ```bash

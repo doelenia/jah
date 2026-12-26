@@ -1,6 +1,6 @@
 # Daemon API
 
-> **In testing.** The daemon, the web app, the hooks and the MCP server are built and tested on fixture copies and with fake chat hosts. They have not yet run against a real Jah, a real Codex or a real Claude Code.
+> **Tested so far** (2026-12-26): on fixture copies, and end to end on a migrated copy of a principal's Jah with a real Codex. Claude Code's hooks, `claude -p` and the channel have run only against the fake host.
 
 The daemon (`jah serve`) is one local process. It watches the principal's declared files, writes acts, keeps `current.yaml`, serves the web app and this API, and drives chat sessions. It holds nothing that is not on disk: kill it at any time and nothing is lost; on start it rebuilds from files. It calls the engines and copies no protocol logic. The protocol itself (addresses, acts, `current.yaml`, suggestions, interfaces) is in `system/agent/interface.md`.
 
@@ -193,7 +193,7 @@ InstanceView = {address, id, type, path, fields, content?, interface: {id, rende
 - `accept`: the daemon applies the suggestion's `act` (`pages.apply_act`) and writes the `accept` line. A `ref` that is not an open suggestion answers 409; an unknown one, 404. One that no longer applies (its `before` changed) answers 409: nothing is written, and the suggestion stays open.
 - From the UI, a missing `via` is `writer@<device>`.
 - `answer`: answer a running session through its approval route, which both reaches the host and writes the act. Here, `answer` answers 400.
-- An agent's `suggest` carries `at`, `act`, `why` and, when it has them, `evidence`.
+- An agent's `suggest` carries `at`, `act`, `why` and, when it has them, `evidence`. A suggested change to a page is checked first (`pages.suggest.ready`, `interface.md` §7): one that could never be accepted answers 400 with what to correct in `issues`; a missing `before` is filled in.
 - Each written act goes out on `/ws` as an `act` event, and `current.yaml` as a `current` event.
 
 **`POST /api/seen`** `{host, act_id}` → `{seen}` (the whole `seen` map after the change). Agent only.

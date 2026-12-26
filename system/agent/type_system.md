@@ -241,7 +241,7 @@ interface   how you see a type           shows:       type.page
 | `default` | `true` wins a tie in the same scope |
 | `status` | `active`, `draft`, or `deprecated`; only `active` resolves |
 
-The declaration is the principal's; the renderer that draws it is system code and is never copied into `users/<id>/`. The renderers are being built; until they run, an interface is a declaration that agents and engines read.
+The declaration is the principal's; the renderer that draws it is system code and is never copied into `users/<id>/`.
 
 **Where interfaces live:**
 

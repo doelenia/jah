@@ -37,7 +37,7 @@ from typing import Iterator
 import yaml
 
 from activity.model import PANES, Act, parse_act_id
-from activity.store import activity_dir, append_act, get_act, read_acts
+from activity.store import InvalidAct, activity_dir, append_act, get_act, read_acts
 from addresses.grammar import parse_address
 
 CURRENT_FILE = "current.yaml"
@@ -134,7 +134,17 @@ def record_act(fields: dict, *, principal: str | None = None) -> Act:
     through its API (`POST /api/act`) instead, and the daemon calls `record_act`
     for every act it writes (the watcher, the world routes, the session routes),
     then sends `act` and `current` events (`daemon.world.World.record`).
+
+    A suggested change to a page is checked first (`pages.suggest.ready`): one
+    that could never be accepted raises `InvalidAct` with what to correct.
     """
+    if fields.get("op") == "suggest":
+        from pages.suggest import ready
+
+        try:
+            fields = {**fields, "act": ready(fields.get("act"))} if "act" in fields else fields
+        except ValueError as exc:
+            raise InvalidAct([str(exc)]) from None
     with current_lock(principal):
         act = append_act(fields, principal=principal)
         current = load_current(principal=principal)

@@ -22,6 +22,7 @@ Local-first personal OS. The principal's intention outranks task files, rules, a
 - Read `system/agent/constitution.md`, then `system/agent/agency.md`, then `system/agent/protocol.md`.
 - Session: `new-session` → `compile-context` → follow Agency, then the Operation Checklist, in `compiled_context.md`
 - Orient → Plan (`trace.md`) → Act → Capture
+- When the daemon runs (`system/interface/README.md`), read `jah_activity` for what the principal is looking at and did last; suggest a change to their pages with `jah_act`.
 
 ## Dynamic rules
 

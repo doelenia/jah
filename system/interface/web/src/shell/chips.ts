@@ -4,7 +4,9 @@
 // accept and reject. Only the principal's click answers a suggestion.
 
 import type { Act } from '../renderers/types'
+import { splitFrontmatter } from '../markdown/frontmatter'
 import { splitAddress } from '../util/address'
+import { toCodePoints, toUtf16 } from '../util/codepoints'
 import { blockRange, findBlock, locate, markRange } from './ranges'
 
 export const MAX_CHIPS = 3
@@ -17,7 +19,7 @@ export function chipsFor(suggestions: Act[], view: { id: string | null; address:
 
 /**
  * The block a chip sits beside: the block of its `at`; for a field change that
- * names blocks (an `about` placing `n7c1` in a project), the first block it adds;
+ * names blocks (an `in` placing `n7c1` in a project), the first block it adds;
  * otherwise none (the chip sits at the top, beside the title).
  */
 export function placementBlock(s: Act): string | null {
@@ -41,10 +43,34 @@ export function placementBlock(s: Act): string | null {
  * Null when neither is drawn: the chip then sits beside the title.
  */
 export function placementOf(s: Act, root: Element, content?: string): { block: HTMLElement | null; range: Range | null } {
-  const at = String(s.at ?? '')
+  const ref = Object.keys(keptWords(s))[0]
+  const at = ref ? lineAddress(s, ref, content) : String(s.at ?? '')
   const found = splitAddress(at).range ? locate(root, at, content) : { block: null, range: null }
   return { block: findBlock(root, placementBlock(s)) ?? found.block, range: found.range }
 }
+
+/** The words of the lines a placement names by range (`:1-35`), kept when it was made. */
+const keptWords = (s: Act): Record<string, string> => (s.act as { words?: Record<string, string> } | undefined)?.words ?? {}
+
+/**
+ * The address of a line a placement names by range, as the page is now: the
+ * range while its words are there, else where those words are now. '' when they
+ * are gone or in more than one place, where accepting is refused as well.
+ */
+function lineAddress(s: Act, ref: string, content?: string): string {
+  const target = splitAddress(String(s.at ?? '')).target
+  const range = splitAddress(`${target}${ref}`).range
+  const line = (keptWords(s)[ref] ?? '').split('\n')[0]!
+  if (!range || !line || content === undefined) return ''
+  const body = splitFrontmatter(content).body
+  if (body.slice(toUtf16(body, range[0]), toUtf16(body, range[1])).includes(line)) return `${target}${ref}`
+  const at = body.indexOf(line)
+  if (at < 0 || body.indexOf(line, at + 1) >= 0) return ''
+  return `${target}:${toCodePoints(body, at)}-${toCodePoints(body, at + line.length)}`
+}
+
+/** The field that says where a page belongs (`about` before 1.0.0). */
+const isPlace = (field: string | null | undefined): boolean => field === 'in' || field === 'about'
 
 function show(value: unknown, quote?: (id: string) => string | null): string | null {
   if (value === undefined || value === null || value === '') return null
@@ -58,15 +84,15 @@ function show(value: unknown, quote?: (id: string) => string | null): string | n
   return String(value)
 }
 
-/** What a suggestion proposes, in words for the chip's card. `quote` gives the words of a block that `about` names. */
+/** What a suggestion proposes, in words for the chip's card. `quote` gives the words of a block that `in` names. */
 export function describeSuggestion(s: Act, quote?: (id: string) => string | null): { op: string; before: string | null; after: string | null; why: string | null } {
   const act = (s.act ?? {}) as Record<string, unknown>
   const at = splitAddress(String(act.at ?? s.at ?? ''))
   const op = String(act.op ?? 'change')
   return {
-    op: at.field ? `${op} · ${at.field}` : at.block ? `${op} · ^${at.block}` : op,
-    before: show(act.before, at.field === 'about' ? quote : undefined),
-    after: show(act.after, at.field === 'about' ? quote : undefined),
+    op: isPlace(at.field) ? 'belongs in' : at.field ? `${op} · ${at.field}` : at.block ? `${op} · ^${at.block}` : op,
+    before: show(act.before, isPlace(at.field) ? quote : undefined),
+    after: show(act.after, isPlace(at.field) ? quote : undefined),
     why: typeof s.why === 'string' ? s.why : null,
   }
 }
@@ -166,10 +192,14 @@ export class ChipLayer {
     markRange(name, at?.range ?? (at?.block ? blockRange(at.block, 0, Number.MAX_SAFE_INTEGER) : null))
   }
 
-  /** The words of a block an `about` change names: "Pack the bag" says more than `n7c1`. */
-  private quote(id: string): string | null {
-    const block = findBlock(this.opts.content, id)
-    const words = block ? blockRange(block, 0, Number.MAX_SAFE_INTEGER)?.toString().trim() : ''
+  /** The words of a block that `in` names: "Pack the bag" says more than `n7c1`. */
+  private quote(s: Act, id: string): string | null {
+    // As drawn when the block is on the page; else the words a placement kept, as its file has them.
+    const kept = keptWords(s)[id]
+    const source = this.opts.source?.()
+    const at = kept ? lineAddress(s, id, source) : ''
+    const block = kept ? (at ? locate(this.opts.content, at, source).block : null) : findBlock(this.opts.content, id)
+    const words = (block ? blockRange(block, 0, Number.MAX_SAFE_INTEGER)?.toString().trim() : '') || kept?.trim()
     if (!words) return null
     return `“${words.length > 80 ? `${words.slice(0, 80).trimEnd()}…` : words}”`
   }
@@ -247,7 +277,7 @@ export class ChipLayer {
       card.hidden = !card.hidden
       if (!card.hidden) {
         // Said when it opens: the page may have been drawn, or changed, since the chip was.
-        const now = describeSuggestion(s, (id) => this.quote(id))
+        const now = describeSuggestion(s, (id) => this.quote(s, id))
         for (const [cls, words] of [['.chip-before', now.before], ['.chip-after', now.after]] as const) {
           const line = card.querySelector(cls)
           if (line) line.textContent = words

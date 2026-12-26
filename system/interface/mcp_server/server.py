@@ -107,7 +107,10 @@ def tool_list(channel: bool = False) -> list[types.Tool]:
                 "actor (system/agent/interface.md §3). Allowed ops: open and close (at, view such as mac.side), "
                 "message (at: a session id, after: the text), suggest (at, act: the proposed act, why, evidence?). "
                 "An edit, insert, move or delete on a page that requires approval goes in as a suggest of that "
-                "change (why required); elsewhere, change a file by writing it. accept, reject and answer are the "
+                "change (why required); elsewhere, change a file by writing it. To suggest where a page or some of its "
+                "lines belong: edit at page.x#in, with after the whole new in: [\"project.y\"], or {\"project.y\": "
+                "[\"k3f9\", \":37-72\"]} for lines, each by its id or by its range as jah_activity shows it. "
+                "accept, reject and answer are the "
                 "principal's and are refused."
             ),
             input_schema={

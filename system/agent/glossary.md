@@ -87,7 +87,7 @@ Use this vocabulary consistently across Jah. **One term per concept** — do not
 
 ## Interface terms
 
-The interface layer is being built; these terms are fixed now. Protocol: `interface.md`; types: `type_system.md` § Interfaces, § Pages.
+Protocol: `interface.md`; types: `type_system.md` § Interfaces, § Pages.
 
 | Term | Meaning |
 |------|---------|

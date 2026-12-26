@@ -10,7 +10,7 @@ Declared system instance for the Jah protocol. Inspect `instance.yaml` first —
 | **Bootstrap** | `bootstrap/` | First-run kit — seeds a new principal (data only) |
 | **Engines** | `engines/` | Runtime — implements protocol against principal data |
 | **Release** | `release/` | Version, changelog, init and bump scripts |
-| **Interface** | `interface/` | Human-facing surface (reserved, not implemented) |
+| **Interface** | `interface/` | Human-facing surface — the local daemon (`jah serve`), the web app, and what connects Claude Code and Codex to it |
 
 ## Read order
 
@@ -31,6 +31,10 @@ python3 system/engines/cli.py <command> [args...]
 Commands include `compile-context`, `new-session`, `list-items`, `rebuild-links`, `list-instances`, `validate-registry`, `validate-structure`, `validate-knowledge`, `resolve-knowledge`, `migrate-storage`
 
 See `engines/README.md` for details.
+
+## Interface
+
+A local web app where the principal writes, sees any instance and runs sessions. Claude Code and Codex see what the principal does there. Protocol: `agent/interface.md`. Install and run: `interface/README.md`.
 
 ## Bootstrap a principal
 
