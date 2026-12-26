@@ -5,6 +5,11 @@ Write levels come from `layout.level_for` (switch-plan §1.4): L5 under
 the current session, L3 elsewhere. A target is read like every path in Jah:
 absolute as it is, from the Jah root when it starts with `users/` or
 `system/`, else from the principal root.
+
+A target where `requires_approval` is true (`permissions.requires_approval`:
+on the instance or along its type chain, as on every page) gets the advisory
+that a change by Jah lands as a suggestion unless the principal asked for this
+change (system/agent/interface.md §7).
 """
 
 from __future__ import annotations
@@ -81,6 +86,28 @@ def has_type_coherence_review(trace_text: str, target: str) -> bool:
             return True
     # Any type coherence review in session counts if target not specified in block
     return len(blocks) > 1
+
+
+def target_requires_approval(target: str) -> bool:
+    """True when a change by Jah to the target lands as a suggestion (`permissions.requires_approval`).
+
+    A target that does not exist yet holds nothing, so it gives False.
+    """
+    from permissions.lib import requires_approval
+
+    return requires_approval(target_path(target))
+
+
+def approval_advisory(target: str, requires: bool) -> str | None:
+    """The advisory for a target where `requires_approval` is true, else None."""
+    if not requires:
+        return None
+    return (
+        f"Advisory: `{target}` has `requires_approval`: a change by Jah lands as a suggestion "
+        "unless the principal asked for this change. "
+        "Record it as a `suggest` act, or quote the principal's request in trace.md "
+        "(system/agent/interface.md § Suggestion by permission)."
+    )
 
 
 def advisory_message(level: str, target: str, has_checkpoint: bool) -> str | None:

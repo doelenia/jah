@@ -529,7 +529,7 @@ class ComposeTest(unittest.TestCase):
 class WatchedSessionTest(SessionApiCase):
     """Sessions beside a running watcher: one act per step, and no second record of the daemon's own files."""
 
-    app_options = {"live": True, "device": "desk", "debounce": 1.0, "observer": "polling", "poll_interval": 0.05}
+    app_options = {"live": True, "device": "desk", "debounce": 0.15, "observer": "polling", "poll_interval": 0.05}
 
     async def test_a_start_is_recorded_once_and_its_files_are_not(self) -> None:
         watcher = self.app["world"].watcher
@@ -539,11 +539,13 @@ class WatchedSessionTest(SessionApiCase):
         started = await self.start(host="codex", target="page.demo-notes#^d1a2", prompt="Summarize the notes.")
         session_id = started["session_id"]
         await self.until(self.session_event(session_id, "turn_end"))
-        self.assertTrue((self.folder(session_id) / "compiled_context.md").is_file())
+        compiled = (self.folder(session_id) / "compiled_context.md").read_text(encoding="utf-8")
+        self.assertTrue(compiled.startswith("# Compiled Context\n"), compiled[:200])
+        self.assertIn("Summarize the notes.", compiled)
         self.assertEqual(self.instance(session_id)["host_thread"], started["thread"])
 
         loop = asyncio.get_running_loop()
-        end = loop.time() + 3.0  # three times the debounce
+        end = loop.time() + 1.5  # ten times the debounce
         while loop.time() < end:
             await asyncio.sleep(0.1)
         new = [a for a in read_acts() if a.id not in before]

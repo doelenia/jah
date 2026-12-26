@@ -191,8 +191,9 @@ class StructureNewLayoutTest(StructureTestCase):
                        "storage": "notes/"}}))
         self.write_yaml("projects/demo/program/notes/instance.yaml", {
             "id": "directory.notes.program", "type": "directory", "name": "Notes", "content_type": "page"})
-        self.p("projects/demo/program/notes/week-1.md").write_text("---\nid: page.program-week-1\ntype: page\n---\n",
-                                                                   encoding="utf-8")
+        self.p("projects/demo/program/notes/week-1.md").write_text(
+            "---\nid: page.program-week-1\ntype: page\ntitle: Week 1\ncreated: 2026-12-22T10:00-03:00\n---\n",
+            encoding="utf-8")
         self.assertEqual(self.issues(), [])
 
     def test_a_sessions_history_and_a_type_packages_parts_are_not_checked(self) -> None:
@@ -237,3 +238,75 @@ class StructureNewLayoutTest(StructureTestCase):
         self.p("projects/demo/program/projects/demo/context.md").write_text("# Demo two\n", encoding="utf-8")
         self.assertIssue("context folder name 'demo' is not unique: project.demo (projects/demo), "
                          "project.demo_two (projects/demo/program/projects/demo)")
+
+
+class PageFoldersTest(StructureTestCase):
+    """Directories whose content_type is page, on the selected layout (dev-plan §4, J13)."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        import layout
+
+        (entry,) = [e for e in layout.linked_items("project.demo", "page")["page"] if e["id"] == "page.demo-notes"]
+        self.folder = self.p(entry["path"]).parent
+        self.where = self.folder.relative_to(self.principal_root).as_posix()
+
+    def page(self, name: str, text: str) -> None:
+        (self.folder / name).write_text(text, encoding="utf-8")
+
+    def test_fixture_page_folders_are_clean(self) -> None:
+        self.assertEqual(self.issues(), [])
+
+    def test_only_pages_files_instance_and_readme_at_the_root(self) -> None:
+        (self.folder / "files" / "2026-12").mkdir(parents=True, exist_ok=True)
+        (self.folder / "files" / "2026-12" / "ok.png").write_bytes(b"png")
+        (self.folder / "README.md").write_text("# Pages\n\nNo frontmatter needed here.\n", encoding="utf-8")
+        (self.folder / ".DS_Store").write_bytes(b"x")
+        self.assertEqual(self.issues(), [])
+        (self.folder / "stray.png").write_bytes(b"png")
+        (self.folder / "notes.txt").write_text("x\n", encoding="utf-8")
+        (self.folder / "drafts").mkdir()
+        issues = self.issues()
+        self.assertIssue(f"{self.where}/ page folder holds image 'stray.png' outside files/", issues)
+        self.assertIssue(f"{self.where}/ page folder holds 'notes.txt' (only *.md pages, files/, "
+                         "instance.yaml and README.md belong at its root)", issues)
+        self.assertIssue(f"{self.where}/ page folder holds 'drafts/'", issues)
+        self.assertEqual(len([i for i in issues if "page folder holds" in i]), 3)
+
+    def test_page_frontmatter(self) -> None:
+        self.page("bare.md", "Just words.\n")
+        self.page("broken.md", "---\nid: [page.broken\n---\n")
+        self.page("thin.md", "---\nid: page.thin\ntype: page\n---\n")
+        self.page("odd.md", "---\nid: odd.thing\ntype: document\ntitle: Odd\ncreated: yesterday\n---\n")
+        issues = self.issues()
+        self.assertIssue(f"{self.where}/bare.md page has no frontmatter (it needs id, type, title, created)", issues)
+        self.assertIssue(f"{self.where}/broken.md page has frontmatter that is not valid YAML", issues)
+        self.assertIssue(f"{self.where}/thin.md page frontmatter misses 'title', 'created'", issues)
+        self.assertIssue(f"{self.where}/odd.md page frontmatter type is 'document', not page", issues)
+        self.assertIssue(f"{self.where}/odd.md page frontmatter created 'yesterday' is not an ISO 8601 time", issues)
+        self.assertIssue(f"{self.where}/odd.md page id 'odd.thing' does not start with 'page.'", issues)
+
+    def test_page_ids_are_unique(self) -> None:
+        text = (self.folder / "demo-notes.md").read_text(encoding="utf-8")
+        self.page("zz-copy.md", text)
+        self.assertIssue(f"{self.where}/zz-copy.md page id 'page.demo-notes' is already used by "
+                         f"{self.where}/demo-notes.md")
+
+    def test_page_ids_are_unique_across_page_folders(self) -> None:
+        import layout
+
+        others = [f for f in layout.collections("page") if f != self.folder and f.name != "readings"]
+        page_folders = [f for f in others if (f / "instance.yaml").is_file()
+                        and "content_type: page" in (f / "instance.yaml").read_text(encoding="utf-8")]
+        if not page_folders:  # v1 has one page folder, the home: a designed part declares another
+            self.edit_yaml("projects/demo/program/instance.yaml", lambda d: d["fields"].update(
+                {"notes": {"id": "directory.notes.program", "type": "directory", "content_type": "page",
+                           "storage": "notes/"}}))
+            self.write_yaml("projects/demo/program/notes/instance.yaml", {
+                "id": "directory.notes.program", "type": "directory", "name": "Notes", "content_type": "page"})
+            page_folders = [self.p("projects/demo/program/notes")]
+        other = page_folders[0]
+        (other / "again.md").write_text((self.folder / "demo-notes.md").read_text(encoding="utf-8"), encoding="utf-8")
+        issues = [i for i in self.issues() if "already used" in i]
+        self.assertEqual(len(issues), 1, issues)
+        self.assertIn("page id 'page.demo-notes' is already used by", issues[0])

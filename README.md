@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.27** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.28** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.28 (2026-12-26)
+- Sessions read what the principal just did: `compile-context` gains Recent Activity, Related Pages, Resolved Skills and Available Skills, and `--stdout`; `validate-structure` checks page folders; `check-write` says when a change lands as a suggestion.
+
 ### 0.8.27 (2026-12-26)
 - Interface: sessions from the daemon. Start, message, stop and approve a Jah session on Codex or Claude Code through `/api/sessions`; `create_session` is importable, and `new-session` takes optional `--target`, `--host-thread` and `--task-id`.
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.24 (2026-12-24)
 - Storage switch, rehearsal fixes: items.yaml keeps titles with commas or brackets intact; resolve-id follows moved.yaml for paths written as users/<id>/…; the placement check leaves a session's folder and a type package's own files alone.
-
-### 0.8.23 (2026-12-24)
-- compile-context: Grown Project Fields lists each designed part with counts and shows matched files within line limits (150 per file, 1,500 per section); code repositories, node_modules and hidden folders are counted, never read.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

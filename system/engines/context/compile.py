@@ -12,19 +12,32 @@ fields through the declared fields and stores. The session's context's
 `items.yaml` is rebuilt first (`layout.refresh_items`). Grown Project Fields
 lists what each designed part holds and shows its goal-matched files only within
 line limits (`GROWN_*`); code repositories and pruned folders are counted, never
-read. Protocol: system/agent/context_compilation.md.
+read.
+
+Recent Activity shows the acts of the last `RECENT_DAYS` days (by `env.now()`)
+on the context itself, its declared parts and what is linked to it, each act's
+target mapped through the `moved` store first (`moved_id`, `moved_path`), since
+acts keep the ids and paths they were written with. Related Pages shows the
+pages linked to the context, whole or only the blocks their `in` lists, within
+`RELATED_*` line limits. Resolved Skills and Available Skills come from the
+skills engine (`skills.resolve.skill_sections`), imported lazily: when it is not
+installed, both say so. `--stdout` prints the context and writes nothing (no
+`items.yaml`, no `compiled_context.md`). Protocol: system/agent/context_compilation.md.
 """
 
 from __future__ import annotations
 
 import argparse
+import importlib
 import os
 import re
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import yaml
 
+import env
 import layout
 from env import (
     active_principal,
@@ -86,6 +99,19 @@ ITEM_TYPE_NAMES = (
 # personal first, then the session's own context and its designed parts).
 BOUNDARY_TYPES = ("source", "rule", "preference", "document", "workflow", "session", "task")
 SESSION_NUMBER = re.compile(r"(\d{4}-\d{2}-\d{2})-(\d+)$")
+# Recent Activity: the acts of today and the RECENT_DAYS - 1 days before it (by `env.now()`), at most
+# RECENT_MAX_ACTS of them, newest kept; the earlier ones are counted and pointed to.
+RECENT_DAYS = 3
+RECENT_MAX_ACTS = 60
+# Declared parts are followed this deep below the context when collecting the ids acts may name.
+PART_DEPTH = 6
+# Related Pages shows at most RELATED_PAGE_LINES lines of one page and RELATED_TOTAL_LINES in the
+# section; the pages that do not fit are listed by path with their line counts.
+RELATED_PAGE_LINES = 150
+RELATED_TOTAL_LINES = 600
+# The two sections the skills engine fills, in this order, after Available Workflows.
+SKILL_SECTIONS = ("Resolved Skills", "Available Skills")
+SKILLS_MISSING = "*Skills engine not installed.*\n"
 
 
 def rel(path: Path) -> str:
@@ -985,6 +1011,359 @@ def compile_linked_items(context_id: str, linked: dict[str, list[dict]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+# ---------------------------------------------------------------- recent activity
+
+
+class ContextScope:
+    """What an act must name to be on a context: the context's id; the ids it declares (its own
+    fields, its designed parts and what they hold, never inside a nested context); what is linked
+    to it (ids and paths, `layout.linked_items`); and any path inside its folder that is not inside
+    a nested context. Paths are from the principal root."""
+
+    def __init__(self, context_id: str, context_path: Path, linked: Links, nested: list[Path] | None = None) -> None:
+        self.context_id = context_id
+        own = Path(_norm(context_path))
+        self.excluded_folders = [Path(_norm(p)) for p in nested or [] if own in Path(_norm(p)).parents]
+        self.ids: set[str] = {context_id}
+        self.item_paths: list[str] = []
+        for entries in linked.values():
+            for entry in entries:
+                self.ids.add(str(entry["id"]))
+                self.item_paths.append(str(entry["path"]).strip("/"))
+        self.excluded = [rel_principal(p).strip("/") for p in self.excluded_folders]
+        prefix = rel_principal(own).strip("/")
+        self.prefixes = [prefix] if prefix not in ("", ".") and not prefix.startswith("..") else []
+        # On v0 the items of an item collection are linked (by place); on v1 a designed part's
+        # collection holds items no home lists, so it is followed.
+        self._skip_item_collections = layout.version() == "v0"
+        self._collect(own, 0)
+
+    def _is_excluded(self, folder: Path) -> bool:
+        folder = Path(_norm(folder))
+        return any(folder == x or x in folder.parents for x in self.excluded_folders)
+
+    def _collect(self, folder: Path, depth: int) -> None:
+        """The ids an instance declares, followed into its designed parts (item collections aside:
+        their items are linked)."""
+        from addresses.index import field_specs, is_directory, read_yaml, storage_rel
+
+        data = read_yaml(folder / "instance.yaml")
+        if data.get("id"):
+            self.ids.add(str(data["id"]))
+        if depth >= PART_DEPTH:
+            return
+        for _, spec in field_specs(data):
+            if spec.get("id"):
+                self.ids.add(str(spec["id"]))
+            storage = storage_rel(spec)
+            if not storage or spec.get("derived") or (self._skip_item_collections and is_item_collection(spec)):
+                continue
+            child = folder / storage
+            if self._is_excluded(child) or (child / ".git").exists() or not (child / "instance.yaml").is_file():
+                continue
+            self._collect(child, depth + 1)
+        if is_directory(data) and not (self._skip_item_collections and is_item_collection(data)):
+            try:
+                names = sorted(entry.name for entry in os.scandir(folder) if entry.is_dir())
+            except OSError:
+                return
+            for name in names:
+                child = folder / name
+                if name.startswith(".") or name in layout.PRUNED_NAMES or self._is_excluded(child):
+                    continue
+                if (child / "instance.yaml").is_file() and not (child / ".git").exists():
+                    self._collect(child, depth + 1)
+
+    def covers(self, target: str) -> bool:
+        """Does an act's target (an id or a path from the principal root, already mapped) name this context?"""
+        from addresses.grammar import is_instance_id
+
+        if target in self.ids:
+            return True
+        if is_instance_id(target):
+            return False
+        path = target.strip("/")
+        if any(path == p or path.startswith(p + "/") for p in self.item_paths):
+            return True
+        if any(path == x or path.startswith(x + "/") for x in self.excluded):
+            return False
+        return any(path == p or path.startswith(p + "/") for p in self.prefixes)
+
+
+def current_target(target: str, cache: dict[str, str] | None = None) -> str:
+    """An act's target as it is named now: an id through `moved_id`, a path through `moved_path`
+    (a path written from the Jah root, `users/<id>/…`, read from the principal root)."""
+    if cache is not None and target in cache:
+        return cache[target]
+    from addresses.grammar import is_instance_id
+    from addresses.index import moved_id, moved_path
+
+    if is_instance_id(target):
+        mapped = moved_id(target) or target
+    else:
+        text = target.strip().strip("/")
+        owner = f"users/{principal_root().name}/"
+        if text.startswith(owner):
+            text = text[len(owner):]
+        mapped = moved_path(text) or text
+    if cache is not None:
+        cache[target] = mapped
+    return mapped
+
+
+def act_target(act, by_id: dict) -> str | None:
+    """The instance an act is on: its `at`; for `accept` and `reject`, the suggestion's `at`;
+    otherwise its `session` (as the activity note groups acts)."""
+    from activity.store import get_act
+    from addresses.grammar import parse_address
+
+    fields = act.fields if isinstance(act.fields, dict) else {}
+    at = fields.get("at")
+    if not isinstance(at, str) and act.op in ("accept", "reject"):
+        ref = fields.get("ref")
+        suggestion = by_id.get(ref) if isinstance(ref, str) else None
+        if suggestion is None and isinstance(ref, str):
+            suggestion = get_act(ref)
+        at = suggestion.fields.get("at") if suggestion is not None and isinstance(suggestion.fields, dict) else None
+    if not isinstance(at, str):
+        session = fields.get("session")
+        at = session if isinstance(session, str) and session else None
+    if at is None:
+        return None
+    try:
+        return parse_address(at).target
+    except ValueError:
+        return None
+
+
+def _moment(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    text = value[:-1] + "+00:00" if value.endswith(("Z", "z")) else value
+    try:
+        return datetime.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def recent_acts(now: datetime | None = None, days: int = RECENT_DAYS) -> list:
+    """The acts of today and the `days - 1` days before it (by `env.now()`), up to now, in record order."""
+    from activity.store import read_acts
+
+    now = now or env.now()
+    acts = []
+    for back in range(days - 1, -1, -1):
+        acts += list(read_acts(day=now.date() - timedelta(days=back)))
+    kept = []
+    for act in acts:
+        moment = _moment(act.t)
+        if moment is not None and (moment.tzinfo is None) == (now.tzinfo is None) and moment > now:
+            continue  # recorded after "now" (a fixture's JAH_NOW)
+        kept.append(act)
+    return kept
+
+
+def compile_recent_activity(scope: ContextScope, now: datetime | None = None) -> str:
+    """The acts of the last RECENT_DAYS days on the context, grouped by instance, rendered short."""
+    from activity.current import load_current
+    from activity.note import format_act
+
+    now = now or env.now()
+    first = (now.date() - timedelta(days=RECENT_DAYS - 1)).isoformat()
+    span = f"{first} to {now.date().isoformat()}"
+    acts = recent_acts(now)
+    by_id = {act.id: act for act in acts}
+    cache: dict[str, str] = {}
+    picked: list[tuple[str, object]] = []
+    for act in acts:
+        target = act_target(act, by_id)
+        if target is None:
+            continue
+        target = current_target(target, cache)
+        if scope.covers(target):
+            picked.append((target, act))
+    if not picked:
+        return f"*No acts on this context in the last {RECENT_DAYS} days ({span}).*\n"
+    try:
+        open_ids = set(load_current()["open_suggestions"])
+    except (OSError, LookupError, ValueError, TypeError):
+        open_ids = set()
+    shown = picked[-RECENT_MAX_ACTS:]
+    hidden = picked[: len(picked) - len(shown)]
+    lines = [
+        f"Acts of the last {RECENT_DAYS} days ({span}) on this context, its parts and the items linked to it, "
+        "oldest first, grouped by instance (old ids and paths read as they are named now). "
+        "Acts are the principal's unless marked [actor via …]. "
+        "A whole day: `python3 system/engines/cli.py activity --day <YYYY-MM-DD>`.",
+        "",
+    ]
+    if hidden:
+        noun = "act" if len(hidden) == 1 else "acts"
+        ids = hidden[0][1].id if len(hidden) == 1 else f"{hidden[0][1].id} to {hidden[-1][1].id}"
+        lines += [f"- {len(hidden)} earlier {noun} not shown ({ids}).", ""]
+    groups: dict[str, list[str]] = {}
+    for target, act in shown:
+        groups.setdefault(target, []).append(f"- {format_act(act, open_suggestions=open_ids)}")
+    for target, group in groups.items():
+        lines += [f"### {target}", "", *group, ""]
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- related pages
+
+
+def _fence(lines: list[str]) -> str:
+    """A code fence longer than any backtick run that starts a line of the text it holds."""
+    longest = 0
+    for line in lines:
+        run = len(line.lstrip()) - len(line.lstrip().lstrip("`"))
+        longest = max(longest, run)
+    return "`" * max(3, longest + 1)
+
+
+def _cut_line(line: str) -> str:
+    return line if len(line) <= GROWN_LINE_CHARS else line[:GROWN_LINE_CHARS] + " *(line cut)*"
+
+
+def _trim_blank(lines: list[str]) -> list[str]:
+    start, end = 0, len(lines)
+    while start < end and not lines[start].strip():
+        start += 1
+    while end > start and not lines[end - 1].strip():
+        end -= 1
+    return lines[start:end]
+
+
+def page_excerpt(page, blocks: object) -> tuple[list[str], list[str]]:
+    """(the lines of a page to show, block ids its `in` lists that the page does not hold).
+
+    `blocks` is the page's `in` entry for the context: `all` (the whole body), or a list of
+    block ids (each block with the blocks nested under it, in page order).
+    """
+    import textwrap
+
+    from pages.lib import find_block
+
+    body_lines = page.body.splitlines()
+    if not isinstance(blocks, list):
+        return [_cut_line(line) for line in _trim_blank(body_lines)], []
+    parents = {b.index: b.parent for b in page.blocks}
+
+    def under(index: int, root: int) -> bool:
+        seen = set()
+        parent = parents.get(index)
+        while parent is not None and parent not in seen:
+            if parent == root:
+                return True
+            seen.add(parent)
+            parent = parents.get(parent)
+        return False
+
+    out: list[str] = []
+    missing: list[str] = []
+    for block_id in blocks:
+        block = find_block(page, block_id)
+        if block is None:
+            missing.append(block_id)
+            continue
+        end = block.end
+        for other in page.blocks[block.index + 1:]:
+            if not under(other.index, block.index):
+                break
+            end = max(end, other.end)
+        excerpt = textwrap.dedent("\n".join(body_lines[block.start:end])).splitlines()
+        if out:
+            out.append("")
+        out += [_cut_line(line) for line in _trim_blank(excerpt)]
+    return out, missing
+
+
+def compile_related_pages(context_id: str, linked: Links | None = None) -> str:
+    """The pages linked to the context, with their text, or only the blocks their `in` lists.
+
+    Newest first (by `created`), each cut to RELATED_PAGE_LINES lines, all of them sharing
+    RELATED_TOTAL_LINES; the pages that do not fit are listed by path with their line counts.
+    Linked Items gives the counts; this section gives the words.
+    """
+    from pages.lib import about_map, read_page
+
+    proot = principal_root()
+    pages = []
+    unreadable: list[str] = []
+    for entry in linked_entries(context_id, "page", linked):
+        path = proot / entry["path"]
+        try:
+            pages.append(read_page(path))
+        except (OSError, UnicodeDecodeError):
+            unreadable.append(entry["path"])
+    if not pages and not unreadable:
+        return "*No pages are linked to this context.*\n"
+    pages.sort(key=lambda p: (str(p.frontmatter.get("created") or ""), p.id), reverse=True)
+    out = [
+        f"Pages whose `in` names `{context_id}`, newest first: the whole page, or only the blocks its "
+        f"`in` lists. At most {RELATED_PAGE_LINES} lines of a page and {RELATED_TOTAL_LINES} in all; "
+        "read the rest from the paths given.",
+        "",
+    ]
+    budget = RELATED_TOTAL_LINES
+    not_shown: list[tuple[str, int]] = []
+    for page in pages:
+        where = about_map(page).get(context_id, "all")
+        lines, missing = page_excerpt(page, where)
+        path = rel_principal(page.path)
+        room = min(RELATED_PAGE_LINES, budget)
+        if lines and room < GROWN_MIN_SHOWN:
+            not_shown.append((path, len(page.body.splitlines())))
+            continue
+        title = page.frontmatter.get("title")
+        heading = f"### {page.id or path}" + (f" — {title}" if title else "")
+        scope = "whole page" if not isinstance(where, list) else (
+            "blocks " + ", ".join(f"^{b}" for b in where) if where else "no blocks listed")
+        out += [heading, "", f"`{path}` · {scope}", ""]
+        if missing:
+            out += [f"*Not in the page: {', '.join('^' + b for b in missing)}.*", ""]
+        shown = lines[:room]
+        if shown:
+            fence = _fence(shown)
+            out += [f"{fence}markdown", *shown, fence, ""]
+            budget -= len(shown)
+        if len(lines) > len(shown):
+            out += [f"*Showing {len(shown)} of {len(lines)} lines: read `{path}` for the rest.*", ""]
+    if not_shown or unreadable:
+        out += ["Not shown (over the line limits, or unreadable): read these directly.", ""]
+        out += [f"- `{path}` — {_count(count, 'line')}" for path, count in not_shown]
+        out += [f"- `{path}` — unreadable" for path in unreadable]
+        out.append("")
+    return "\n".join(out)
+
+
+# ---------------------------------------------------------------- skills (K1's engine)
+
+
+def compile_skill_sections(
+    session_path: Path, invoked_workflows: list[dict], goal: str, input_text: str
+) -> dict[str, str]:
+    """Resolved Skills and Available Skills, as section bodies without their headings.
+
+    From `skills.resolve.skill_sections`, imported here and not at load: when the skills engine
+    is not installed (no `skills` or `skills.resolve` module), both say so. Any other error,
+    including a module the skills engine itself fails to import, surfaces.
+    """
+    try:
+        resolver = importlib.import_module("skills.resolve")
+    except ModuleNotFoundError as error:
+        if error.name in ("skills", "skills.resolve"):
+            return {title: SKILLS_MISSING for title in SKILL_SECTIONS}
+        raise
+    bodies = resolver.skill_sections(session_path, invoked_workflows, goal, input_text)
+    out: dict[str, str] = {}
+    for title in SKILL_SECTIONS:
+        body = bodies.get(title) if isinstance(bodies, dict) else None
+        text = str(body) if body is not None else f"*The skills engine gave no {title} section.*"
+        out[title] = text if text.endswith("\n") else text + "\n"
+    return out
+
+
 # ---------------------------------------------------------------- workflow sections
 
 
@@ -1297,13 +1676,18 @@ Diff plan vs outcome in `evaluation.md`. Update stable targets the plan identifi
 """
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Compile session context for Jah.")
     parser.add_argument(
         "session_path",
         help="the session folder, from the Jah root or the principal root, e.g. users/<id>/items/sessions/jah.YYYY-MM-DD-001",
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--stdout",
+        action="store_true",
+        help="print the compiled context instead of writing it; writes nothing (no items.yaml, no compiled_context.md)",
+    )
+    args = parser.parse_args(argv)
 
     principal = principal_root()
 
@@ -1319,7 +1703,8 @@ def main() -> int:
     found = personal_context()
     personal_id = found[0] if found else "personal.main"
 
-    layout.refresh_items(context_id)
+    if not args.stdout:
+        layout.refresh_items(context_id)
 
     input_md = read_text(session_path / "input.md")
     if input_md.startswith("*(missing"):
@@ -1344,6 +1729,8 @@ def main() -> int:
     preferences = scoped_instances("preference", context_id, personal_id, links)
     contexts = layout.contexts()
     nested = [path for _, path in contexts]
+    scope = ContextScope(context_id, project_path, linked, nested)
+    skills = compile_skill_sections(session_path, invoked, goal, input_md)
 
     pid = active_principal()
 
@@ -1404,6 +1791,9 @@ def main() -> int:
         "## Linked Items",
         "",
         compile_linked_items(context_id, linked),
+        "## Recent Activity",
+        "",
+        compile_recent_activity(scope),
         "## Linked Task",
         "",
         compile_task_section(
@@ -1421,6 +1811,9 @@ def main() -> int:
         "## Related Sessions",
         "",
         compile_related_sessions(related_sessions),
+        "## Related Pages",
+        "",
+        compile_related_pages(context_id, linked),
         "## Matched Knowledge",
         "",
         compile_matched_knowledge(principal, goal, input_md, context_slug),
@@ -1438,6 +1831,12 @@ def main() -> int:
         "## Available Workflows",
         "",
         compile_available_workflows(available),
+        "## Resolved Skills",
+        "",
+        skills["Resolved Skills"],
+        "## Available Skills",
+        "",
+        skills["Available Skills"],
         "## Session Input",
         "",
         input_md.strip(),
@@ -1463,6 +1862,9 @@ def main() -> int:
     ]
 
     output = "\n".join(sections) + "\n"
+    if args.stdout:
+        sys.stdout.write(output)
+        return 0
     out_path = session_path / "compiled_context.md"
     out_path.write_text(output, encoding="utf-8")
     print(rel(out_path))

@@ -251,7 +251,6 @@ class SessionManager:
 
         session_id = await asyncio.to_thread(_instance_id, folder)
         await self._compile(folder, session_id)
-        await self._run(self._note, folder)
 
         session = Session(session_id, host, folder, target=target, workflow_id=workflow_id, context_id=context_id)
         self._sessions[session_id] = session
@@ -512,16 +511,21 @@ class SessionManager:
             self.world.note_written(*paths)
 
     async def _compile(self, folder: Path, session_id: str) -> None:
-        """compile-context for the new session, as a subprocess (compile.py has no other entry point)."""
+        """compile-context for the new session, run as a subprocess with `--stdout`.
+
+        The daemon writes `compiled_context.md` itself and notes it in the same
+        job, so the watcher never sees a file it was not told about.
+        """
         try:
             proc = await asyncio.create_subprocess_exec(
-                sys.executable, str(CLI), "compile-context", str(folder),
+                sys.executable, str(CLI), "compile-context", str(folder), "--stdout",
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, cwd=str(_cwd()),
+                env={**os.environ, "PYTHONUTF8": "1"},  # its stdout is the file
             )
         except OSError as exc:
             raise CompileFailed(f"compile-context could not run: {exc}", session_id=session_id) from exc
         try:
-            _, err = await asyncio.wait_for(proc.communicate(), COMPILE_TIMEOUT)
+            out, err = await asyncio.wait_for(proc.communicate(), COMPILE_TIMEOUT)
         except (asyncio.TimeoutError, TimeoutError) as exc:
             with contextlib.suppress(ProcessLookupError):
                 proc.kill()
@@ -530,6 +534,13 @@ class SessionManager:
         if proc.returncode != 0:
             tail = " | ".join(err.decode(errors="replace").strip().splitlines()[-5:])
             raise CompileFailed(f"compile-context failed (exit {proc.returncode}): {tail}", session_id=session_id)
+
+        def keep() -> None:
+            path = folder / "compiled_context.md"
+            path.write_bytes(out)
+            self._note(path)
+
+        await self._run(keep)
 
     # --- machine state (sessions.json) ----------------------------------------------------------
 
