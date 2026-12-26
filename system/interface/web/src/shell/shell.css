@@ -79,7 +79,18 @@ body:has(.jah-shell) {
   cursor: pointer;
 }
 
-/* The navigator */
+/* The navigator, and under it what the principal must know now: in view however long the tree is. */
+
+.shell-notice {
+  position: sticky;
+  bottom: -12px;
+  flex: none;
+  margin: 8px -10px -12px;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--rule);
+  background: var(--ground);
+  color: var(--ink);
+}
 
 .shell-nav {
   display: flex;
@@ -268,7 +279,6 @@ body:has(.jah-shell) {
 /* Workflow buttons: quiet until the header is hovered. */
 .pane-actions {
   display: flex;
-  flex-wrap: wrap;
   min-width: 0;
   gap: 2px;
   opacity: 0.6;
@@ -278,6 +288,13 @@ body:has(.jah-shell) {
 .pane-head:hover .pane-actions,
 .pane-actions:focus-within {
   opacity: 1;
+}
+
+.pane-actions .btn {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* A narrow pane: the actions take a line of their own, so the × stays in reach. */
@@ -291,6 +308,7 @@ body:has(.jah-shell) {
     max-width: max-content;
   }
   .pane-actions {
+    flex-wrap: wrap;
     order: 1;
     flex-basis: 100%;
     margin-left: -6px;
@@ -301,6 +319,7 @@ body:has(.jah-shell) {
 }
 
 .pane-action-icon {
+  margin-right: 6px;
   font-size: 9px;
 }
 

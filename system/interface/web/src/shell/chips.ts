@@ -5,7 +5,7 @@
 
 import type { Act } from '../renderers/types'
 import { splitAddress } from '../util/address'
-import { findBlock, locate, markRange } from './ranges'
+import { blockRange, findBlock, locate, markRange } from './ranges'
 
 export const MAX_CHIPS = 3
 
@@ -46,27 +46,27 @@ export function placementOf(s: Act, root: Element, content?: string): { block: H
   return { block: findBlock(root, placementBlock(s)) ?? found.block, range: found.range }
 }
 
-function show(value: unknown): string | null {
+function show(value: unknown, quote?: (id: string) => string | null): string | null {
   if (value === undefined || value === null || value === '') return null
-  if (typeof value === 'string') return value
-  if (Array.isArray(value)) return value.map((v) => show(v) ?? '').join(', ')
+  if (typeof value === 'string') return quote?.(value) ?? value
+  if (Array.isArray(value)) return value.map((v) => show(v, quote) ?? '').join(', ')
   if (typeof value === 'object') {
     return Object.entries(value as Record<string, unknown>)
-      .map(([k, v]) => `${k}: ${show(v) ?? '—'}`)
+      .map(([k, v]) => `${k}: ${show(v, quote) ?? '—'}`)
       .join('; ')
   }
   return String(value)
 }
 
-/** What a suggestion proposes, in words for the chip's card. */
-export function describeSuggestion(s: Act): { op: string; before: string | null; after: string | null; why: string | null } {
+/** What a suggestion proposes, in words for the chip's card. `quote` gives the words of a block that `about` names. */
+export function describeSuggestion(s: Act, quote?: (id: string) => string | null): { op: string; before: string | null; after: string | null; why: string | null } {
   const act = (s.act ?? {}) as Record<string, unknown>
   const at = splitAddress(String(act.at ?? s.at ?? ''))
   const op = String(act.op ?? 'change')
   return {
     op: at.field ? `${op} · ${at.field}` : at.block ? `${op} · ^${at.block}` : op,
-    before: show(act.before),
-    after: show(act.after),
+    before: show(act.before, at.field === 'about' ? quote : undefined),
+    after: show(act.after, at.field === 'about' ? quote : undefined),
     why: typeof s.why === 'string' ? s.why : null,
   }
 }
@@ -158,11 +158,20 @@ export class ChipLayer {
     this.mark(null)
   }
 
-  /** Mark the range an open chip points at, or clear the mark. */
+  /** Mark what an open chip is about: the range it names, else its block. Or clear the mark. */
   private mark(s: Act | null): void {
     const name = this.opts.highlight ?? 'jah-chip'
     this.marked = s?.id ?? null
-    markRange(name, s ? placementOf(s, this.opts.content, this.opts.source?.()).range : null)
+    const at = s ? placementOf(s, this.opts.content, this.opts.source?.()) : null
+    markRange(name, at?.range ?? (at?.block ? blockRange(at.block, 0, Number.MAX_SAFE_INTEGER) : null))
+  }
+
+  /** The words of a block an `about` change names: "Pack the bag" says more than `n7c1`. */
+  private quote(id: string): string | null {
+    const block = findBlock(this.opts.content, id)
+    const words = block ? blockRange(block, 0, Number.MAX_SAFE_INTEGER)?.toString().trim() : ''
+    if (!words) return null
+    return `“${words.length > 80 ? `${words.slice(0, 80).trimEnd()}…` : words}”`
   }
 
   private schedule(): void {
@@ -236,6 +245,14 @@ export class ChipLayer {
 
     label.addEventListener('click', () => {
       card.hidden = !card.hidden
+      if (!card.hidden) {
+        // Said when it opens: the page may have been drawn, or changed, since the chip was.
+        const now = describeSuggestion(s, (id) => this.quote(id))
+        for (const [cls, words] of [['.chip-before', now.before], ['.chip-after', now.after]] as const) {
+          const line = card.querySelector(cls)
+          if (line) line.textContent = words
+        }
+      }
       el.classList.toggle('is-open', !card.hidden)
       label.setAttribute('aria-expanded', String(!card.hidden))
       if (!card.hidden) this.mark(s)

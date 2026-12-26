@@ -114,6 +114,27 @@ describe('ChipLayer', () => {
   })
 })
 
+describe('an open chip', () => {
+  it('marks its block, and says the words a placement is about', () => {
+    const fake = fakeHighlights()
+    try {
+      const root = emojiDom()
+      const margin = document.createElement('aside')
+      document.body.append(margin)
+      const layer = new ChipLayer({ margin, content: root, onAccept: async () => {}, onReject: async () => {}, source: () => EMOJI_PAGE, highlight: 'jah-chip-main' })
+      layer.set([suggest('page.emoji#about', { op: 'edit', at: 'page.emoji#about', before: null, after: { 'project.demo': ['k3f9'] } })])
+      const words = root.querySelector('[data-block-id="k3f9"]')!.textContent!.trim()
+      margin.querySelector<HTMLButtonElement>('.chip-label')!.click()
+      expect(margin.querySelector('.chip-after')?.textContent).toBe(`project.demo: “${words}”`)
+      expect(fake.marks.get('jah-chip-main')!.map((r) => r.toString().trim())).toEqual([words])
+      layer.destroy()
+      expect(fake.marks.has('jah-chip-main')).toBe(false)
+    } finally {
+      fake.restore()
+    }
+  })
+})
+
 describe('placement by range (code points)', () => {
   it("a suggestion at a block's span sits beside that block, not at the top", () => {
     const root = emojiDom()
