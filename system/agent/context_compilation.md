@@ -27,7 +27,7 @@ At every session start it first rebuilds that context's `items.yaml` (the genera
 6. The context's `context.md` (projects), `instance.yaml`, and **designed parts** (e.g. `design/`): Grown Project Fields lists what each part holds, with counts, and shows each part's `instance.yaml`, `index.md` or `README.md` and the files matched to the goal, within line limits (150 per file, 1,500 for the section). Code repositories, `node_modules` and hidden folders are counted, never read
 7. **Linked task** — from session `task_id` or task `session` field
 8. **Related tasks** and **related sessions** — items whose `in` names the context, matched to the goal
-9. **Matched knowledge** — goal keyword match against `items/knowledge/` entries (topic, summary, `applies_to`)
+9. **Matched knowledge** — up to 8 entries of `items/knowledge/`, the context's own first, each with the start of its summary (below)
 10. Directory container boundaries (`items/knowledge/`, `items/sources/index.md`, `setup/workflows/index.md`, `items/tasks/index.md`, and the catalogs of collections declared by designed parts)
 11. **Principal connectors** — `connectors.md` protocol + `setup/connectors/README.md` index when present
 12. **Linked items** — counts by type of what is linked to the context, and the path of its `items.yaml`
@@ -132,7 +132,15 @@ Workflows declare `dependencies` on preferences and rules; `evaluation.md` check
 
 ## Matched Knowledge
 
-`compile_context.py` loads knowledge entries whose `summary`, `topic`, or `applies_to` match the session goal or the context's name. Summaries and metadata only — resolve full entries with:
+`compile-context` lists at most 8 knowledge entries, in this order:
+
+1. **For this context** — `applies_to` names it, by id (`project.jah`) or by name (`workflow.jah.blog`). They all match.
+2. **For no context in particular** — no `applies_to`, or one that names only types, skills or personal. They match when a word of the goal or input occurs in the `summary`, `topic` or id.
+3. **For other contexts** — they need more than a shared word: the goal names that context, or holds two words of the entry's id, or the goal or input writes the entry's id or one of its `applies_to` refs.
+
+Within each group, entries whose id shares the most words with the goal come first, then audited ones, then stable ones. A project inside another does not get its parent's entries as its own.
+
+The section shows metadata and the summary. A summary much over 1,200 characters is cut there, at a sentence or word end, and a **summary cut** line gives both lengths and the command that prints the whole entry:
 
 ```bash
 python3 system/engines/cli.py resolve-knowledge <knowledge-id>

@@ -15,6 +15,7 @@ import yaml
 import layout
 from context import compile as compile_context
 from fixtures import FIXTURE_NOW, RootTestCase, use_root
+from knowledge.lib import entries_dir
 
 CLI = Path(__file__).resolve().parents[1] / "cli.py"
 
@@ -256,6 +257,65 @@ class CompileTest(RootTestCase):
                 self.assertEqual(session["id"], layout.linked_items(context_id, "session")["session"][0]["id"])
         with self.assertRaises(FileNotFoundError):
             compile_context.parse_session(self.principal_root / "no-such-session")
+
+
+class MatchedKnowledgeTest(RootTestCase):
+    """Matched Knowledge shows the start of a long summary and says how to read the rest."""
+
+    ENTRY_ID = "knowledge.demo-steps-from-outlines"
+
+    def section(self, summary: str) -> list[str]:
+        """Matched Knowledge of the demo session, its one entry given this summary."""
+        path = entries_dir() / "general/demo-steps-from-outlines.yaml"
+        entry = yaml.safe_load(path.read_text(encoding="utf-8"))
+        entry["summary"] = summary
+        path.write_text(yaml.safe_dump(entry, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        folder = session_folder(self.principal_root, "project.demo")
+        result = run("compile-context", "--stdout", folder.relative_to(self.root).as_posix())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return split_sections(result.stdout)["Matched Knowledge"]
+
+    def test_long_summary_is_cut_with_a_pointer(self) -> None:
+        summary = " ".join(f"Step {i} comes from a line of the outline." for i in range(3000))
+        lines = self.section(summary)
+        self.assertLess(len("\n".join(lines)), compile_context.SUMMARY_CHARS + 600)
+        (shown,) = [line.removeprefix("- **summary:** ") for line in lines if line.startswith("- **summary:** ")]
+        self.assertTrue(summary.startswith(shown))
+        self.assertTrue(shown.endswith("of the outline."))
+        self.assertLessEqual(len(shown), compile_context.SUMMARY_CHARS)
+        self.assertGreater(len(shown), compile_context.SUMMARY_CHARS - 60)
+        (note,) = [line for line in lines if line.startswith("- **summary cut:** ")]
+        self.assertIn(f"{len(shown):,} of {len(summary):,} characters shown", note)
+        command = re.search(r"`python3 system/engines/cli\.py (.+)`$", note).group(1)
+        self.assertEqual(command, f"resolve-knowledge {self.ENTRY_ID}")
+        self.assertEqual(yaml.safe_load(run(*command.split()).stdout)["summary"], summary)
+
+    def test_short_summary_is_whole(self) -> None:
+        slack = compile_context.SUMMARY_CHARS + compile_context.SUMMARY_SLACK
+        for summary in ("One line.", "x" * slack):  # a little over the limit is not worth a note
+            with self.subTest(length=len(summary)):
+                lines = self.section(summary)
+                self.assertIn(f"- **summary:** {summary}", lines)
+                self.assertNotIn("summary cut", "\n".join(lines))
+        self.assertIn("summary cut", "\n".join(self.section("x" * (slack + 1))))
+
+    def test_cut_text(self) -> None:
+        cut = compile_context.cut_text
+        for text, limit, expected in (
+            ("One two. Three four.", 20, "One two. Three four."),
+            ("One two. Three four. Five", 22, "One two. Three four."),
+            ("One two. Three four. Five", 20, "One two. Three four."),  # a sentence ending right at the limit
+            ('He said "one two." Then he left', 24, 'He said "one two."'),
+            ("One. Two three four five six", 20, "One. Two three four"),  # the sentence end is too far back
+            ("One two three four", 13, "One two three"),  # a word ending right at the limit
+            ("Version 1.25 is out now", 14, "Version 1.25"),  # a dot inside a number ends nothing
+            ("First line\nsecond line goes on", 16, "First line"),
+            ("第一句话在这里。第二句话在这里。", 10, "第一句话在这里。"),
+            ("x" * 30, 10, "x" * 10),
+        ):
+            with self.subTest(text=text, limit=limit):
+                self.assertEqual(cut(text, limit), expected)
+                self.assertLessEqual(len(cut(text, limit)), limit)
 
 
 class PersonalTypeWorkflowTest(RootTestCase):

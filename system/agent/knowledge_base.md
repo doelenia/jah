@@ -99,6 +99,8 @@ updated: YYYY-MM-DD
 
 `canonical_path` and `grounded_in` paths are written from the principal root (`users/<id>/`). A path that has moved still resolves through `setup/moved.yaml` (old path → new path).
 
+Keep `summary` short, a few sentences that say the claim: every matching session reads it, and compiled context cuts it at about 1,200 characters. Detail goes in the entry's other fields (`grounded_in` annotations, a `notes` field you add) or in the file `canonical_path` names.
+
 Register every entry in `items/knowledge/index.yaml`:
 
 ```yaml
@@ -116,7 +118,7 @@ entries:
 
 ### 1. Find
 
-After context compilation, review **Matched Knowledge** in `compiled_context.md`.
+After context compilation, review **Matched Knowledge** in `compiled_context.md`: this context's entries first, then general ones, then another context's when the goal names it (`context_compilation.md` § Matched Knowledge). Where a **summary cut** line follows an entry, resolve the entry before you rely on it.
 
 During discovery (`discovery_protocol.md`):
 
