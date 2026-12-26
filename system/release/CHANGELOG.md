@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.29] - 2026-12-26
+
+### Added
+
+- New type `skill`: a reusable way of doing a kind of work, kept in `setup/skills/` in the Agent Skills format. `resolve-skill`, `validate-skills` and `export-skills` read, check and link them; workflows and sessions can name the skills they use.
+
+
 ## [0.8.28] - 2026-12-26
 
 ### Added

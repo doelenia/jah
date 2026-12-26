@@ -81,7 +81,7 @@ Container instances declare typed child fields in a `fields:` block — **baseli
 ## Contexts, items, designed parts
 
 - **Context**: an instance whose type has `role: context` (`project`, `personal`), at any depth, archived ones included. A context is a hub, not a container: it declares its own single fields (`context.md`, `profile.md`) and its **designed parts** (the parts you built into it, such as a program, a platform, a course), never an instance of an item type, neither as a collection nor as a list.
-- **Item**: an instance of an **item type**, a type that has a home. Its **home** is the one directory field of `items` or `setup` whose `content_type` is the type or its nearest ancestor. Item types under `items/`: session, task, page, source, issue, knowledge, act. Under `setup/`: type_package, interface, workflow, rule, preference.
+- **Item**: an instance of an **item type**, a type that has a home. Its **home** is the one directory field of `items` or `setup` whose `content_type` is the type or its nearest ancestor. Item types under `items/`: session, task, page, source, issue, knowledge, act. Under `setup/`: type_package, interface, workflow, skill, rule, preference.
 - **Declared first.** What an owner declares lives inside it, whatever its type: a course's readings, a designed part's `readings/` collection, a session's files. Everything else goes to its type's home. A new instance goes into the owner the request names, if that owner is not a context; otherwise into its type's home, with `in` naming the context.
 - **Documents have no home.** A document is always declared by its owner (`personal/documents/` stays in `personal/`; a project's `design/` stays in the project).
 
@@ -95,7 +95,7 @@ Container instances declare typed child fields in a `fields:` block — **baseli
 
 ### What "personal" means for setup items
 
-A rule, workflow, preference or interface whose `in` is empty or `personal.main` applies everywhere, unless its `applies_to` narrows it. One with a project's id applies to that project's sessions only. **Nested contexts do not inherit** their parent's rules or workflows: a session sees its own context's and the personal ones.
+A rule, workflow, skill, preference or interface whose `in` is empty or `personal.main` applies everywhere, unless its `applies_to` narrows it. One with a project's id applies to that project's sessions only. **Nested contexts do not inherit** their parent's rules or workflows: a session sees its own context's and the personal ones.
 
 ### `items.yaml`: what is linked to a context
 
@@ -114,7 +114,7 @@ Each context has one derived field, `items` (`items.yaml` in its folder), genera
 - **Documents** — reference files about you (`documents/`, `sensitivity: high`)
 - **Designed parts** — anything else you build into `personal`
 
-Your preferences, rules, workflows and interfaces live in `setup/` with no `in` (they apply everywhere); your sources, pages, tasks and sessions live in `items/` with no `in` or `in: [personal.main]`. `personal/items.yaml` lists them.
+Your preferences, rules, workflows, skills and interfaces live in `setup/` with no `in` (they apply everywhere); your sources, pages, tasks and sessions live in `items/` with no `in` or `in: [personal.main]`. `personal/items.yaml` lists them.
 
 ### Profile
 
@@ -186,6 +186,7 @@ The record and `current.yaml` are written by the Jah daemon (`interface.md`). Ac
 | `setup/types/` | Type packages: a type and what is part of it (schema, README, default interfaces, workflow outlines, templates), never the principal's data |
 | `setup/interfaces/` | Interfaces you chose (`type_system.md` § Interfaces) |
 | `setup/workflows/` | Callable procedures, cataloged in `index.md` |
+| `setup/skills/` | Transferable ways of doing a kind of work well, one Agent Skills folder each (`type_system.md` § Skills). Optional: a principal with no skills may have no folder |
 | `setup/rules/` | Active constraints, `<group>/<name>.yaml` |
 | `setup/preferences/` | Scoped defaults |
 | `setup/connectors/` | How external services are reached (`connectors.md`) |
@@ -205,7 +206,7 @@ All of `users/` is local. Never committed to GitHub.
 
 ## Stable vs session
 
-- **Stable instances** — profile, documents, context, designed parts, and the items and setup that are not sessions or acts: tasks, sources, pages, issues, knowledge, preferences, rules, workflows, interfaces, types
+- **Stable instances** — profile, documents, context, designed parts, and the items and setup that are not sessions or acts: tasks, sources, pages, issues, knowledge, preferences, rules, workflows, skills, interfaces, types
 - **Session workspace** — input, output, evaluation, trace, patch, compiled_context
 - **Activity** — the append-only record of acts; neither stable instances nor session workspace
 

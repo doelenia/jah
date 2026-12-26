@@ -41,6 +41,13 @@ fields:
     content_type: preference
     cardinality: one
     storage: preferences/
+  skills:
+    type: type.directory
+    content_type: skill
+    cardinality: one
+    optional: true
+    storage: skills/
+    description: "The home of skill: transferable ways of doing a kind of work well (setup/types/skill/README.md)."
   connectors:
     type: scalar
     cardinality: one

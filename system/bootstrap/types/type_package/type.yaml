@@ -34,3 +34,10 @@ fields:
     optional: true
     storage: interfaces/
     description: "Optional default interfaces for this type (setup/types/interface/README.md)."
+  skills:
+    type: type.directory
+    content_type: skill
+    cardinality: one
+    optional: true
+    storage: skills/
+    description: "Optional skills this type package declares as part of its type (setup/types/skill/README.md)."

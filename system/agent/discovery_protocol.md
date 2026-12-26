@@ -29,6 +29,7 @@ After reading compiled context, **enumerate candidate relevant paths** before ch
    - knowledge entries whose `applies_to` matches this context, type, or workflow
    - linked and related tasks and sessions
    - personal rules and preferences (in `setup/`, no `in`) when the goal touches them
+   - skills: Resolved Skills and Available Skills in compiled context; load an available one with `python3 system/engines/cli.py resolve-skill <id>` when the work calls for it
 3. **Work-type siblings** — for the kind of work (system feature, project doc, workflow, type patch): which sibling artifacts are usually also in scope?
    - the context's `design/`, `context.md`
    - `items/knowledge/` entries and index
@@ -49,6 +50,7 @@ Scope expansion answers: *"What else might be relevant?"* — not *"What did the
    - personal `profile.md`; preferences and rules in `setup/preferences/`, `setup/rules/`
    - `items/knowledge/` — `index.yaml`, `entries/`, `topics.yaml`; or `resolve-knowledge`
    - `setup/types/<name>/` when schema is in scope
+   - `setup/skills/` for a way of doing this kind of work: the context's (`list-items <context> --type skill`) and the personal ones (no `in`)
    - `system/` docs when changing protocol (L5 — a clear request that names `system/` is the approval)
 4. **Read before acting** — resolve `instance.yaml` → type → README for every instance you touch.
 5. **Document in `trace.md`**:
@@ -81,7 +83,7 @@ Scope expansion answers: *"What else might be relevant?"* — not *"What did the
 
 | Target | Agent may update without a new request | Agent-originated write |
 |--------|----------------------------------------|------------------------|
-| Existing principal instances (tasks, context, design, rules, prefs, sources, workflows, knowledge) | Yes | — |
+| Existing principal instances (tasks, context, design, rules, prefs, sources, workflows, skills, knowledge) | Yes | — |
 | Existing principal type definitions (`setup/types/`) | Yes | — |
 | Principal connectors (`setup/connectors/`) | Yes | — |
 | New registry type registration | When the current request names it | Otherwise propose in `patch.md` |

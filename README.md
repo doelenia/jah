@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.28** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.29** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.29 (2026-12-26)
+- New type `skill`: a reusable way of doing a kind of work, kept in `setup/skills/` in the Agent Skills format. `resolve-skill`, `validate-skills` and `export-skills` read, check and link them; workflows and sessions can name the skills they use.
+
 ### 0.8.28 (2026-12-26)
 - Sessions read what the principal just did: `compile-context` gains Recent Activity, Related Pages, Resolved Skills and Available Skills, and `--stdout`; `validate-structure` checks page folders; `check-write` says when a change lands as a suggestion.
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.25 (2026-12-24)
 - Storage switch S7: after the migration, an old session id that was unique resolves to its new id through moved.yaml; repeated ones are listed by plan and left unmapped.
-
-### 0.8.24 (2026-12-24)
-- Storage switch, rehearsal fixes: items.yaml keeps titles with commas or brackets intact; resolve-id follows moved.yaml for paths written as users/<id>/…; the placement check leaves a session's folder and a type package's own files alone.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).
