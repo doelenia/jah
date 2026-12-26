@@ -14,6 +14,7 @@ Use this vocabulary consistently across Jah. **One term per concept** — do not
 | **instance** | — | Living thing with `instance.yaml` |
 | **type** | — | Schema registered in the principal's registry |
 | **workflow** | work_pattern | Callable `type.workflow` instance |
+| **skill** | host skill (for the kind) | A transferable way of doing a kind of work well (`type.skill`). "Host skill" or "Agent Skills folder" names the format it is stored in |
 | **system version** | kernel version | Semver in `system/release/VERSION` |
 | **engine** | tool (system) | Protocol runtime under `system/engines/` |
 | **connector** | integration, principal tool, tools (principal) | Optional wiring under `users/<id>/setup/connectors/` |
@@ -34,13 +35,13 @@ Use this vocabulary consistently across Jah. **One term per concept** — do not
 | **Registry** | `users/<id>/setup/registry.yaml` — maps type names to paths (relative to `setup/`) and `extends` chains |
 | **Context** | An instance whose type has `role: context` — `personal` and each project, at any depth, archived ones included. A hub: it declares its own single fields and designed parts, never items (`storage_rules.md`) |
 | **Designed part** | What a context declares besides its single fields: the parts built into it (`program/`, `platform/`, `design/`). What a part declares lives inside it, whatever its type |
-| **Item type** | A type that has a home. Under `items/`: session, task, page, source, issue, knowledge, act. Under `setup/`: type_package, interface, workflow, rule, preference |
+| **Item type** | A type that has a home. Under `items/`: session, task, page, source, issue, knowledge, act. Under `setup/`: type_package, interface, workflow, skill, rule, preference |
 | **Item** | An instance of an item type. Unless an owner that is not a context declares it, it lives in its type's home and names its contexts with `in` |
 | **Home** | The one directory field of the principal's `items` or `setup` instance whose `content_type` is the type or its nearest ancestor (`items/sessions/`, `setup/rules/`). Only directories directly under `items/` and `setup/` are homes |
 | **`in`** | The one "belongs to" field: a list of context ids (`in: [project.ausna]`); a page may use a map (`{project.ausna: all}` or `{project.ausna: [k3f9]}`). No `in` means `personal.main`. For setup items, no `in` or `personal.main` means everywhere, unless `applies_to` narrows it; nested contexts do not inherit |
 | **`items.yaml`** | A context's generated list of what is linked to it, from the `in` fields (a `derived: true` field). Jah rebuilds it; never edit it; no engine decides from it. Live list: `list-items <context> [--type <type>]`; rewrite: `rebuild-links [<context>]` |
 | **Items** (instance) | `items/` — the principal's `items.<id>` instance (type `items`, `role: container`): the homes of sessions, tasks, pages, sources, issues, knowledge and activity |
-| **Setup** (instance) | `setup/` — the principal's `setup.<id>` instance (type `setup`, `role: container`): the registry and the homes of types, interfaces, workflows, rules, preferences, connectors; also `moved.yaml` and `migrations/` |
+| **Setup** (instance) | `setup/` — the principal's `setup.<id>` instance (type `setup`, `role: container`): the registry and the homes of types, interfaces, workflows, skills, rules, preferences, connectors; also `moved.yaml` and `migrations/` |
 | **Derived field** | A field with `derived: true`: Jah rebuilds the file, nobody edits it, no engine reads it as truth, `validate-structure` checks it is current |
 | **`system_version`** | On `users/<id>/instance.yaml`: the system version that `init_jah.py` or the migration ran with |
 | **Machine folder** | Per-machine state outside the repo, at `env.machine_dir()`: `~/.jah/<principal>-<hash>/` (or under `$JAH_STATE`); holds `daemon.json`. Never synced with the principal |
@@ -73,6 +74,7 @@ Use this vocabulary consistently across Jah. **One term per concept** — do not
 | **Context facet** | Where wisdom applies: `applies_to` refs (project, type, workflow, rule) |
 | **Proactive capture** | Agent behavior: gap-fill, capture, improve — see `proactive_capture.md` |
 | **Workflow** | Callable procedure (`type.workflow`); invoked by sessions via `workflow_id` |
+| **Skill** | A way of doing a kind of work well that another person or agent can pick up (`type.skill`): an Agent Skills folder (`SKILL.md`, `check.md`) with Jah's `instance.yaml`, in `setup/skills/`. Named in a session's or workflow's `skills` field; `check.md` is its transfer test (`type_system.md` § Skills) |
 | **System version** | Semver in `system/release/VERSION` for tracked system releases on GitHub |
 | **Changelog** | Release history in `system/release/CHANGELOG.md` |
 | **Archive** | `projects/archive/` — directory (`kind: project_archive`) of archived project instances; not itself a project (`archive.md`) |

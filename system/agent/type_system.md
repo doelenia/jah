@@ -194,6 +194,36 @@ Callable procedure with `requirements.md`, `workflow.md`, `evaluation.md`, `exam
 Workflows live in `setup/workflows/`. A personal one (no `in`) applies to every session unless `applies_to` narrows it; a project's (`in: [project.<slug>]`) applies to that project's sessions only; nested contexts do not inherit their parent's.
 | `status` | `active`, `draft`, or `deprecated` |
 
+### Skills (`type.skill`)
+
+A skill is a way of doing a kind of work well, packaged so another person or agent can pick it up and do the work that way. A workflow says what steps to run; a skill says how this kind of work is done well, in one way. A workflow *uses* skills (its `skills` field); a skill may *offer* workflows as its standard moves (`offers`). Preferences and rules stay the principal's and are never copied into a skill.
+
+A skill is a folder in Agent Skills format, so agent hosts load it as it is:
+
+| File | Holds | Travels? |
+|------|-------|----------|
+| `SKILL.md` | frontmatter `name` (the folder name) and `description`, then the way, principles, techniques, pitfalls | yes |
+| `check.md` | the transfer test: how to tell, from the work alone, that it was done this way | yes |
+| `references/`, `scripts/`, `assets/` | optional material, read only when needed | yes |
+| `instance.yaml` | Jah's record: `id: skill.<name>`, `domain`, `way`, `in`, `applies_to`, `learned_from`, `offers`, `status` | no |
+
+| Field | Purpose |
+|-------|---------|
+| `domain` | The kind of work |
+| `way` | One sentence: what makes this way distinct |
+| `in` | Context ids; empty or `personal.main` = applies everywhere |
+| `applies_to` | Narrows relevance: type ids, workflow ids |
+| `learned_from` | Whose way it is and how it was learned |
+| `status` | `active`, `draft`, or `deprecated`; only `active` resolves and is exported |
+
+Skills live in `setup/skills/`, the home of `skill`, with the same scope rule as workflows: no `in` applies everywhere, `in: [project.<slug>]` applies to that project's sessions only, nested contexts do not inherit. A type package may declare skills of its own (`setup/types/<type>/skills/`). A context never holds a skill.
+
+**Portability:** everything private (`in`, `applies_to`, `learned_from`) stays in `instance.yaml`. The rest of the folder never names a path under `users/`, a context id, or the principal's profile or preferences.
+
+**Use:** compiled context holds **Resolved Skills** (the full `SKILL.md` of each skill named in the session's `skills` field or an invoked workflow's `skills`) and **Available Skills** (name, way and description of up to 8 other active skills in scope that match the goal). `resolve-skill <id>` loads one; `validate-skills` checks format, portability, unique names and every `skills` id; `export-skills` links active skills into `.claude/skills/` and `.agents/skills/` for Claude Code and Codex.
+
+Full protocol: `setup/types/skill/README.md`.
+
 ### Interfaces (`type.interface`)
 
 An interface is how the principal sees and works with instances of a type. A workflow is what Jah does with a type; an interface is how you see it. Both attach from outside: a type's `type.yaml` and README never list them.
@@ -282,6 +312,7 @@ Bootstrap copies these into new principals — all editable after init:
 | `rule` | Scoped rule |
 | `source` | Reference material |
 | `workflow` | Callable procedure |
+| `skill` | A transferable way of doing a kind of work well, stored as an Agent Skills folder |
 | `task` | Planned work item with lifecycle |
 | `issue` | A tracked issue, one folder each |
 | `knowledge` | A curated knowledge entry (`knowledge_base.md`) |

@@ -42,6 +42,11 @@ fields:
     cardinality: many
     optional: true
     description: "Paths or instance ids this workflow depends on."
+  skills:
+    type: scalar
+    cardinality: many
+    optional: true
+    description: "Skill ids this workflow uses, e.g. [skill.native-chinese-writing]. A link between setup items, not membership: when the workflow is invoked, each skill's SKILL.md loads in full."
   requirements:
     type: type.document
     cardinality: one

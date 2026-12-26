@@ -94,4 +94,8 @@ types:
     id: type.issue
     path: types/issue
     extends: base
+  skill:
+    id: type.skill
+    path: types/skill
+    extends: base
 aliases: {}

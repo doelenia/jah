@@ -38,11 +38,13 @@ users/<id>/
 | Facet | Question | Stored in |
 |-------|----------|-----------|
 | **Field** | What domain of knowledge is this about? | `topic: domain.field` |
-| **Context** | Where is it applied? | `applies_to` (project, type, workflow, rule) |
+| **Context** | Where is it applied? | `applies_to` (project, type, workflow, skill, rule) |
 | **Evidence** | What artifact grounds it? | `grounded_in`, `canonical_path` |
 | **Lifecycle** | How mature / audited? | `maturity`, `audit`, `status` |
 
 **Topic assignment rule:** pick the FORD **field** the wisdom is *about*. Put project, type, workflow, and rule refs in `applies_to` — never in `topic`.
+
+An entry may name a skill in `applies_to` (`skill.<name>`), as it names workflows. Knowledge says what is true; a skill says how a kind of work is done well, and its principles are often grounded in entries. A skill itself never copies an entry's private evidence (`type_system.md` § Skills).
 
 Example:
 

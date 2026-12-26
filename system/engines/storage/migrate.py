@@ -84,7 +84,7 @@ V0_STORES = (
 )
 MEMBERSHIP_KEYS = ("main_instance", "project", "about")
 PATH_KEYS = frozenset({"canonical_path", "grounded_in", "dependencies", "storage"})
-NEW_TYPES = ("items", "setup", "knowledge", "act", "issue")
+NEW_TYPES = ("items", "setup", "knowledge", "act", "issue", "skill")
 CONTEXT_ITEMS_FIELD = "items:\n  storage: items.yaml\n  derived: true\n"
 # The starter types' prose before the switch, for the keys whose text changed in it
 # (written by make_prose.py from the bootstrap diff; read here, so no git at run time).

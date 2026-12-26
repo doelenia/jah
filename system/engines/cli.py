@@ -34,6 +34,9 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "list-items": ("links.cli", "list_main"),
     "rebuild-links": ("links.cli", "rebuild_main"),
     "migrate-storage": ("storage.migrate", "main"),
+    "resolve-skill": ("skills.resolve", "main"),
+    "validate-skills": ("skills.validate", "main"),
+    "export-skills": ("skills.export", "main"),
 }
 
 

@@ -14,6 +14,7 @@ python3 system/engines/cli.py new-session jah "Goal here"
 Sessions are items: they live in their type's home, `items/sessions/`, and name their context with `in`. Creates `users/<id>/items/sessions/<slug>.<YYYY-MM-DD>-<NNN>/` (id `session.<slug>.<YYYY-MM-DD>-<NNN>`), where `<slug>` is the folder name of the context the session was born in (`jah`, `personal`) and `<NNN>` counts per slug and date. It contains:
 
 - `instance.yaml` — goal, `in` (exactly one context, e.g. `[project.jah]`), optional `workflow_id` / `workflow` / `target_type` / `task_id`, permissions
+  - optional `skills`: skill ids named for this session; each loads in full under Resolved Skills
 - `input.md` — goal text
 - Placeholders: `compiled_context.md`, `output.md`, `evaluation.md`, `trace.md`, `patch.md`
 
@@ -35,6 +36,7 @@ After compilation:
 2. **Plan** — write Session plan in `trace.md` (files to read, likely updates, open questions) **before implementation writes**.
 3. Resolve types for the session, its context, and resolved workflows (`type_system.md`).
 4. Start the **discovery log** in `trace.md` as you read.
+5. **Skills** — read Resolved Skills; scan Available Skills for the kind of work at hand and load one with `resolve-skill <id>` when the work calls for it; name the skills the work will use in the Session plan.
 
 ## 3. Worked
 
@@ -56,6 +58,7 @@ Fill `evaluation.md`:
 - **Stable updates** applied or offered
 - **Open questions** for the user
 - Unpromoted session IP that should become knowledge entries
+- **Skill checks** — the work tested against each used skill's `check.md`, and what was fixed
 
 ## 5. Traced
 

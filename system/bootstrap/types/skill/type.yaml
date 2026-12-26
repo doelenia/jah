@@ -1,0 +1,72 @@
+id: type.skill
+extends: type.base
+description: >
+  A transferable way of doing a kind of work well: the way, its principles,
+  techniques and pitfalls, and a check for whether work was done this way.
+  Stored as an Agent Skills folder (SKILL.md) so any person or agent host can use it.
+fields:
+  domain:
+    type: scalar
+    cardinality: one
+    description: "The kind of work, e.g. 'writing Chinese for a community audience'."
+  way:
+    type: scalar
+    cardinality: one
+    description: "One sentence: what makes this way distinct from other ways of doing the same work."
+  in:
+    type: scalar
+    cardinality: many
+    optional: true
+    description: "Contexts the skill belongs to. Empty: everywhere. A project id: that project's sessions only."
+  applies_to:
+    type: scalar
+    cardinality: many
+    optional: true
+    description: "Narrows where it is relevant: type ids, workflow ids."
+  learned_from:
+    type: scalar
+    cardinality: many
+    optional: true
+    description: "Whose way it is and how it was learned: a person or community, a period, sessions, an imported source."
+  offers:
+    type: scalar
+    cardinality: many
+    optional: true
+    description: "Workflow ids that are this skill's standard moves."
+  status:
+    type: scalar
+    cardinality: one
+    allowed_values: [active, draft, deprecated]
+    description: "Only active skills resolve and are exported."
+  skill:
+    type: type.document
+    cardinality: one
+    storage: SKILL.md
+    description: "The portable body, in Agent Skills format: frontmatter name and description, then the way, principles, techniques, pitfalls."
+  check:
+    type: type.document
+    cardinality: one
+    storage: check.md
+    description: "The transfer test: how to tell, from the work alone, that it was done this way."
+  references:
+    type: scalar
+    cardinality: one
+    optional: true
+    storage: references/
+    description: "Longer material loaded only when needed: examples, vocabularies, cases."
+  scripts:
+    type: scalar
+    cardinality: one
+    optional: true
+    storage: scripts/
+  assets:
+    type: scalar
+    cardinality: one
+    optional: true
+    storage: assets/
+agent_protocol:
+  - "Read this type's README before creating, changing or using a skill."
+  - "Skills live in setup/skills/, the home of skill (or inside the type package that declares them): read its instance.yaml first. A project's skill names the project in `in`; a context never holds a skill."
+  - "SKILL.md stays valid Agent Skills: name is the folder name (lowercase letters, digits and single hyphens, at most 64 characters); description says what the skill does and when to use it (at most 1024 characters); no frontmatter keys beyond the standard's (name, description, license, compatibility, metadata, allowed-tools)."
+  - "Everything private about a skill (in, applies_to, learned_from) lives in instance.yaml. SKILL.md, check.md, references/, scripts/ and assets/ never point at the principal's files or name a context."
+  - "Before finishing work that used a skill, test the work against its check.md."
