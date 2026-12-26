@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.27] - 2026-12-26
+
+### Added
+
+- Interface: sessions from the daemon. Start, message, stop and approve a Jah session on Codex or Claude Code through `/api/sessions`; `create_session` is importable, and `new-session` takes optional `--target`, `--host-thread` and `--task-id`.
+
+
 ## [0.8.26] - 2026-12-26
 
 ### Added

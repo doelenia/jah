@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.26** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.27** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.27 (2026-12-26)
+- Interface: sessions from the daemon. Start, message, stop and approve a Jah session on Codex or Claude Code through `/api/sessions`; `create_session` is importable, and `new-session` takes optional `--target`, `--host-thread` and `--task-id`.
+
 ### 0.8.26 (2026-12-26)
 - Interface: the daemon core. `serve.py` watches declared files, records acts, keeps `current.yaml` and each context's `items.yaml`, and serves the world API, `/ws` and the web app on 127.0.0.1.
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.23 (2026-12-24)
 - compile-context: Grown Project Fields lists each designed part with counts and shows matched files within line limits (150 per file, 1,500 per section); code repositories, node_modules and hidden folders are counted, never read.
-
-### 0.8.22 (2026-12-24)
-- Storage switch, step 1 integrated: tests run on the new layout by default (the old one still with JAH_TEST_LAYOUT=v0); layout.py reads YAML with libyaml and reuses its walk while nothing it read has changed (compile-context on a large Jah 5.8 s to 1.7 s); acts on a sensitive path written from the Jah root carry no content.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).
