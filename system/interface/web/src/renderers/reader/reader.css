@@ -1,0 +1,263 @@
+/* The reader. The same column, type and spacing as the writer, so switching
+   writer · reader does not move the text. Serif 18px black for the writing;
+   mono 11px gray for the little chrome there is; color only for links. */
+
+.jah-reader {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 40px 56px 160px;
+  font-family: var(--serif);
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.reader-title {
+  margin: 0 0 20px;
+  font: 600 32px/1.25 var(--serif);
+}
+
+.reader-empty {
+  margin: 0;
+  color: var(--t3);
+}
+
+/* Blocks */
+
+:where(.reader-content) :where(p, ul, ol, blockquote, pre, table, figure) {
+  margin: 0;
+}
+
+.reader-content > * + *,
+.reader-content .callout-body > * + *,
+.reader-content blockquote > * + * {
+  margin-top: 0.65em;
+}
+
+.reader-content li > * + * {
+  margin-top: 0.1em;
+}
+
+.reader-content h1,
+.reader-content h2,
+.reader-content h3,
+.reader-content h4,
+.reader-content h5,
+.reader-content h6 {
+  font-family: var(--serif);
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 1.1em 0 0;
+}
+
+.reader-content > :first-child {
+  margin-top: 0;
+}
+
+.reader-content h1 { font-size: 26px; }
+.reader-content h2 { font-size: 22px; }
+.reader-content h3 { font-size: 19px; }
+.reader-content h4,
+.reader-content h5,
+.reader-content h6 { font-size: 18px; }
+
+/* Outlines and checklists */
+
+.reader-content :where(ul, ol) {
+  padding-left: 1.5em;
+}
+
+.reader-content li {
+  margin: 0.1em 0;
+}
+
+.reader-content ul > li::marker {
+  color: var(--t3);
+}
+
+.reader-content ol > li::marker {
+  color: var(--t2);
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.reader-content li[data-checked] {
+  list-style: none;
+  position: relative;
+  margin-left: -1.5em;
+  padding-left: 1.5em;
+}
+
+/* A drawn box, not a control: the reader does not change the page. */
+.reader-content .li-check {
+  position: absolute;
+  left: 0.05em;
+  top: 0.38em;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--t3);
+  border-radius: 3px;
+  display: grid;
+  place-content: center;
+}
+
+.reader-content .li-check[data-checked='true'] {
+  background: var(--t2);
+  border-color: var(--t2);
+}
+
+.reader-content .li-check[data-checked='true']::after {
+  content: '';
+  width: 7px;
+  height: 4px;
+  border-left: 1.5px solid var(--paper);
+  border-bottom: 1.5px solid var(--paper);
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.reader-content li[data-checked='true'] > .li-text {
+  text-decoration: line-through;
+  text-decoration-color: var(--t3);
+}
+
+/* Callout: a tinted box holding blocks, its icon outside the text. */
+
+.reader-content .callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 16px 12px 12px;
+  background: var(--tint);
+  border-radius: 4px;
+}
+
+.reader-content .callout-icon {
+  flex: none;
+  padding: 0 4px;
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.reader-content .callout-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.reader-content .callout-body > :first-child {
+  margin-top: 0;
+}
+
+.reader-content blockquote {
+  padding-left: 14px;
+  border-left: 2px solid var(--rule);
+}
+
+/* The block an address points at. */
+.reader-content .is-target {
+  background: rgba(47, 95, 179, 0.07);
+  border-radius: 3px;
+  box-shadow: -6px 0 0 rgba(47, 95, 179, 0.07), 6px 0 0 rgba(47, 95, 179, 0.07);
+}
+
+/* Inline */
+
+.reader-content a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.reader-content a:hover {
+  text-decoration: underline;
+}
+
+.reader-content a.jah-link {
+  text-decoration: underline dotted;
+  text-decoration-color: rgba(47, 95, 179, 0.5);
+  text-underline-offset: 3px;
+}
+
+/* A Jah link to something Jah cannot find: not a link any more. */
+.reader-content a.jah-link.is-unresolved {
+  color: var(--t2);
+  text-decoration-color: var(--t3);
+  cursor: default;
+}
+
+.reader-content .link-dead,
+.reader-content .image-dead {
+  color: inherit;
+}
+
+.reader-content code {
+  font-family: var(--mono);
+  font-size: 0.82em;
+  padding: 1px 4px;
+  background: var(--hover);
+  border-radius: 3px;
+}
+
+.reader-content pre {
+  padding: 10px 12px;
+  font: 13px/1.5 var(--mono);
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 4px;
+  white-space: pre-wrap;
+}
+
+.reader-content pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.reader-content hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: 1.2em 0;
+}
+
+.reader-content img.page-image {
+  max-width: 100%;
+  border-radius: 4px;
+  vertical-align: bottom;
+}
+
+/* Tables (documents): serif cells, mono gray heads, rules only between rows. */
+
+.reader-content .table-wrap {
+  overflow-x: auto;
+}
+
+.reader-content table {
+  border-collapse: collapse;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.reader-content th {
+  font: 11px/1.5 var(--mono);
+  color: var(--t2);
+  text-align: left;
+  padding: 4px 16px 4px 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: bottom;
+}
+
+.reader-content td {
+  padding: 6px 16px 6px 0;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+
+/* A narrow column keeps its words whole; a table too wide for that scrolls. */
+.reader-content :is(th, td),
+.reader-content :is(th, td) code {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.reader-content li > .li-check + .li-text {
+  margin-top: 0;
+}

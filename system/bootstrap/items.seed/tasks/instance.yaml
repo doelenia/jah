@@ -1,0 +1,9 @@
+id: directory.tasks.items
+type: directory
+name: Tasks
+description: "Planned work and its status, one folder per task, each listed in index.md. A task names its contexts in `in`; one with no `in` is personal."
+role: container
+content_type: task
+catalog: index.md
+instances: "<name>/instance.yaml"
+requires_approval: true

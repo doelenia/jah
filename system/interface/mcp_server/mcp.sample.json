@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "jah": {
+      "command": "system/interface/.venv/bin/python",
+      "args": ["system/interface/mcp_server/server.py", "--host", "claude-code"]
+    }
+  }
+}

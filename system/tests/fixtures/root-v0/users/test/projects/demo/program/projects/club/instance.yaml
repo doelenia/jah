@@ -1,0 +1,29 @@
+id: project.club
+type: project
+name: Club
+fields:
+  context:
+    id: context.club
+    type: context
+    storage: context.md
+  rules:
+    id: directory.rules.club
+    type: directory
+    content_type: rule
+    storage: rules/
+  sources:
+    id: directory.sources.club
+    type: directory
+    content_type: source
+    storage: sources/
+    catalog: index.md
+  workflows:
+    id: directory.workflows.club
+    type: directory
+    content_type: workflow
+    storage: workflows/
+  sessions:
+    id: directory.sessions.club
+    type: directory
+    content_type: session
+    storage: sessions/

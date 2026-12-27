@@ -1,0 +1,10 @@
+id: directory.now.personal
+type: directory
+name: Now
+description: "The principal's inbox: one page per day (YYYY-MM-DD.md) for small things, written with no title and no filing. Jah suggests where blocks belong."
+role: container
+content_type: page
+instances: "<YYYY-MM-DD>.md"
+binaries: files/
+protocol: users/test/types/page/README.md
+requires_approval: true

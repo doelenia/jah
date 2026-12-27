@@ -1,0 +1,9 @@
+id: directory.interfaces.document
+type: directory
+name: Document Interfaces
+description: "Default interfaces for type.document."
+role: container
+content_type: interface
+instances: "<name>/instance.yaml"
+protocol: users/test/types/interface/README.md
+requires_approval: true

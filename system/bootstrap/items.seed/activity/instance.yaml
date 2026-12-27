@@ -1,0 +1,8 @@
+id: directory.activity.items
+type: directory
+name: Activity
+description: "What happens in Jah's interfaces and files: one act per line in <YYYY-MM-DD>.jsonl, append-only and kept forever, and current.yaml, what is open and pending now (a cache rebuilt from the record). Written by the Jah daemon. Local only: never synced or published. Acts on sensitive files (the profile, personal documents, every compiled_context, anything marked sensitivity) record the address and op, never content. Spec: system/agent/interface.md."
+role: container
+content_type: act
+instances: "<YYYY-MM-DD>.jsonl"
+requires_approval: true

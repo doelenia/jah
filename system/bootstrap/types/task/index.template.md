@@ -1,8 +1,10 @@
 # Tasks Catalog
 
-Planned work for this scope. Every task folder must have an entry here.
+Planned work. Every task folder must have an entry here, in the section of the context its `in` names: personal first, then projects by slug.
 
-**Protocol:** read `instance.yaml` in this directory, then `users/<principal>/types/task/README.md`
+**Protocol:** read `instance.yaml` in this directory, then `setup/types/task/README.md`
+
+## example
 
 | id | name | status | priority | when_to_pick_up |
 |----|------|--------|----------|-----------------|

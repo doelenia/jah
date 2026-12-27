@@ -1,0 +1,15 @@
+id: type_package.page
+type: type_package
+name: Page
+description: >
+  Type package for page: schema, protocol and default interfaces.
+fields:
+  type_schema:
+    storage: type.yaml
+  readme:
+    storage: README.md
+  interfaces:
+    id: directory.interfaces.page
+    type: directory
+    content_type: interface
+    storage: interfaces/

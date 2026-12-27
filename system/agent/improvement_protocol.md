@@ -29,15 +29,22 @@ One system commit = one semver entry in `system/release/CHANGELOG.md`.
 | Target | Location | Approval |
 |--------|----------|----------|
 | Personal profile | `users/<id>/personal/profile.md` | Clear request (`agency.md`) |
-| Preferences | `users/<id>/personal/preferences/` | Auto (existing) |
-| Rules | `users/<id>/personal/rules/` | Auto (existing) |
+| Preferences | `users/<id>/setup/preferences/` | Auto (existing) |
+| Rules | `users/<id>/setup/rules/` | Auto (existing) |
 | Project context | `users/<id>/projects/<name>/context.md` | Auto (existing) |
-| Workflows | project/personal `workflows/` or `types/<artifact>/workflows/` | Auto |
-| Knowledge entries | `users/<id>/knowledge-base/` | Auto (existing) |
-| Registry / types | `users/<id>/registry.yaml`, `users/<id>/types/` | New registry entry = clear request; patch existing = auto |
-| Connectors | `users/<id>/connectors/` (optional) | Auto |
+| Workflows | `users/<id>/setup/workflows/` or `setup/types/<artifact>/workflows/` | Auto |
+| Skills | `users/<id>/setup/skills/` or `setup/types/<type>/skills/` | Auto (patch existing; a new skill is an L3 instance) |
+| Knowledge entries | `users/<id>/items/knowledge/` | Auto (existing) |
+| Registry / types | `users/<id>/setup/registry.yaml`, `users/<id>/setup/types/` | New registry entry = clear request; patch existing = auto |
+| Connectors | `users/<id>/setup/connectors/` (optional) | Auto |
+
+A project's preferences, rules and workflows sit in the same homes as the personal ones and name the project with `in` (`storage_rules.md`).
 
 Agents update existing principal targets directly and log changes in `trace.md`.
+
+### Skills
+
+A correction the principal repeats about *how* work is done is a skill signal. Patch the skill that covers that work directly and log it in `trace.md`, or propose a new skill in `setup/skills/` (with `in` for a project's). Record whose correction it was in the skill's `learned_from`. A skill with `requires_approval: true` embodies the principal's own voice: Jah's changes to it are suggestions. After adding, renaming or retiring a skill, run `validate-skills` and `export-skills` (`setup/types/skill/README.md`).
 
 ## Session patch.md
 

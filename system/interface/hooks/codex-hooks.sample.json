@@ -1,0 +1,38 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "system/interface/.venv/bin/python system/interface/hooks/prompt_context.py --host codex",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "system/interface/.venv/bin/python system/interface/hooks/prompt_context.py --host codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^apply_patch$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "system/interface/.venv/bin/python system/interface/hooks/post_tool_use.py --host codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

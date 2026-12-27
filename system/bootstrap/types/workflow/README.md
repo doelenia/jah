@@ -2,46 +2,51 @@
 
 Callable repeatable procedure — like a function with preconditions, body, and postconditions.
 
-Each **leaf folder** is one `type: workflow` instance. The **`workflows/` folder** is a **`type.directory` container** with `content_type: workflow`. Read `workflows/instance.yaml` before creating or invoking a workflow.
+Each **leaf folder** is one `type: workflow` instance. Workflows live in **`setup/workflows/`**, the home of `workflow`: a `type.directory` with `content_type: workflow`. Read `setup/workflows/instance.yaml` before creating or invoking a workflow.
 
-**Agents:** read `workflows/instance.yaml`, then this file. Container scaffold: `users/<principal>/types/directory/scaffold/workflow-container.yaml`.
+**Agents:** read `setup/workflows/instance.yaml`, then this file. The placement rule: `system/agent/storage_rules.md`.
 
 ## Types vs memory
 
 | Layer | Location | Role |
 |-------|----------|------|
-| **Type** | `users/<principal>/types/workflow/` | Schema, agent protocol, templates |
-| **Type scaffold** | `users/<principal>/types/<artifact_type>/workflows/<name>/` | Default signature + markdown templates (not invoked directly) |
-| **Memory** | `users/<principal>/projects/<p>/workflows/<name>/` or `users/<principal>/personal/workflows/<name>/` | Living callable instances |
+| **Type** | `setup/types/workflow/` | Schema, agent protocol, templates |
+| **Type scaffold** | `setup/types/<artifact_type>/workflows/<name>/` | Default signature + markdown templates (not invoked directly) |
+| **Setup** | `setup/workflows/<name>/` | Living callable instances; `in` says which project's sessions they serve |
 
-Types hold contracts and scaffolds. Memory holds what you actually invoke.
+Types hold contracts and scaffolds. `setup/workflows/` holds what you actually invoke.
 
 ## Structure
 
 ```
-users/<principal>/projects/<project>/workflows/
+users/<principal>/setup/workflows/
   instance.yaml              # type: directory, content_type: workflow
   index.md                   # catalog — required
   <name>/
-    instance.yaml            # type: workflow (leaf)
+    instance.yaml            # type: workflow (leaf) — in: [project.<name>], or no in for personal
     requirements.md          # preconditions
     workflow.md              # procedure body
     evaluation.md            # postconditions
     examples.md
     common_failures.md       # optional
-
-users/<principal>/personal/workflows/   # cross-project workflows (optional)
-  instance.yaml
-  index.md
-  <name>/
-    ...
 ```
+
+## Which sessions a workflow serves
+
+| `in` | Serves |
+|------|--------|
+| none, or `[personal.main]` | every session, unless `applies_to` narrows it |
+| `[project.<name>]` | that project's sessions only; nested projects do not inherit it |
+
+A project's workflows are listed in its `items.yaml`; `list-items <project> --type workflow` gives them live. A project does not hold a `workflows/` folder.
 
 ## Scope
 
+`scope` is the workflow's kind, not its place: where it applies is `in`.
+
 | scope | Meaning | Example |
 |-------|---------|---------|
-| `personal` | Cross-project utility | `users/<principal>/personal/workflows/literature-review/` |
+| `personal` | Cross-project utility | `setup/workflows/literature-review/` (no `in`) |
 | `type` | Operates on instances of an artifact type | Draft a `type.blog_post` |
 | `project` | Project-specific procedure | `workflow.us_taxes.tax_filing` |
 
@@ -50,23 +55,22 @@ users/<principal>/personal/workflows/   # cross-project workflows (optional)
 Sessions are call sites. Set in session `instance.yaml`:
 
 - `workflow_id` — explicit call (strongest), e.g. `workflow.us_taxes.tax_filing`
-- `workflow` — path relative to project, or `auto` for compile-time resolution
+- `workflow` — a workflow folder, or `auto` for compile-time resolution
 - `target_type` — hint for auto mode, e.g. `type.blog_post`
 
 `compile_context.py` resolves workflows at compile time — only invoked workflows load full bodies.
 
 ## Agent protocol
 
-1. Read `workflows/instance.yaml` (type.directory), `users/<principal>/types/workflow/type.yaml`, and this README.
+1. Read `setup/workflows/instance.yaml` (type.directory), `setup/types/workflow/type.yaml`, and this README.
 2. Read the workflow folder's `instance.yaml` for `id`, `scope`, `dependencies`.
 3. Each document field (`requirements`, `workflow`, …) is `type.document` — see `types/document/README.md`.
 4. When creating a new workflow:
-   - Create folder under `workflows/<name>/`.
-   - Add `instance.yaml` with `type: workflow`, `scope`, `status: active`.
+   - Create folder under `setup/workflows/<name>/` (on a name already taken, prefix the project's slug: `ausna.blog/`).
+   - Add `instance.yaml` with `type: workflow`, `scope`, `status: active`, and `in` naming the project it serves (none for a personal one).
    - Create the four core markdown files.
-   - Add entry to `workflows/index.md`.
-   - Register in parent `instance.yaml` `fields.workflows` list.
-5. To scaffold from a type default: copy from `users/<principal>/types/<artifact_type>/workflows/<name>/` into project memory, then customize.
+   - Add entry to `setup/workflows/index.md`, in the section of the workflow's context.
+5. To scaffold from a type default: copy from `setup/types/<artifact_type>/workflows/<name>/` into `setup/workflows/<name>/`, set `in`, then customize.
 
 ## Type scaffolds
 
@@ -80,7 +84,7 @@ types/blog_post/workflows/draft/
   evaluation.template.md
 ```
 
-Instantiate into `users/<principal>/projects/<p>/workflows/draft/` on first use. Project instances override type scaffolds.
+Instantiate into `setup/workflows/draft/` (with `in` for the project) on first use. Instances override type scaffolds.
 
 ## Instance examples
 
@@ -90,10 +94,10 @@ id: workflow.us_taxes.tax_filing
 type: workflow
 name: Tax Filing
 scope: project
-project: project.us_taxes
+in: [project.us_taxes]
 status: active
 dependencies:
-  - users/<principal>/personal/profile.md
+  - personal/profile.md
 
 ---
 # Type-scoped (when artifact type exists)
@@ -104,6 +108,6 @@ scope: type
 operates_on: type.blog_post
 status: active
 dependencies:
-  - users/<principal>/personal/preferences/writing/general.md
-  - users/<principal>/personal/rules/writing/
+  - setup/preferences/writing/general.md
+  - setup/rules/writing/
 ```

@@ -1,6 +1,6 @@
 # Context Type
 
-Stable project or scope background. One per project at `context.md`.
+Stable project background. One per project at `projects/<project>/context.md`.
 
 **Agents:** read this file before reading or editing project context.
 
@@ -9,6 +9,8 @@ Stable project or scope background. One per project at `context.md`.
 ```
 users/<principal>/projects/<project>/context.md
 ```
+
+A project is a context (`role: context`); its `context.md` is one of its own single fields, so it lives inside the project.
 
 Declared in the project `instance.yaml`:
 
@@ -22,7 +24,7 @@ fields:
 
 ## Agent protocol
 
-1. Read `users/<principal>/types/project/README.md` and `types/context/type.yaml`.
+1. Read `setup/types/project/README.md` and `types/context/type.yaml`.
 2. Read the project `instance.yaml` to confirm the context field id and path.
 3. Edit `context.md` only with user approval (L3–L4); propose changes in session `patch.md`.
 4. Cite `context.md` in session artifacts when it informed output.

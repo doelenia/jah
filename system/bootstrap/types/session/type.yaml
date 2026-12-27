@@ -6,11 +6,10 @@ fields:
     type: scalar
     cardinality: one
     description: "One-line session objective."
-  main_instance:
-    type: type.project
-    cardinality: one
-    storage: instance_ref
-    description: "Parent project path (e.g. users/<principal>/projects/jah)."
+  in:
+    type: scalar
+    cardinality: many
+    description: "Exactly one context id: the context the session was born in, e.g. [project.jah]. Replaces main_instance."
   status:
     type: scalar
     cardinality: one
@@ -30,11 +29,26 @@ fields:
     cardinality: one
     optional: true
     description: "Hint for auto resolution, e.g. type.blog_post."
+  target:
+    type: scalar
+    cardinality: one
+    optional: true
+    description: "Address of the instance or block the session was started on, e.g. page.issue-0-thoughts#^k3f9. Set by a workflow button in an interface; target_type stays the resolution hint."
+  host_thread:
+    type: scalar
+    cardinality: one
+    optional: true
+    description: "The chat host's thread or session id for this session (a Codex thread id, a Claude Code session id), kept so the session can be resumed on that host."
   task_id:
     type: scalar
     cardinality: one
     optional: true
     description: "Linked task id, e.g. task.jah.my_task. Also resolved from task.session field."
+  skills:
+    type: scalar
+    cardinality: many
+    optional: true
+    description: "Skill ids named for this session, e.g. [skill.native-chinese-writing]. Each loads in full under Resolved Skills."
   input:
     type: type.session_artifact
     cardinality: one
@@ -43,6 +57,7 @@ fields:
     type: type.session_artifact
     cardinality: one
     storage: compiled_context.md
+    sensitivity: high
   output:
     type: type.session_artifact
     cardinality: one

@@ -22,6 +22,8 @@ users/<id>/projects/
 
 Read `instance.yaml` before treating any child of `projects/` as a project. The archive folder is `type: directory` with `kind: project_archive`. Do not invent `type.archive`.
 
+An archived project is still a **context**: its id does not change, and items linked to it (`in: [project.<name>]`) stay in their homes under `items/` and `setup/`. Only the project folder moves, with what it declares (`context.md`, `items.yaml`, designed parts).
+
 ## How Jah tells archive from a project
 
 | Check | Archive container | Archived project | Active project |
@@ -42,7 +44,7 @@ fields:
     storage: archive/
 ```
 
-Engines resolve projects only when `type` is `project`. `new-session users/<id>/projects/archive` fails — that path is the container, not a project.
+Engines resolve projects only when `type` is `project`. `new-session users/<id>/projects/archive "Goal"` fails — that path is the container, not a project.
 
 ## Instance metadata (archived project)
 
@@ -67,7 +69,9 @@ Archive:
 2. Scaffold `projects/archive/` with `kind: project_archive`; register `fields.archive` on `projects/instance.yaml`.
 3. Move `projects/<name>/` → `projects/archive/<name>/`.
 4. Set `status: archived`, `archived_at`, `archived_from`.
-5. Rewrite session `main_instance` paths inside the moved project.
+5. Rebuild the project's `items.yaml`. Nothing in its sessions is rewritten: they live in `items/sessions/`, and their `in` names the project's id, which does not change.
+
+Before 1.0.0 (the old layout), sessions lived inside the project, and archive rewrote their `main_instance` paths; the engine still does this on a Jah not yet migrated.
 
 Unarchive reverses the move to `projects/<name>/`.
 
@@ -75,7 +79,7 @@ Unarchive reverses the move to `projects/<name>/`.
 
 1. **List active projects** by reading each `projects/<name>/instance.yaml` and keeping `type: project` only. Skip `kind: project_archive`.
 2. **New sessions** on an archived project fail unless `--force`. Prefer `unarchive-project` if work is resuming.
-3. **Compile** still works on sessions that already exist under an archived project.
+3. **Compile** still works on sessions linked to an archived project (`in` names it). `list-items <project>` lists them.
 4. **Do not delete** on archive. The folder is the record.
 5. After archive, cite `users/<id>/projects/archive/<name>/`.
 
@@ -85,7 +89,7 @@ Archiving is **L3** (move an existing project). Creating `projects/archive/` is 
 
 ## Related
 
-- `types/project/README.md` — project protocol
-- `types/directory/README.md` — `kind: project_archive`
+- `setup/types/project/README.md` — project protocol
+- `setup/types/directory/README.md` — `kind: project_archive`
 - `principal_model.md` — principal layout
-- `storage_rules.md` — session paths after a move
+- `storage_rules.md` — the placement rule; why items do not move with their project

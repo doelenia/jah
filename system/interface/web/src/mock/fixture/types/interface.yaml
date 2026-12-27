@@ -1,0 +1,43 @@
+id: type.interface
+extends: type.base
+description: >
+  How the principal sees and works with instances of a type, or a standalone view
+  that carries its own data. An interface attaches to the types it shows with
+  `shows`, the way a workflow attaches with `operates_on`. The declaration is the
+  principal's; the renderer that draws it is system code in system/interface/.
+  Full protocol: users/test/types/interface/README.md
+fields:
+  shows:
+    type: scalar
+    cardinality: many
+    optional: true
+    description: >
+      Type ids this interface shows, e.g. type.page. Subtypes match through extends.
+      Omit for a standalone interface that shows its own fields (e.g. a search-interface).
+  renderer:
+    type: scalar
+    cardinality: one
+    description: >
+      A built-in renderer in system/interface/web/src/renderers/ (writer, reader, collection,
+      session, fields), or a path to the interface's own code. A subtype may declare a
+      top-level `renderer:` key as the default for its instances and mark this field optional.
+  options:
+    type: scalar
+    cardinality: one
+    optional: true
+    description: "Renderer settings, e.g. {layout: board, group_by: status} for a collection."
+  default:
+    type: scalar
+    cardinality: one
+    optional: true
+    description: "true to win over other interfaces that show the same type in the same scope."
+  status:
+    type: scalar
+    cardinality: one
+    allowed_values: [active, draft, deprecated]
+    description: "Only active interfaces are resolved, as with workflows."
+agent_protocol:
+  - "Read this type's README before creating, changing or resolving an interface."
+  - "Interfaces live in setup/interfaces/ (no in: everywhere; in: [project.x]: that project), in a type package's interfaces/ (the type's default), or standalone inside the designed part that declares them."
+  - "To open an instance of type T: collect active interfaces whose shows names T or an ancestor; the most specific type wins, then the nearest scope (the instance's project, personal, type package), then default: true."
+  - "Never put protocol logic in an interface or a renderer; call the engines (system/interface/README.md)."

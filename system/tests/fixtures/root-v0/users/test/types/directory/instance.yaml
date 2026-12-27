@@ -1,0 +1,15 @@
+id: type_package.directory
+type: type_package
+name: Directory
+description: >
+  Type package for directory: schema, protocol and default interfaces.
+fields:
+  type_schema:
+    storage: type.yaml
+  readme:
+    storage: README.md
+  interfaces:
+    id: directory.interfaces.directory
+    type: directory
+    content_type: interface
+    storage: interfaces/

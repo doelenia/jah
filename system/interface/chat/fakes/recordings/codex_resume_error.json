@@ -1,0 +1,144 @@
+{
+ "note": "Resume a stored thread (thread/resume), then a turn that fails: a retried error is not shown, the final error is shown once, and the turn ends failed.",
+ "steps": [
+  {
+   "client": {
+    "method": "initialize",
+    "id": "$any",
+    "params": {
+     "clientInfo": {
+      "name": "jah"
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "userAgent": "codex_cli_rs/0.0.0 (fake)",
+     "codexHome": "/home/me/.codex",
+     "platformFamily": "unix",
+     "platformOs": "macos"
+    }
+   }
+  },
+  {
+   "client": {
+    "method": "initialized"
+   }
+  },
+  {
+   "client": {
+    "method": "thread/resume",
+    "id": "$any",
+    "params": {
+     "threadId": "thr_old",
+     "excludeTurns": true
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "thread": {
+      "id": "thr_old",
+      "name": "Bug bash notes",
+      "ephemeral": false
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "method": "turn/start",
+    "id": "$any",
+    "params": {
+     "threadId": "thr_old",
+     "input": [
+      {
+       "type": "text",
+       "text": "Continue the review."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "turn": {
+      "id": "turn_9",
+      "status": "inProgress",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "turn/started",
+    "params": {
+     "threadId": "thr_old",
+     "turn": {
+      "id": "turn_9",
+      "status": "inProgress",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "error",
+    "params": {
+     "error": {
+      "message": "Reconnecting...",
+      "codexErrorInfo": null,
+      "additionalDetails": null
+     },
+     "willRetry": true,
+     "threadId": "thr_old",
+     "turnId": "turn_9"
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "error",
+    "params": {
+     "error": {
+      "message": "You've hit your usage limit.",
+      "codexErrorInfo": "usageLimitExceeded",
+      "additionalDetails": null
+     },
+     "willRetry": false,
+     "threadId": "thr_old",
+     "turnId": "turn_9"
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "turn/completed",
+    "params": {
+     "threadId": "thr_old",
+     "turn": {
+      "id": "turn_9",
+      "status": "failed",
+      "items": [],
+      "error": {
+       "message": "You've hit your usage limit.",
+       "codexErrorInfo": "usageLimitExceeded",
+       "additionalDetails": null
+      }
+     }
+    }
+   }
+  }
+ ]
+}

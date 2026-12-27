@@ -1,0 +1,35 @@
+id: session.club.2026-12-20-001
+type: session
+name: Session 2026-12-20-001
+status: completed
+in: [project.club]
+goal: "Plan the club's first meeting"
+created_at: "2026-12-20T14:00:00+00:00"
+fields:
+  input:
+    type: session_artifact
+    storage: input.md
+  compiled_context:
+    type: session_artifact
+    storage: compiled_context.md
+  output:
+    type: session_artifact
+    storage: output.md
+  evaluation:
+    type: session_artifact
+    storage: evaluation.md
+  trace:
+    type: session_artifact
+    storage: trace.md
+  patch:
+    type: session_artifact
+    storage: patch.md
+allowed_write:
+  - this session folder
+  - existing principal instances and types
+requires_approval:
+  - modify personal profile
+  - register new types in registry
+  - modify system/
+  - use external services
+  - publish or send anything externally

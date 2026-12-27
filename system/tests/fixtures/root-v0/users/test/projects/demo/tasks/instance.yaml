@@ -1,0 +1,10 @@
+id: directory.tasks.demo
+type: directory
+name: Demo Tasks
+description: "Planned work for the demo project."
+role: container
+content_type: task
+catalog: index.md
+instances: "<name>/instance.yaml"
+protocol: users/test/types/task/README.md
+requires_approval: true

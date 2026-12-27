@@ -6,5 +6,4 @@ role: container
 content_type: workflow
 catalog: index.md
 instances: "<name>/instance.yaml"
-protocol: users/<principal>/types/workflow/README.md
 requires_approval: true

@@ -1,0 +1,12 @@
+/* The mock's strip at the foot of the navigator (npm run dev only). */
+
+.dev-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  margin-top: 12px;
+  padding: 8px 0 0 8px;
+  border-top: 1px solid var(--rule);
+  color: var(--t3);
+}

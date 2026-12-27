@@ -1,0 +1,9 @@
+id: directory.knowledge.items
+type: directory
+name: Knowledge
+description: "Curated knowledge: audited entries under entries/, listed in index.yaml and placed on the topics of topics.yaml. See system/agent/knowledge_base.md."
+role: container
+content_type: knowledge
+catalog: index.yaml
+instances: "entries/<domain>/<slug>.yaml"
+requires_approval: true

@@ -11,7 +11,7 @@ Jah has no independent ethic. It is an extension of the principal's will: the pr
 | Layer | Role | Git |
 |-------|------|-----|
 | `system/` | Universal protocol — declared layers in `system/instance.yaml` | Tracked on GitHub |
-| `users/<id>/` | Principal local world — registry, types, instances, connectors | Local only |
+| `users/<id>/` | Principal local world — contexts (`personal/`, `projects/`), `items/`, `setup/` (`principal_model.md`) | Local only |
 
 Customization stays private. The protocol stays portable via GitHub.
 
@@ -29,14 +29,16 @@ Customization stays private. The protocol stays portable via GitHub.
 
 **Spec ↔ engine pairing:** each agent doc pairs with an engine folder (e.g. `agent/knowledge_base.md` ↔ `engines/knowledge/`). Run engines via `python3 system/engines/cli.py <command>`.
 
-**Principal connectors:** `users/<id>/connectors/` is optional — external services, devices, MCP configs, and personal automations only. Jah protocol code never copies there.
+**Principal connectors:** `users/<id>/setup/connectors/` is optional — external services, devices, MCP configs, and personal automations only. Jah protocol code never copies there.
 
 ## Core concepts
 
-- **Registry** — authoritative type index per principal (`registry.yaml`).
+- **Registry** — authoritative type index per principal (`setup/registry.yaml`).
 - **Types** — growable schemas and agent protocols; even starter types are user-editable after bootstrap.
-- **Instances** — living data (personal, projects, workflows, sessions) under the principal.
-- **Connectors** — optional principal-specific wiring under `users/<id>/connectors/` — canonical docs for external access (MCP per agent, or native CLI). See `connectors.md`.
+- **Instances** — living data under the principal, sorted by role: **contexts** (personal, projects), **items** (sessions, tasks, pages, sources, issues, knowledge, activity) and **setup** (types, interfaces, workflows, skills, rules, preferences, connectors).
+- **Placement** — something declared by an instance lives inside that instance; everything else lives in its type's home and is linked with `in`; a context declares no items (`storage_rules.md`). Each context's generated `items.yaml` lists what is linked to it.
+- **Connectors** — optional principal-specific wiring under `users/<id>/setup/connectors/` — canonical docs for external access (MCP per agent, or native CLI). See `connectors.md`.
+- **Skills** — transferable ways of doing a kind of work well, stored as Agent Skills folders in `setup/skills/` so any person or agent host can pick them up. Only `instance.yaml` holds what is private; the rest of the folder travels.
 - **Sessions** — isolated workspaces for one task.
 - **Context compilation** — loads goal-matched dependencies before work so improvements propagate automatically.
 - **Discovery protocol** — active search, discovery log, reference checklist (`discovery_protocol.md`).
@@ -51,7 +53,7 @@ Bootstrap provides starter types; the principal owns them after init. Users may 
 
 ## Open structure
 
-Folder meaning is **declared**, not inferred. See `open_structure.md` (same rule applies to `system/instance.yaml` and principal `instance.yaml` files).
+Folder meaning is **declared**, not inferred. See `open_structure.md` (same rule applies to `system/instance.yaml` and principal `instance.yaml` files). Engines find every file through declarations (`system/engines/layout.py`), never through fixed folder names.
 
 - **`open_fields`** defaults true on `type.base` — instances grow by adding fields.
 - **Type `fields`** on containers = minimal baseline; instances must scaffold from it.
@@ -72,4 +74,6 @@ Each AI tool (Cursor, Claude Code, etc.) may create root config (`.cursor/`, `.c
 
 Stable workflow improvement through dependency-aware context compilation. Sessions invoke workflows by `workflow_id` or auto-resolution; only resolved workflow bodies load at compile time.
 
-**Workflows as functions:** workflow instances live anywhere a container declares them (personal, project, or under `types/<artifact>/workflows/`). Resolution is by `workflow_id` and registry, not fixed paths.
+**Workflows as functions:** workflow instances live in their home, `setup/workflows/`, linked to a project with `in` (none means everywhere); type packages carry outlines under `setup/types/<artifact>/workflows/`. Resolution is by `workflow_id`, the registry and `in`, not fixed paths.
+
+**Skills as transferable ways:** a workflow names the skills it uses, and compile loads their `SKILL.md` in full; other skills in scope are listed so an agent can load one when the work calls for it. Capture turns repeated corrections about how work is done into skill patches, so the way improves in every later session. `export-skills` links active skills for Claude Code and Codex, and `check.md` tests whether a piece of work was done that way.

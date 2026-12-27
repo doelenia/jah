@@ -1,0 +1,12 @@
+id: task.demo.walk_demo
+type: task
+name: Walk the demo
+status: in_progress
+scope: project
+project: project.demo
+priority: high
+session: session.2026-12-22-001
+fields:
+  description:
+    type: document
+    storage: description.md

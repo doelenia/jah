@@ -1,0 +1,43 @@
+id: items.test
+type: items
+name: Items
+description: "Everything that piles up as you work, one folder per item type: each folder is that type's home. An item belongs to its contexts through `in` (no `in` means personal)."
+fields:
+  sessions:
+    id: directory.sessions.items
+    type: directory
+    content_type: session
+    storage: sessions/
+  tasks:
+    id: directory.tasks.items
+    type: directory
+    content_type: task
+    storage: tasks/
+    catalog: index.md
+  pages:
+    id: directory.pages.items
+    type: directory
+    content_type: page
+    storage: pages/
+  sources:
+    id: directory.sources.items
+    type: directory
+    content_type: source
+    storage: sources/
+    catalog: index.md
+  issues:
+    id: directory.issues.items
+    type: directory
+    content_type: issue
+    storage: issues/
+  knowledge:
+    id: directory.knowledge.items
+    type: directory
+    content_type: knowledge
+    storage: knowledge/
+    catalog: index.yaml
+  activity:
+    id: directory.activity.items
+    type: directory
+    content_type: act
+    storage: activity/

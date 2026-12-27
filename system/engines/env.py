@@ -3,16 +3,56 @@
 
 from __future__ import annotations
 
+import hashlib
+import os
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import yaml
 
+# libyaml's safe loader when PyYAML has it; the same documents, about four times faster.
+_SafeLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def _yaml_text(text: str) -> Any:
+    return yaml.load(text, Loader=_SafeLoader)  # a safe loader: plain data only
+
 
 def repo_root() -> Path:
-    """Jah root (directory that contains jah.yaml). Derived from this file, not cwd or /Users/…."""
+    """Jah root (directory that contains jah.yaml).
+
+    `JAH_ROOT`, when set, names the data root (resolved, since callers use
+    `relative_to(repo_root())` on resolved paths). Code still loads from this
+    checkout. Otherwise derived from this file, not cwd or /Users/….
+    """
+    override = os.environ.get("JAH_ROOT")
+    if override:
+        return Path(override).expanduser().resolve()
     return Path(__file__).resolve().parents[2]
+
+
+def now() -> datetime:
+    """The current time, aware of its offset.
+
+    `JAH_NOW` (ISO 8601), when set, is returned instead of the clock, so tests
+    and fixtures can say what "today" is. A value without an offset is read as
+    local time.
+    """
+    raw = os.environ.get("JAH_NOW")
+    if not raw:
+        return datetime.now().astimezone()
+    text = raw.strip()
+    if text.endswith(("Z", "z")):
+        text = text[:-1] + "+00:00"
+    try:
+        value = datetime.fromisoformat(text)
+    except ValueError as exc:
+        raise ValueError(f"JAH_NOW is not an ISO 8601 time: {raw!r}") from exc
+    if value.tzinfo is None:
+        value = value.astimezone()
+    return value
 
 
 def agent_dir() -> Path:
@@ -27,7 +67,7 @@ def load_jah_config() -> dict[str, Any]:
     path = jah_config_path()
     if not path.is_file():
         _fail_uninitialized()
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = _yaml_text(path.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
 
 
@@ -49,7 +89,10 @@ def principal_root(principal: str | None = None) -> Path:
 
 
 def registry_path(principal: str | None = None) -> Path:
-    return principal_root(principal) / "registry.yaml"
+    """The principal's registry, found through declarations (`layout.registry_file`)."""
+    import layout
+
+    return layout.registry_file(principal=principal)
 
 
 def load_registry(principal: str | None = None) -> dict[str, Any]:
@@ -57,7 +100,7 @@ def load_registry(principal: str | None = None) -> dict[str, Any]:
     if not path.is_file():
         print(f"Error: registry not found: {path}", file=sys.stderr)
         sys.exit(1)
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    data = _yaml_text(path.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
 
 
@@ -76,6 +119,9 @@ def resolve_type_key(type_name: str, registry: dict[str, Any] | None = None) -> 
 
 
 def type_dir(type_name: str, principal: str | None = None) -> Path | None:
+    """A registered type's package folder: its registry `path`, read from the registry file's folder."""
+    import layout
+
     reg = load_registry(principal)
     key = resolve_type_key(type_name, reg)
     types = reg.get("types") or {}
@@ -85,7 +131,7 @@ def type_dir(type_name: str, principal: str | None = None) -> Path | None:
     rel = entry.get("path")
     if not rel:
         return None
-    return principal_root(principal) / str(rel)
+    return layout.registry_file(principal=principal).parent / str(rel)
 
 
 def extends_chain(type_name: str, principal: str | None = None) -> list[str]:
@@ -134,7 +180,7 @@ def _load_instance_yaml(path: Path) -> dict[str, Any]:
     instance = path / "instance.yaml" if path.is_dir() else path
     if not instance.is_file():
         return {}
-    data = yaml.safe_load(instance.read_text(encoding="utf-8"))
+    data = _yaml_text(instance.read_text(encoding="utf-8"))
     return data if isinstance(data, dict) else {}
 
 
@@ -149,14 +195,28 @@ def is_project_archive_container(path: Path) -> bool:
 
 
 def project_archive_path(principal: str | None = None) -> Path:
-    """Declared archive container under projects/ (kind: project_archive)."""
-    projects = principal_root(principal) / "projects"
-    meta = _load_instance_yaml(projects)
-    fields = meta.get("fields") if isinstance(meta.get("fields"), dict) else {}
-    spec = fields.get("archive") if isinstance(fields, dict) else {}
+    """Declared archive container of the principal's projects directory (kind: project_archive).
+
+    The projects directory is the principal's `projects` field; its archive is
+    the field whose `kind` is `project_archive` (else the field `archive`),
+    `archive/` when neither is declared.
+    """
+    import layout
+
+    proot = principal_root(principal)
+    projects = layout.field_path(proot, "projects") or proot / "projects"
+    fields = _load_instance_yaml(projects).get("fields")
+    fields = fields if isinstance(fields, dict) else {}
     storage = "archive/"
-    if isinstance(spec, dict) and spec.get("storage"):
-        storage = str(spec["storage"])
+    chosen = None
+    for spec in fields.values():
+        if isinstance(spec, dict) and str(spec.get("kind") or "") == "project_archive" and spec.get("storage"):
+            chosen = spec
+            break
+    if chosen is None and isinstance(fields.get("archive"), dict) and fields["archive"].get("storage"):
+        chosen = fields["archive"]
+    if chosen is not None:
+        storage = str(chosen["storage"])
     return (projects / storage.rstrip("/")).resolve()
 
 
@@ -180,7 +240,12 @@ def find_project_path(
 
     Only returns folders whose instance.yaml type is project — never the
     project-archive container (type: directory, kind: project_archive).
+    Names and ids resolve through the declared contexts (`layout.contexts`),
+    at any depth, active before archived, accepting today's variants
+    (`-`/`_`, the `project.` prefix).
     """
+    import layout
+
     raw = name_or_path.strip().replace("\\", "/").rstrip("/")
     if not raw:
         return None
@@ -195,18 +260,19 @@ def find_project_path(
             return None
         return resolved
 
-    proot = principal_root(principal)
-    projects = proot / "projects"
-    archive_dir = project_archive_path(principal)
+    projects = [
+        (cid, path) for cid, path in layout.contexts()
+        if is_project_instance(path)
+    ]
+    active = [(cid, path) for cid, path in projects if not is_archived_project(path)]
+    archived = [(cid, path) for cid, path in projects if is_archived_project(path)]
+    groups = [active, archived] if include_archived else [active]
     name = Path(raw).name
     for folder in project_name_candidates(name):
-        candidate = projects / folder
-        if is_project_instance(candidate) and not is_archived_project(candidate):
-            return candidate.resolve()
-        if include_archived:
-            archived = archive_dir / folder
-            if is_project_instance(archived):
-                return archived.resolve()
+        for group in groups:
+            for cid, path in group:
+                if path.name == folder or cid == f"project.{folder}":
+                    return path.resolve()
     return None
 
 
@@ -221,6 +287,21 @@ def is_archived_project(project_path: Path) -> bool:
     except ValueError:
         return False
     return True
+
+
+def machine_dir(principal: str | None = None) -> Path:
+    """This machine's state folder for this Jah and principal, outside the repo (and iCloud).
+
+    `$JAH_STATE/<principal>-<hash>/` when `JAH_STATE` is set, else
+    `~/.jah/<principal>-<hash>/`, where `<hash>` is the first 8 hex digits of
+    the SHA-256 of the resolved Jah root, so a fixture copy or a clone never
+    shares the real daemon's folder. The folder is not created here.
+    """
+    pid = principal or active_principal()
+    digest = hashlib.sha256(str(repo_root().resolve()).encode("utf-8")).hexdigest()[:8]
+    base = os.environ.get("JAH_STATE")
+    parent = Path(base).expanduser() if base else Path.home() / ".jah"
+    return parent / f"{pid}-{digest}"
 
 
 def _fail_uninitialized() -> None:

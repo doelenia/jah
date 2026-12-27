@@ -1,0 +1,15 @@
+id: knowledge.demo-steps-from-outlines
+topic: general.uncategorized
+status: active
+maturity: tentative
+audit: unaudited
+provenance: session
+summary: "Made up for the fixture: a demo goes better when each step comes from a line of the page's outline."
+grounded_in:
+  - users/test/items/sessions/demo.2026-12-22-001/output.md
+applies_to:
+  - project.demo
+related_topics: []
+related_entries: []
+created: 2026-12-22
+updated: 2026-12-22

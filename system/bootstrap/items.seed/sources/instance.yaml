@@ -1,0 +1,9 @@
+id: directory.sources.items
+type: directory
+name: Sources
+description: "Reusable references (files and links), each with an entry in index.md. Files go under files/<context-slug>/. A source names its contexts in `in`."
+role: container
+content_type: source
+catalog: index.md
+binaries: files/
+requires_approval: true

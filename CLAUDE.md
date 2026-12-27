@@ -13,13 +13,15 @@ Local-first personal OS. The principal's intention outranks task files, rules, a
 
 ## Work
 
-- Principal: `jah.yaml` → `users/<active_principal>/`
+- **First, before anything else:** the interface is on. `python3 system/engines/cli.py check-interface` starts it when it is off (the chat hooks do this by themselves where they are installed, and say so). If it stays off, tell the principal why and go on.
+- Principal: `jah.yaml` → `users/<active_principal>/` (contexts `personal/`, `projects/`; `items/`; `setup/` — `system/agent/storage_rules.md`)
 - Session: `new-session` → `compile-context` → follow Agency, then the Operation Checklist, in `compiled_context.md`
 - Orient → Plan (`trace.md`) → Act → Capture
+- Read `jah_activity` for what the principal is looking at and did last; suggest a change to their pages with `jah_act`.
 - `resolve-rules` prints the same Agency bullets above matched rules. Those rules are evidence.
 
 ```bash
 python3 system/engines/cli.py resolve-rules <session-path> --trigger pre_write --target <path>
 ```
 
-Standing contracts: a clear request that names the action is the approval. L2 session folder. L3 existing principal instances and types. L4 profile and new registry. L5 `system/` via pull request. Do not modify `system/` or profile unless the current request names that action.
+Standing contracts: a clear request that names the action is the approval. L2 session folder. L3 existing principal instances and types. L4 profile (`personal/profile.md`) and new registry entry (`setup/registry.yaml`). L5 `system/` via pull request. Do not modify `system/` or profile unless the current request names that action.

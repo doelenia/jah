@@ -1,0 +1,17 @@
+views:
+  mac:
+    main: page.issue-0-thoughts
+    side: context.demo
+    selection: "page.issue-0-thoughts#^k3f9:2-12"
+recent:
+  - context.demo
+  - page.issue-0-thoughts
+  - page.demo-notes
+  - page.now-2026-12-22
+  - session.2026-12-22-001
+pinned:
+  - page.issue-0-thoughts
+open_suggestions:
+  - "2026-12-22.8"
+seen:
+  claude-code: "2026-12-21.18"

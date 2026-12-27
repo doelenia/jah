@@ -38,6 +38,7 @@ fields:
   protocol:
     type: scalar
     cardinality: one
+    optional: true
     description: "Path to content-type README (e.g. users/<principal>/types/source/README.md)."
   kind:
     type: scalar
@@ -102,11 +103,11 @@ content_type_layouts:
       - "*.pdf"
       - "*.yaml"
   session:
-    instances: "YYYY-MM-DD-NNN/instance.yaml"
+    instances: "<slug>.<YYYY-MM-DD>-<NNN>/instance.yaml"
     allowed_at_root:
       - instance.yaml
       - README.md
-      - "YYYY-MM-DD-NNN/"
+      - "<slug>.<YYYY-MM-DD>-<NNN>/"
     forbidden_at_root:
       - "*.pdf"
       - "*.md"
@@ -134,6 +135,44 @@ content_type_layouts:
       - "*.webp"
       - "*.heic"
     forbidden_at_root:
+      - "*.yaml"
+  page:
+    instances: "<slug>.md"
+    binaries: "files/<YYYY-MM>/..."
+    naming: "kebab-case.md; Now pages YYYY-MM-DD.md"
+    allowed_at_root:
+      - instance.yaml
+      - README.md
+      - "*.md"
+      - files/
+    forbidden_at_root:
+      - "*.yaml"
+      - "*.pdf"
+      - "*.jpg"
+      - "*.jpeg"
+      - "*.png"
+      - "*.gif"
+      - "*.webp"
+      - "*.heic"
+  interface:
+    instances: "<name>/instance.yaml"
+    allowed_at_root:
+      - instance.yaml
+      - README.md
+      - "<name>/"
+    forbidden_at_root:
+      - "*.pdf"
+      - "*.md"
+      - "*.yaml"
+  skill:
+    instances: "<name>/instance.yaml"
+    allowed_at_root:
+      - instance.yaml
+      - README.md
+      - "<name>/"
+    forbidden_at_root:
+      - "*.pdf"
+      - "*.md"
       - "*.yaml"
 agent_protocol:
   - "Read instance.yaml in the directory before any write."

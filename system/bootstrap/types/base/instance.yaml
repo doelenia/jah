@@ -1,0 +1,15 @@
+id: type_package.base
+type: type_package
+name: Base
+description: >
+  Type package for base: schema, protocol and default interfaces.
+fields:
+  type_schema:
+    storage: type.yaml
+  readme:
+    storage: README.md
+  interfaces:
+    id: directory.interfaces.base
+    type: directory
+    content_type: interface
+    storage: interfaces/

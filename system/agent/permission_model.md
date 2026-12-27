@@ -27,20 +27,37 @@ New sessions set:
 
 Jah has no ethical permission class. Agent disapproval is not a reason to refuse or to pause.
 
+## Write levels by path
+
+`check-write` gives each target its level from its place, through declarations (`layout.level_for`), never from folder names alone:
+
+| Target | Level |
+|--------|-------|
+| anything under `system/` | L5 |
+| the profile (`users/<id>/personal/profile.md`) and the registry file (`users/<id>/setup/registry.yaml`) | L4 |
+| inside the current session folder (`users/<id>/items/sessions/<slug>.<YYYY-MM-DD>-<NNN>/`) | L2 |
+| anywhere else under `users/<id>/` | L3 |
+
+```bash
+python3 system/engines/cli.py check-write <session-path> --target <path>
+```
+
+`check-write` also gives the advisory "lands as a suggestion unless the principal asked for this change" for a target where `requires_approval` is true (every page; `interface.md` § Suggestion by permission).
+
 ## Principal auto-update (L3)
 
 Agents may **update existing principal instances and type definitions without asking**, including:
 
-- tasks, context, design docs, rules, preferences, sources, workflows, knowledge-base
-- patches to `users/<id>/types/<name>/type.yaml` and README
-- principal connectors under `users/<id>/connectors/` (optional)
+- tasks, context, design docs, rules, preferences, sources, workflows, knowledge entries
+- patches to `users/<id>/setup/types/<name>/type.yaml` and README
+- principal connectors under `users/<id>/setup/connectors/` (optional)
 
 Record what changed in session `trace.md` with source paths.
 
 **Standing contracts (L4).** A clear current request that names the action is the approval. Do not ask a second time. Pause only for a warning when the intention is unclear:
 
 - `users/<id>/personal/profile.md`
-- new entries in `registry.yaml` (registering a type that did not exist)
+- new entries in `setup/registry.yaml` (registering a type that did not exist)
 
 Type-system writes (L3 patches and L4 registry registration) must follow the review protocol in `type_system.md` and matching principal rules — resolve with `resolve-rules` before acting.
 

@@ -1,0 +1,44 @@
+id: setup.seed
+type: setup
+name: Setup
+description: "How Jah works for you: the type registry and type packages, and the interfaces, workflows, skills, rules and preferences you chose. A setup item with no `in` (or `in: [personal.main]`) applies everywhere unless `applies_to` narrows it; one that names a project applies to that project's sessions only."
+fields:
+  registry:
+    storage: registry.yaml
+  types:
+    id: directory.types.setup
+    type: directory
+    content_type: type_package
+    storage: types/
+  interfaces:
+    id: directory.interfaces.setup
+    type: directory
+    content_type: interface
+    storage: interfaces/
+  workflows:
+    id: directory.workflows.setup
+    type: directory
+    content_type: workflow
+    storage: workflows/
+    catalog: index.md
+  rules:
+    id: directory.rules.setup
+    type: directory
+    content_type: rule
+    storage: rules/
+  preferences:
+    id: directory.preferences.setup
+    type: directory
+    content_type: preference
+    storage: preferences/
+  skills:
+    id: directory.skills.setup
+    type: directory
+    content_type: skill
+    storage: skills/
+  connectors:
+    storage: connectors/
+  moved:
+    storage: moved.yaml
+  migrations:
+    storage: migrations/

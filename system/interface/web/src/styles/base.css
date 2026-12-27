@@ -1,0 +1,45 @@
+/* The look (interface-v3.md §7; knowledge.design-*): serif for writing, mono for
+   chrome, black content, gray chrome, a near-white warm ground, color only for
+   links, and anything styled as a control is one. */
+
+:root {
+  --ground: #f8f7f5;
+  --paper: #ffffff;
+  --ink: #1a1612;
+  --t2: #6f6a63;
+  --t3: #a39e96;
+  --rule: #e4e1dc;
+  --hover: rgba(0, 0, 0, 0.05);
+  --link: #2f5fb3;
+  --tint: #efece6;
+  --serif: 'Iowan Old Style', 'Charter', 'Palatino Linotype', Palatino, Georgia, serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+}
+
+/* What is hidden stays hidden, whatever its class displays it as. */
+[hidden] {
+  display: none !important;
+}
+
+.jah-chrome {
+  font: 11px/1.5 var(--mono);
+  color: var(--t2);
+}
+
+.jah-chrome button,
+button.jah-chrome {
+  font: inherit;
+  color: inherit;
+}
+
+.renderer-stub {
+  padding: 24px;
+  color: var(--t3);
+}

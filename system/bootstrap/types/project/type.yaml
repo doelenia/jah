@@ -1,43 +1,16 @@
 id: type.project
 extends: type.base
-description: "Container for project context, rules, workflows, sessions, and grown project-directory parts."
-role: container
+description: "A context: a place the principal works in. Declares its own context, its designed parts and the derived items.yaml; never a collection or list of an item type (those live in their home and name the project with `in`)."
+role: context
 fields:
   context:
     type: type.context
     cardinality: one
     storage: context.md
-  preferences:
-    type: type.directory
-    content_type: preference
+  items:
+    type: scalar
     cardinality: one
     optional: true
-    storage: preferences/
-  rules:
-    type: type.directory
-    content_type: rule
-    cardinality: one
-    storage: rules/
-  sources:
-    type: type.directory
-    content_type: source
-    cardinality: one
-    storage: sources/
-    catalog: index.md
-  workflows:
-    type: type.directory
-    content_type: workflow
-    cardinality: one
-    storage: workflows/
-  sessions:
-    type: type.directory
-    content_type: session
-    cardinality: one
-    storage: sessions/
-  tasks:
-    type: type.directory
-    content_type: task
-    cardinality: one
-    optional: true
-    storage: tasks/
-    catalog: index.md
+    derived: true
+    storage: items.yaml
+    description: "Generated from the `in` fields: what is linked to this context. Jah rebuilds it (rebuild-links); never edit by hand, and no engine reads it as truth."

@@ -1,0 +1,8 @@
+id: directory.skills.setup
+type: directory
+name: Skills
+description: "Transferable ways of doing a kind of work well, one Agent Skills folder each (SKILL.md, check.md and Jah's instance.yaml). One with no `in` applies everywhere unless `applies_to` narrows it; one that names a project applies to that project's sessions only."
+role: container
+content_type: skill
+instances: "<name>/instance.yaml"
+requires_approval: true

@@ -1,0 +1,707 @@
+/* The shell (interface-v3.md §7; knowledge.design-*): mono 11px gray chrome,
+   serif writing, a near-white warm ground, controls that are ghosts until
+   hovered, and nothing styled as a control that is not one. */
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body:has(.jah-shell) {
+  overflow: hidden;
+}
+
+.jah-shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  height: 100vh;
+  background: var(--ground);
+}
+
+.jah-shell.has-side {
+  grid-template-columns: 232px minmax(0, 1fr) clamp(300px, 28vw, 420px);
+}
+
+/* Buttons: UI-scale objects (knowledge.design-tactile-affordance). */
+
+.btn {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 4px;
+  font: 11px/1.4 var(--mono);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn-main {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  color: var(--t2);
+}
+
+.btn-main:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.03);
+  border-color: rgba(0, 0, 0, 0.24);
+}
+
+.btn-sub,
+.btn-icon {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--t3);
+}
+
+.btn-sub:hover:not(:disabled),
+.btn-icon:hover {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.12);
+  color: var(--t2);
+}
+
+.btn-icon {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 4px;
+  font: 14px/1 var(--mono);
+  cursor: pointer;
+}
+
+/* The navigator, and under it what the principal must know now: in view however long the tree is. */
+
+.shell-notice {
+  position: sticky;
+  bottom: -12px;
+  flex: none;
+  margin: 8px -10px -12px;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--rule);
+  background: var(--ground);
+  color: var(--ink);
+}
+
+.shell-nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 10px 12px;
+  border-right: 1px solid var(--rule);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nav-row {
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+}
+
+.nav-twisty,
+.nav-twisty-space {
+  flex: none;
+  width: 14px;
+}
+
+.nav-twisty {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--t3);
+  font: 9px/1 var(--mono);
+  cursor: pointer;
+}
+
+.nav-twisty:hover {
+  color: var(--t2);
+}
+
+.nav-item {
+  min-width: 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--t2);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.nav-item:hover {
+  background: var(--hover);
+}
+
+.nav-item.is-active {
+  color: var(--ink);
+  background: rgba(0, 0, 0, 0.04);
+}
+
+/* A virtual node (Now, a by-type group): no instance, it only folds. */
+.nav-item.nav-group {
+  color: var(--t3);
+}
+
+.nav-now {
+  padding-left: 8px;
+}
+
+.nav-now-item {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.nav-now-date {
+  color: var(--t3);
+}
+
+.nav-label {
+  padding: 6px 0 0 20px;
+  color: var(--t3);
+}
+
+.shell-notice {
+  margin-top: 12px;
+  padding: 0 8px;
+  color: var(--ink);
+}
+
+/* Panes */
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.pane.is-empty {
+  display: none;
+}
+
+.pane-side {
+  border-left: 1px solid var(--rule);
+}
+
+.pane-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 26px;
+  padding: 8px 16px 6px;
+}
+
+.pane-title {
+  flex: 0 1 auto;
+  min-width: 4em;
+  max-width: 40%;
+  color: var(--t2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pane-alts {
+  flex: none;
+  display: inline-flex;
+  gap: 6px;
+  align-items: baseline;
+}
+
+.pane-alt {
+  margin: -2px -4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--t3);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pane-alt:hover:not(.is-current) {
+  background: var(--hover);
+  color: var(--t2);
+}
+
+.pane-alt.is-current {
+  color: var(--ink);
+  cursor: default;
+}
+
+.pane-sep {
+  color: var(--t3);
+}
+
+.pane-state {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--t3);
+}
+
+.pane-conflict {
+  color: var(--ink);
+}
+
+.pane-spacer {
+  flex: 1;
+}
+
+/* Workflow buttons: quiet until the header is hovered. */
+.pane-actions {
+  display: flex;
+  min-width: 0;
+  gap: 2px;
+  opacity: 0.6;
+  transition: opacity 120ms ease;
+}
+
+.pane-head:hover .pane-actions,
+.pane-actions:focus-within {
+  opacity: 1;
+}
+
+.pane-actions .btn {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A narrow pane: the actions take a line of their own, so the × stays in reach. */
+@container (max-width: 440px) {
+  .pane-head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .pane-title {
+    flex: 1 1 4em;
+    max-width: max-content;
+  }
+  .pane-actions {
+    flex-wrap: wrap;
+    order: 1;
+    flex-basis: 100%;
+    margin-left: -6px;
+  }
+  .pane-actions:empty {
+    display: none;
+  }
+}
+
+.pane-action-icon {
+  margin-right: 6px;
+  font-size: 9px;
+}
+
+.pane-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pane-page {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  max-width: 1060px;
+  margin: 0 auto;
+}
+
+.pane-content {
+  min-width: 0;
+}
+
+.pane.is-loading .pane-content {
+  opacity: 0.5;
+}
+
+.pane-margin {
+  position: relative;
+  padding-top: 40px;
+}
+
+/* The session panel fills its pane: the conversation scrolls inside it, and the box to answer in stays in view. */
+.pane-page:has(.jah-session) {
+  height: 100%;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.pane-content:has(.jah-session) {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.pane-error {
+  padding: 40px 56px;
+  color: var(--ink);
+}
+
+/* Ranges an address names (`ranges.ts`): the one a pane scrolled to, and an open chip's.
+   Drawn with the CSS Custom Highlight API, so the selection is never touched. */
+::highlight(jah-target-main),
+::highlight(jah-target-side) {
+  background-color: var(--tint);
+}
+::highlight(jah-chip-main),
+::highlight(jah-chip-side) {
+  background-color: rgba(47, 95, 179, 0.14);
+}
+
+/* Chips (knowledge.design-ghost-interactive-chip) */
+
+.chip {
+  position: absolute;
+  top: 0;
+  left: 6px;
+  right: 14px;
+}
+
+.chip-label {
+  display: inline-flex;
+  gap: 5px;
+  align-items: baseline;
+  max-width: 100%;
+  margin: -3px -6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--t2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chip-label:hover,
+.chip.is-open .chip-label {
+  background: var(--hover);
+}
+
+.chip-icon {
+  flex: none;
+  color: var(--t3);
+}
+
+.chip-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip.is-open .chip-text {
+  white-space: normal;
+}
+
+.chip-card {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+}
+
+.chip-card[hidden] {
+  display: none;
+}
+
+.chip-op,
+.chip-meta {
+  color: var(--t3);
+}
+
+.chip-before,
+.chip-after {
+  font: 15px/1.45 var(--serif);
+  text-decoration: none;
+  word-break: break-word;
+}
+
+.chip-before {
+  color: var(--t2);
+  text-decoration: line-through;
+}
+
+.chip-after {
+  color: var(--ink);
+}
+
+.chip-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.chip-error,
+.session-form-error {
+  color: var(--ink);
+}
+
+/* The session form */
+
+.session-form {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.session-form-on {
+  color: var(--t3);
+  word-break: break-all;
+}
+
+.session-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.session-form-row > span:first-child {
+  width: 52px;
+  color: var(--t3);
+}
+
+.session-form select {
+  padding: 3px 6px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-radius: 4px;
+  background: #ffffff;
+  color: var(--t2);
+  font: inherit;
+}
+
+.session-form-note {
+  flex-basis: 100%;
+  padding-left: 60px;
+  color: var(--t3);
+}
+
+.session-form-prompt {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 17px/1.5 var(--serif);
+  resize: vertical;
+}
+
+.session-form-prompt:focus {
+  outline: none;
+  border-color: rgba(0, 0, 0, 0.24);
+}
+
+.session-form-actions {
+  display: flex;
+  gap: 4px;
+}
+
+/* A narrow pane (the side, or main beside it on a small screen) has no
+   margin: its chips stack above the instance instead. */
+@container (max-width: 760px) {
+  .pane-page {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pane-margin {
+    order: -1;
+    padding: 4px 24px 0;
+  }
+
+  .pane-margin:empty {
+    display: none;
+  }
+
+  .chip {
+    position: static;
+    margin: 6px 0;
+  }
+
+  .pane-content .jah-writer {
+    padding-left: 44px;
+    padding-right: 24px;
+  }
+}
+
+/* Under today's Now: "+ new page", and whether what is shown is live. */
+
+.nav-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 24px;
+}
+
+.nav-new {
+  margin: 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--t2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.nav-new:hover {
+  background: var(--hover);
+}
+
+.nav-live {
+  padding-right: 6px;
+  color: var(--t2);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.nav-live[data-live='false'] {
+  color: var(--ink);
+}
+
+/* A page dragged onto a context: the context it would go to is marked. */
+
+.nav.is-dragging,
+.nav.is-dragging .nav-item {
+  cursor: grabbing;
+  user-select: none;
+}
+
+li.is-over > .nav-row {
+  background: var(--tint);
+  border-radius: 4px;
+}
+
+.nav-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  max-width: 240px;
+  padding: 3px 8px;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The header's "chat", and the menu for actions that do not fit. */
+
+.pane-chat {
+  flex: none;
+}
+
+.pane-state[data-state='read-only'] {
+  flex: none;
+  cursor: help;
+}
+
+.menu-wrap {
+  position: relative;
+  flex: none;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  max-height: 60vh;
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.menu-item {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--t2);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu-item:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* A new page, while it is only a title. */
+
+.new-page-body {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.new-page-hint {
+  margin: 0;
+  color: var(--t3);
+}
+
+/* A host's sign-in, in the session form and the session panel. */
+
+.sign-in {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  color: var(--ink);
+}

@@ -1,0 +1,10 @@
+id: directory.sources.club
+type: directory
+name: Club Sources
+description: "Project reference files. Empty in the fixture."
+role: container
+content_type: source
+catalog: index.md
+binaries: files/
+protocol: users/test/types/source/README.md
+requires_approval: true

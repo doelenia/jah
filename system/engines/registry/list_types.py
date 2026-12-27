@@ -19,6 +19,14 @@ def load_yaml(path: Path) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def _from_root(path: Path, root: Path) -> str:
+    """A type folder from the principal root (as written, when it sits outside it)."""
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
 def type_description(type_key: str, principal: str) -> str:
     tdir = type_dir(type_key, principal)
     if not tdir:
@@ -51,8 +59,8 @@ def main() -> int:
         entry = types[key] if isinstance(types[key], dict) else {}
         extends = entry.get("extends")
         extends_str = str(extends) if extends else "—"
-        path = entry.get("path") or ""
-        rel = (root / path).relative_to(root).as_posix() if path else ""
+        tdir = type_dir(key, principal) if entry.get("path") else None
+        rel = _from_root(tdir, root) if tdir else ""
         desc = type_description(key, principal) or entry.get("id", "")
         if len(desc) > 80:
             desc = desc[:77] + "..."

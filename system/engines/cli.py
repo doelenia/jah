@@ -25,7 +25,23 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "check-connectors": ("connectors.check", "main"),
     "archive-project": ("archive.project", "archive_main"),
     "unarchive-project": ("archive.project", "unarchive_main"),
+    "act": ("activity.cli", "act_main"),
+    "activity": ("activity.cli", "activity_main"),
+    "rebuild-current": ("activity.cli", "rebuild_main"),
+    "resolve-id": ("addresses.cli", "main"),
+    "resolve-interface": ("interfaces.cli", "resolve_main"),
+    "list-actions": ("interfaces.cli", "actions_main"),
+    "list-items": ("links.cli", "list_main"),
+    "rebuild-links": ("links.cli", "rebuild_main"),
+    "migrate-storage": ("storage.migrate", "main"),
+    "resolve-skill": ("skills.resolve", "main"),
+    "validate-skills": ("skills.validate", "main"),
+    "export-skills": ("skills.export", "main"),
+    "check-interface": ("interfaces.running", "main"),
 }
+
+# Where work in Jah begins: the interface is on before they do anything else (agent/interface.md § Always on).
+INTERFACE_FIRST = frozenset({"new-session", "compile-context"})
 
 
 def usage() -> str:
@@ -45,6 +61,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: unknown command: {command}\n", file=sys.stderr)
         print(usage(), end="")
         return 1
+
+    if command in INTERFACE_FIRST:
+        from interfaces.running import ensure, switched_off
+
+        if not switched_off():
+            print(ensure().line(), file=sys.stderr, flush=True)
 
     module_name, attr = spec
     module = importlib.import_module(module_name)

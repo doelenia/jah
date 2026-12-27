@@ -8,7 +8,7 @@ Root schema for all Jah types. Every other type extends this.
 
 ```yaml
 id: <unique-id>
-type: <type-name>   # matches users/<principal>/types/<name>/ — e.g. project, session, preference
+type: <type-name>   # a key of setup/registry.yaml — e.g. project, session, preference
 name: <human name>
 ```
 
@@ -20,12 +20,12 @@ name: <human name>
 
 | Type role | `fields` in `type.yaml` |
 |-----------|-------------------------|
-| **Container** (`role: container`) | Minimal baseline — every instance must scaffold from this and may grow beyond it |
+| **Container** (`role: container`) or **context** (`role: context`) | Minimal baseline — every instance must scaffold from this and may grow beyond it |
 | **Leaf** (task, workflow, session, …) | Item schema — not instance field growth |
 
 ## Field instances
 
-Container instances (project, personal, principal, type_package) declare child field instances in a `fields:` block:
+Container and context instances (principal, items, setup, project, personal, type_package) declare child field instances in a `fields:` block:
 
 ```yaml
 fields:
@@ -40,6 +40,8 @@ fields:
     storage: design/
 ```
 
-The type baseline lists required scaffolding (e.g. `context`, `sessions`). Grown fields (e.g. `design/`) are declared only on the instance.
+The type baseline lists required scaffolding (e.g. `context`). Grown fields (e.g. `design/`) are declared only on the instance. A context (`role: context`) declares no directory of an item type: those items live in their type's home and name the context with `in` (`system/agent/storage_rules.md`).
 
-Each field's `type` must resolve in `registry.yaml`. Before working with a field, read that type's README.
+Optional field keys: `sensitivity` (everything stored there is sensitive) and `derived: true` (Jah rebuilds the file; nobody edits it by hand and no engine reads it as truth, e.g. a context's `items.yaml`).
+
+Each field's `type` must resolve in `setup/registry.yaml`. Before working with a field, read that type's README.

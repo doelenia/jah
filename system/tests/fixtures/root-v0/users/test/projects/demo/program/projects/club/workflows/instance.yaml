@@ -1,0 +1,10 @@
+id: directory.workflows.club
+type: directory
+name: Club Workflows
+description: "Repeatable procedures for the club. Empty in the fixture."
+role: container
+content_type: workflow
+instances: "<name>/instance.yaml"
+protocol: users/test/types/workflow/README.md
+requires_approval: true
+catalog: index.md

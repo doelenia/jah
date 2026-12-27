@@ -1,0 +1,9 @@
+id: directory.documents.personal
+type: directory
+name: Personal Documents
+description: "Personal documents. Sensitive by place: acts here record the address and op only."
+role: container
+content_type: document
+instances: "<name>.<ext>"
+protocol: users/test/types/document/README.md
+requires_approval: true

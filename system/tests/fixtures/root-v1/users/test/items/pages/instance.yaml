@@ -1,0 +1,9 @@
+id: directory.pages.items
+type: directory
+name: Pages
+description: "Your own writing, one markdown file per page, named by its id without `page.`. Now pages are now-<YYYY-MM-DD>.md: one per day, for small things, with no title and no filing. A page names where it belongs in `in`; Jah suggests places, it does not file for you."
+role: container
+content_type: page
+instances: "<id without page.>.md"
+binaries: files/
+requires_approval: true

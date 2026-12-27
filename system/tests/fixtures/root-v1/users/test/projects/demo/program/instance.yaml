@@ -1,0 +1,16 @@
+id: part.program.demo
+type: base
+name: Program
+description: "The demo's designed part: its readings and the projects it runs."
+fields:
+  readings:
+    id: directory.readings.demo
+    type: directory
+    content_type: source
+    storage: readings/
+    catalog: index.md
+  projects:
+    id: directory.projects.demo
+    type: directory
+    content_type: project
+    storage: projects/

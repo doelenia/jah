@@ -1,0 +1,24 @@
+id: knowledge_topics.test
+framework: OECD-FORD-2015
+framework_url: https://unstats.un.org/unsd/classifications/Family/Detail/1039
+version: 1
+max_depth: 2
+facet: field
+
+aliases: {}
+
+deprecated: {}
+
+topics:
+  general:
+    label: General
+    children:
+      uncategorized:
+        label: Uncategorized
+  humanities_arts:
+    label: Humanities and the arts
+    ford_code: "6"
+    children:
+      languages_literature:
+        label: Languages and literature
+        ford_code: "6.2"

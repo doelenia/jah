@@ -1,0 +1,139 @@
+{
+ "note": "Without --include-partial-messages: no stream_event lines, so the text comes from each whole assistant message.",
+ "runs": [
+  {
+   "steps": [
+    {
+     "out": {
+      "type": "system",
+      "subtype": "init",
+      "uuid": "00000000-0000-4000-8000-000000000030",
+      "session_id": "$session_id",
+      "apiKeySource": "none",
+      "claude_code_version": "2.1.360",
+      "cwd": "$cwd",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read",
+       "Write"
+      ],
+      "mcp_servers": [],
+      "model": "claude-opus-5-5",
+      "permissionMode": "default",
+      "slash_commands": [],
+      "output_style": "default",
+      "skills": [],
+      "plugins": []
+     }
+    },
+    {
+     "out": {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000031",
+      "session_id": "$session_id",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_01",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-opus-5-5",
+       "content": [
+        {
+         "type": "text",
+         "text": "Reading the notes."
+        },
+        {
+         "type": "tool_use",
+         "id": "toolu_01",
+         "name": "Read",
+         "input": {
+          "file_path": "notes.md"
+         }
+        }
+       ],
+       "stop_reason": "tool_use",
+       "stop_sequence": null,
+       "usage": {
+        "input_tokens": 120,
+        "output_tokens": 30,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+       }
+      }
+     }
+    },
+    {
+     "out": {
+      "type": "user",
+      "uuid": "00000000-0000-4000-8000-000000000032",
+      "session_id": "$session_id",
+      "parent_tool_use_id": null,
+      "message": {
+       "role": "user",
+       "content": [
+        {
+         "type": "tool_result",
+         "tool_use_id": "toolu_01",
+         "content": "- walk the demo\n",
+         "is_error": false
+        }
+       ]
+      }
+     }
+    },
+    {
+     "out": {
+      "type": "assistant",
+      "uuid": "00000000-0000-4000-8000-000000000033",
+      "session_id": "$session_id",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_02",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-opus-5-5",
+       "content": [
+        {
+         "type": "text",
+         "text": " Done."
+        }
+       ],
+       "stop_reason": "end_turn",
+       "stop_sequence": null,
+       "usage": {
+        "input_tokens": 120,
+        "output_tokens": 30,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+       }
+      }
+     }
+    },
+    {
+     "out": {
+      "type": "result",
+      "subtype": "success",
+      "uuid": "00000000-0000-4000-8000-000000000034",
+      "session_id": "$session_id",
+      "duration_ms": 1500,
+      "duration_api_ms": 1300,
+      "is_error": false,
+      "num_turns": 2,
+      "result": "Done.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.0123,
+      "usage": {
+       "input_tokens": 120,
+       "output_tokens": 30,
+       "cache_creation_input_tokens": 0,
+       "cache_read_input_tokens": 0
+      },
+      "modelUsage": {},
+      "permission_denials": []
+     }
+    }
+   ]
+  }
+ ]
+}

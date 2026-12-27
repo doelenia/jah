@@ -1,0 +1,4 @@
+id: knowledge_base.test
+type: directory
+name: Knowledge Base
+description: "Curated knowledge index — see system/agent/knowledge_base.md. One made-up entry in the fixture."

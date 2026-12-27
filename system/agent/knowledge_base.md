@@ -1,46 +1,50 @@
 # Knowledge Base
 
-Curated intellectual property index for a principal. Source files stay in `sources/files/` (personal, project, or type scope); the knowledge base tracks **what you learned**, **where it applies**, and **how to find it again**.
+Curated intellectual property index for a principal. Source files stay in `items/sources/files/` (or in a source collection a designed part declares); the knowledge base tracks **what you learned**, **where it applies**, and **how to find it again**.
 
 ## What knowledge is
 
 Knowledge entries are **reusable wisdom with user audit** — not all information.
 
-| In knowledge-base | Not in knowledge-base |
+| In the knowledge base | Not in the knowledge base |
 |-------------------|------------------------|
 | User-authored insight you'd reuse | Raw session scratch |
 | AI output you annotated or reviewed | Unreviewed model output |
 | External work you annotated or reviewed | Source catalog entry with no curation |
 | Synthesis used for decisions or generation | Profile facts, rule text, project context |
 
-**Evidence vs wisdom:** `sources/` holds artifacts (PDF, markdown, URL). Knowledge entries hold curated claims linked to those artifacts via `grounded_in`.
+**Evidence vs wisdom:** sources hold artifacts (PDF, markdown, URL). Knowledge entries hold curated claims linked to those artifacts via `grounded_in`.
 
 ## Architecture
 
 ```
 users/<id>/
-  knowledge-base/
-    topics.yaml       # OECD FORD field taxonomy (domain.field)
-    index.yaml        # knowledge.<id> → entry file path
-    entries/          # one YAML file per entry
-  personal/sources/files/
-  projects/<p>/sources/files/
+  items/
+    knowledge/          # home of type knowledge: type directory, content_type knowledge, catalog index.yaml
+      instance.yaml
+      topics.yaml       # OECD FORD field taxonomy (domain.field)
+      index.yaml        # knowledge.<id> → entry file path
+      entries/          # one YAML file per entry
+    sources/            # home of type source: index.md, files/<context-slug>/…
+  projects/<p>/<part>/  # a designed part may declare its own source collection (e.g. readings/)
 ```
 
-- **No `type.knowledge`** — tracked markdown remains `type.source` in scope catalogs.
+- **`type.knowledge`** — knowledge is a core type (`extends: base`) whose fields are the entry schema below: `topic`, `status`, `maturity`, `audit`, `provenance`, `summary`, `grounded_in`, `applies_to`, `related_topics`, `related_entries`, `created`, `updated`. You may add fields, not remove these. Before 1.0.0 knowledge was not a type ("no `type.knowledge`"); the storage model of 1.0.0 reversed that. Tracked markdown stays `type.source` in source catalogs.
 - **Identity** — stable `knowledge.<slug>` in `index.yaml`; file paths are mutable metadata.
-- **System engine** — runtime in `system/engines/knowledge/`; schema defined here, not in the type registry.
+- **System engine** — runtime in `system/engines/knowledge/`. It finds the knowledge base through declarations (`layout.store_named("knowledge")`) and the source catalogs through every collection of `source` (`layout.collections("source")`), never by folder name.
 
 ## Facet separation
 
 | Facet | Question | Stored in |
 |-------|----------|-----------|
 | **Field** | What domain of knowledge is this about? | `topic: domain.field` |
-| **Context** | Where is it applied? | `applies_to` (project, type, workflow, rule) |
+| **Context** | Where is it applied? | `applies_to` (project, type, workflow, skill, rule) |
 | **Evidence** | What artifact grounds it? | `grounded_in`, `canonical_path` |
 | **Lifecycle** | How mature / audited? | `maturity`, `audit`, `status` |
 
 **Topic assignment rule:** pick the FORD **field** the wisdom is *about*. Put project, type, workflow, and rule refs in `applies_to` — never in `topic`.
+
+An entry may name a skill in `applies_to` (`skill.<name>`), as it names workflows. Knowledge says what is true; a skill says how a kind of work is done well, and its principles are often grounded in entries. A skill itself never copies an entry's private evidence (`type_system.md` § Skills).
 
 Example:
 
@@ -64,11 +68,11 @@ applies_to:
 
 Design influence: [FAST](https://www.oclc.org/en/fast.html) facet separation — topics carry the Field facet; `applies_to` carries Context. Do not import FAST headings.
 
-Topic tree lives in `knowledge-base/topics.yaml`. Validate with `validate_knowledge.py`.
+Topic tree lives in `items/knowledge/topics.yaml`. Validate with `validate_knowledge.py`.
 
 ## Entry schema
 
-Each entry is a YAML file under `knowledge-base/entries/<domain>/<slug>.yaml`:
+Each entry is a YAML file under `items/knowledge/entries/<domain>/<slug>.yaml`:
 
 ```yaml
 id: knowledge.concrete-observation-first
@@ -86,14 +90,18 @@ applies_to:
   - rule.writing.concrete_observation_first
   - workflow.jah.blog
   - project.jah
-canonical_path: users/<id>/projects/jah/sources/files/writing/concrete-obs.md
+canonical_path: items/sources/files/jah/writing/concrete-obs.md
 related_topics: []
 related_entries: []
 created: YYYY-MM-DD
 updated: YYYY-MM-DD
 ```
 
-Register every entry in `knowledge-base/index.yaml`:
+`canonical_path` and `grounded_in` paths are written from the principal root (`users/<id>/`). A path that has moved still resolves through `setup/moved.yaml` (old path → new path).
+
+Keep `summary` short, a few sentences that say the claim: every matching session reads it, and compiled context cuts it at about 1,200 characters. Detail goes in the entry's other fields (`grounded_in` annotations, a `notes` field you add) or in the file `canonical_path` names.
+
+Register every entry in `items/knowledge/index.yaml`:
 
 ```yaml
 entries:
@@ -110,7 +118,7 @@ entries:
 
 ### 1. Find
 
-After context compilation, review **Matched Knowledge** in `compiled_context.md`.
+After context compilation, review **Matched Knowledge** in `compiled_context.md`: this context's entries first, then general ones, then another context's when the goal names it (`context_compilation.md` § Matched Knowledge). Where a **summary cut** line follows an entry, resolve the entry before you rely on it.
 
 During discovery (`discovery_protocol.md`):
 
@@ -121,7 +129,7 @@ python3 system/engines/cli.py resolve-knowledge --applies-to project.jah
 python3 system/engines/cli.py resolve-knowledge --source-id source.foo
 ```
 
-Search paths: `knowledge-base/index.yaml`, `knowledge-base/entries/`, `topics.yaml`.
+Search paths: `items/knowledge/index.yaml`, `items/knowledge/entries/`, `items/knowledge/topics.yaml`.
 
 ### 2. Create
 
@@ -170,8 +178,8 @@ Checks:
 - Index ↔ entry file parity
 - Entry `id` matches index key
 - `topic` exists in `topics.yaml` (or alias)
-- `canonical_path` exists when set
-- `grounded_in.source_id` resolvable in scope catalog
+- `canonical_path` exists when set (following `setup/moved.yaml`)
+- `grounded_in.source_id` resolvable in a source catalog (`items/sources/index.md` or a collection a designed part declares)
 - `tentative` + `unaudited` entries older than 90 days (warning)
 
 ## Permissions
@@ -188,4 +196,4 @@ Checks:
 - `proactive_capture.md` — capture classification
 - `context_compilation.md` — Matched Knowledge section
 - `principal_model.md` — principal layout
-- `storage_rules.md` — where files live
+- `storage_rules.md` — where files live (the placement rule, `in`, `moved.yaml`)

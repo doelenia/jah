@@ -1,0 +1,11 @@
+id: rule.demo.outline_first
+type: rule
+in: [project.demo]
+name: Outline First
+scope: project
+priority: 60
+status: active
+activation_trigger:
+  - session_start
+rule: >
+  In the demo, expand a page from its outline, never from a blank page.

@@ -1,0 +1,325 @@
+{
+ "note": "Start a thread, stream a reply around one command, end the turn; then a second turn on the same thread (send).",
+ "steps": [
+  {
+   "client": {
+    "method": "initialize",
+    "id": "$any",
+    "params": {
+     "clientInfo": {
+      "name": "jah"
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "userAgent": "codex_cli_rs/0.0.0 (fake)",
+     "codexHome": "/home/me/.codex",
+     "platformFamily": "unix",
+     "platformOs": "macos"
+    }
+   }
+  },
+  {
+   "client": {
+    "method": "initialized"
+   }
+  },
+  {
+   "client": {
+    "method": "thread/start",
+    "id": "$any",
+    "params": {
+     "cwd": "$any"
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "thread": {
+      "id": "thr_fake1",
+      "sessionId": "thr_fake1",
+      "preview": "",
+      "ephemeral": false,
+      "modelProvider": "openai",
+      "createdAt": 1766500000
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "thread/started",
+    "params": {
+     "thread": {
+      "id": "thr_fake1"
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "method": "turn/start",
+    "id": "$any",
+    "params": {
+     "threadId": "thr_fake1",
+     "input": [
+      {
+       "type": "text",
+       "text": "Summarize the notes."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "turn": {
+      "id": "turn_1",
+      "status": "inProgress",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "turn/started",
+    "params": {
+     "threadId": "thr_fake1",
+     "turn": {
+      "id": "turn_1",
+      "status": "inProgress",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/started",
+    "params": {
+     "item": {
+      "type": "agentMessage",
+      "id": "item_msg1",
+      "text": "",
+      "phase": null
+     },
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "startedAtMs": 1766500000000
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/agentMessage/delta",
+    "params": {
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "itemId": "item_msg1",
+     "delta": "Reading "
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/agentMessage/delta",
+    "params": {
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "itemId": "item_msg1",
+     "delta": "the notes."
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/completed",
+    "params": {
+     "item": {
+      "type": "agentMessage",
+      "id": "item_msg1",
+      "text": "Reading the notes.",
+      "phase": null
+     },
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "completedAtMs": 1766500000900
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/started",
+    "params": {
+     "item": {
+      "type": "commandExecution",
+      "id": "item_cmd",
+      "command": "cat notes.md",
+      "cwd": "/work/demo",
+      "status": "inProgress",
+      "commandActions": []
+     },
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "startedAtMs": 1766500000000
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/completed",
+    "params": {
+     "item": {
+      "type": "commandExecution",
+      "id": "item_cmd",
+      "command": "cat notes.md",
+      "cwd": "/work/demo",
+      "status": "completed",
+      "commandActions": [],
+      "aggregatedOutput": "- walk the demo\n",
+      "exitCode": 0,
+      "durationMs": 12
+     },
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "completedAtMs": 1766500000900
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/started",
+    "params": {
+     "item": {
+      "type": "agentMessage",
+      "id": "item_msg2",
+      "text": "",
+      "phase": null
+     },
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "startedAtMs": 1766500000000
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/agentMessage/delta",
+    "params": {
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "itemId": "item_msg2",
+     "delta": " Done."
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/completed",
+    "params": {
+     "item": {
+      "type": "agentMessage",
+      "id": "item_msg2",
+      "text": " Done.",
+      "phase": null
+     },
+     "threadId": "thr_fake1",
+     "turnId": "turn_1",
+     "completedAtMs": 1766500000900
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "turn/completed",
+    "params": {
+     "threadId": "thr_fake1",
+     "turn": {
+      "id": "turn_1",
+      "status": "completed",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  },
+  {
+   "client": {
+    "method": "turn/start",
+    "id": "$any",
+    "params": {
+     "threadId": "thr_fake1",
+     "input": [
+      {
+       "type": "text",
+       "text": "And the tasks?"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "server": {
+    "id": "$id",
+    "result": {
+     "turn": {
+      "id": "turn_2",
+      "status": "inProgress",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "turn/started",
+    "params": {
+     "threadId": "thr_fake1",
+     "turn": {
+      "id": "turn_2",
+      "status": "inProgress",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "item/agentMessage/delta",
+    "params": {
+     "threadId": "thr_fake1",
+     "turnId": "turn_2",
+     "itemId": "item_msg3",
+     "delta": "Two tasks."
+    }
+   }
+  },
+  {
+   "server": {
+    "method": "turn/completed",
+    "params": {
+     "threadId": "thr_fake1",
+     "turn": {
+      "id": "turn_2",
+      "status": "completed",
+      "items": [],
+      "error": null
+     }
+    }
+   }
+  }
+ ]
+}

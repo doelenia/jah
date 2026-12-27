@@ -1,0 +1,52 @@
+id: type.items
+extends: type.base
+description: >
+  Everything that piles up, sorted by type. Each directory field is the home of
+  one item type (its content_type, and that type's subtypes with no home of
+  their own). An item that no instance declares lives in its type's home and
+  names its contexts with `in`. Protocol: system/agent/storage_rules.md.
+role: container
+fields:
+  sessions:
+    type: type.directory
+    content_type: session
+    cardinality: one
+    storage: sessions/
+    description: "Every session, as <slug>.<YYYY-MM-DD>-<NNN>/ (slug: the folder name of the context it was born in)."
+  tasks:
+    type: type.directory
+    content_type: task
+    cardinality: one
+    storage: tasks/
+    catalog: index.md
+  pages:
+    type: type.directory
+    content_type: page
+    cardinality: one
+    storage: pages/
+    description: "Pages as <id without page.>.md (Now pages: now-<YYYY-MM-DD>.md); pasted files in files/<YYYY-MM>/."
+  sources:
+    type: type.directory
+    content_type: source
+    cardinality: one
+    storage: sources/
+    catalog: index.md
+    description: "Catalog index.md; files in files/<context-slug>/…"
+  issues:
+    type: type.directory
+    content_type: issue
+    cardinality: one
+    storage: issues/
+  knowledge:
+    type: type.directory
+    content_type: knowledge
+    cardinality: one
+    storage: knowledge/
+    catalog: index.yaml
+    description: "Catalog index.yaml, topics.yaml, entries/<domain>/<name>.yaml (system/agent/knowledge_base.md)."
+  activity:
+    type: type.directory
+    content_type: act
+    cardinality: one
+    storage: activity/
+    description: "The record: <YYYY-MM-DD>.jsonl (one act per line, append-only) and current.yaml."

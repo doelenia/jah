@@ -1,0 +1,9 @@
+id: directory.documents.personal
+type: directory
+name: Personal Documents
+description: "Your own reference files (identity papers, certificates, scans). Sensitive: acts on these files record no content, and Jah reads them only when a session needs them."
+role: container
+content_type: document
+instances: "<name>.<ext>"
+sensitivity: high
+requires_approval: true

@@ -1,6 +1,6 @@
 id: type.type_package
 extends: type.base
-description: "Living container for a registered type — schema, protocol, templates, and workflows."
+description: "Living container for a registered type — schema, protocol, templates, workflow outlines and default interfaces; never the principal's data. Lives in setup/types/<name>/."
 role: container
 fields:
   type_schema:
@@ -27,3 +27,17 @@ fields:
     optional: true
     storage: workflows/
     description: "Optional workflow scaffolds for this type."
+  interfaces:
+    type: type.directory
+    content_type: interface
+    cardinality: one
+    optional: true
+    storage: interfaces/
+    description: "Optional default interfaces for this type (setup/types/interface/README.md)."
+  skills:
+    type: type.directory
+    content_type: skill
+    cardinality: one
+    optional: true
+    storage: skills/
+    description: "Optional skills this type package declares as part of its type (setup/types/skill/README.md)."
