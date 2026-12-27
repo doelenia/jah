@@ -33,10 +33,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from functools import partial
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 if __package__ in (None, ""):  # run as a script: import as the package, never this folder's bare names
     _here = str(Path(__file__).resolve().parent)
@@ -231,8 +233,14 @@ def channel_params(event: Any, host: str = CHANNEL_HOST) -> dict | None:
 
 
 def channel_url(info: dict, host: str = CHANNEL_HOST) -> str:
-    """The daemon's channel WebSocket for `daemon.json` contents."""
-    return f"ws://127.0.0.1:{info['port']}/ws?role=channel&host={host}"
+    """The daemon's channel WebSocket for `daemon.json` contents, saying which conversation this window is in.
+
+    Claude Code sets `CLAUDE_CODE_SESSION_ID` for its MCP servers (after `--resume`, the resumed one);
+    `JAH_SESSION` is set when the window was started for a Jah session.
+    """
+    query = {"role": "channel", "host": host, "thread": os.environ.get("CLAUDE_CODE_SESSION_ID"),
+             "session": os.environ.get("JAH_SESSION")}
+    return f"ws://127.0.0.1:{info['port']}/ws?" + urlencode({k: v for k, v in query.items() if v})
 
 
 async def channel_loop(

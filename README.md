@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.35** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.36** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -49,6 +49,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.36 (2026-12-26)
+- Claude Code sessions started from the interface ask before they act, whatever the principal's Claude Code settings allow, and a message goes only to the Claude Code window that is in that session.
+
 ### 0.8.35 (2026-12-26)
 - The interface works end to end with a real Codex and a real Claude Code: the session panel keeps the whole conversation, every selection in a page has an address, a placement suggestion files its line; docs as built
 
@@ -60,9 +63,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.32 (2026-12-26)
 - Interface: Jah gets the exact words the principal selected. A range in a block counts its text as drawn, on both sides, so bold text or a link before a selection no longer shifts it; the prompt note also shows the words selected in a block without an id. The docs describe the daemon as built.
-
-### 0.8.31 (2026-12-26)
-- Interface: the web app meets the daemon. Sessions load their state, selections and suggestions count characters as the engines do, links scroll to and mark their range, a directory shows its items, and a session started outside a project asks for its context.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

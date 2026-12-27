@@ -183,6 +183,30 @@ describe('session', () => {
     await handle.destroy()
   })
 
+  it('shows all of what a file would get before it is allowed', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    const detail = '- three apples\n+ four apples\n+   and <b>a pear</b>'
+    api.emit(ID, ev('approval_request', { request_id: 'req-1', tool: 'Edit', kind: 'fileChange', description: 'Change notes.md', paths: ['/tmp/jah/notes.md'], detail }))
+    expect(root.querySelector('.approval-text')?.textContent).toBe('Change notes.md')
+    expect(root.querySelector('.approval-command')?.textContent).toBe(detail)
+    expect(root.querySelector('.approval-where')).toBeNull()
+  })
+
+  it('closes a request nobody answered when its turn ends', async () => {
+    const api = createWorldApi()
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.emit(ID, ev('approval_request', { request_id: 'req-1', description: 'one' }))
+    api.emit(ID, ev('approval_request', { request_id: 'req-2', description: 'two' }))
+    root.querySelector<HTMLButtonElement>('[data-request="req-1"] .approval-allow')!.click()
+    await handle.settled()
+    api.emit(ID, ev('turn_end', { status: 'interrupted' }))
+    expect([...root.querySelectorAll('.approval-answer')].map((e) => e.textContent)).toEqual(['allowed', 'not answered'])
+    expect(root.querySelector('.approval-allow')).toBeNull()
+  })
+
   it('lets an approval be tried again when the answer fails', async () => {
     const api = createWorldApi()
     const { root, handle } = open(api)
@@ -239,7 +263,7 @@ describe('session', () => {
     expect(root.querySelector('.continue')).toBeNull()
     api.emit(ID, ev('turn_end', { status: 'completed' }))
     expect(root.querySelectorAll('.continue')).toHaveLength(1)
-    expect(root.querySelector('.msg-error-text')?.textContent).toBe('2 steps were refused: Claude Code cannot ask for permission here.')
+    expect(root.querySelector('.msg-error-text')?.textContent).toBe('2 steps were refused by your Claude Code settings.')
     api.emit(ID, ev('text', { text: 'Next turn.' }))
     api.emit(ID, ev('turn_end', { status: 'completed' }))
     expect(root.querySelectorAll('.continue')).toHaveLength(1)

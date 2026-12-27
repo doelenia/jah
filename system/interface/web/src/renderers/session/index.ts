@@ -8,11 +8,11 @@
 //   a channel's reply). An act is drawn once, by its id; words sent from here
 //   show at once and wait for theirs.
 // - Approval requests with allow and deny: only the principal's click answers
-//   (`api.sessions.answer`). Codex sends them; Claude Code does not in v1.
-// - For a Claude Code session, a refused tool arrives as an `error` event with
-//   `refused`: Claude usually goes on another way, so it is a line among the
-//   tool lines, and the turn ends with one "continue in Claude Code" and the
-//   command that resumes the session there (dev plan Q11).
+//   (`api.sessions.answer`). One still open when its turn ends is closed.
+// - For a Claude Code session, a tool its settings refuse outright arrives as an
+//   `error` event with `refused`: Claude usually goes on another way, so it is a
+//   line among the tool lines, and the turn ends with one "continue in Claude
+//   Code" and the command that resumes the session there.
 // - Stop, while a turn runs.
 //
 // With `api.sessions.get` (optional, `SessionApi`) the panel first draws what
@@ -45,12 +45,16 @@ function hostOf(view: InstanceView): Host | null {
 
 const words = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 
-/** What the agent asks: its reason in words, then the whole command as it would run, in a box that scrolls. */
+/** What the agent asks, in words, then all of it (the command as it would run, or what a file would get) in a box that scrolls. */
 function asked(requestId: string, data: Record<string, unknown>): HTMLElement[] {
   const command = words(data.command)
-  if (!command) return [el('p', 'approval-text', words(data.description) || requestId)]
-  const out = [el('p', 'approval-text', words(data.reason) || 'Run this command?'), el('pre', 'approval-command jah-chrome', command)]
-  out[1].tabIndex = 0
+  const out: HTMLElement[] = [el('p', 'approval-text', command ? words(data.reason) || 'Run this command?' : words(data.description) || requestId)]
+  const whole = command || (typeof data.detail === 'string' ? data.detail : '')
+  if (!whole) return out
+  const box = el('pre', 'approval-command jah-chrome', whole)
+  box.tabIndex = 0
+  out.push(box)
+  if (!command) return out
   if (words(data.cwd)) out.push(el('p', 'approval-where jah-chrome', `in ${words(data.cwd)}`))
   return out
 }
@@ -313,6 +317,15 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
     append(box)
   }
 
+  // The turn is over: what nobody answered no longer waits.
+  const closeApprovals = () => {
+    for (const box of approvals.values()) {
+      if (!box.querySelector('.approval-allow')) continue
+      box.querySelector('.approval-actions')!.replaceChildren(el('span', 'approval-answer', 'not answered'))
+      box.classList.add('is-answered')
+    }
+  }
+
   let refused = 0 // tools refused in the turn under way
   const drawRefusal = (data: Record<string, unknown>) => {
     refused++
@@ -364,10 +377,11 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
         break
       case 'turn_end':
         closeReply()
+        closeApprovals()
         turnOpen = false
         if (e.data.status === 'interrupted') append(el('p', 'msg-stopped jah-chrome', 'stopped'))
         else if (e.data.status === 'cut_short') append(el('p', 'msg-stopped jah-chrome', 'cut short: Jah stopped during this turn'))
-        if (refused) drawError(`${refused === 1 ? '1 step was' : `${refused} steps were`} refused: Claude Code cannot ask for permission here.`, 'refused')
+        if (refused) drawError(`${refused === 1 ? '1 step was' : `${refused} steps were`} refused by your Claude Code settings.`, 'refused')
         refused = 0
         if (!history) setStatus('idle')
         break

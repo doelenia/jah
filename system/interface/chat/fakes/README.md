@@ -5,10 +5,10 @@ Scripts that stand in for `codex app-server` and `claude -p`, and the recorded e
 | File | What it is |
 |------|------------|
 | `fake_codex.py` | Reads JSON-RPC from stdin, answers from a recording, logs every message it reads. A message the recording does not expect is logged as a mismatch, and the fake exits 3 |
-| `fake_claude.py` | One call is one `claude -p` run: it logs its arguments, its stdin (the prompt) and its folder, then prints that run's stream-json lines. It can wait for a signal, or ignore SIGINT and SIGTERM |
+| `fake_claude.py` | One call is one `claude -p` run: it logs its arguments, the message on stdin and its folder, then prints that run's stream-json lines and ends when stdin closes. It can ask for permission and wait for the answer, wait for a signal, or ignore SIGINT and SIGTERM |
 | `recordings/codex_*.json` | `{"note", "steps"}`: `client` steps are what the runner must send, `server` steps what the app-server sends |
 | `recordings/claude_*.json` | `{"note", "runs"}`: one list of steps per call |
-| `__init__.py` | Helpers: `codex_runner`, `claude_runner`, `collect`, `read_log`, `missing_keys`, `REQUIRED_KEYS` |
+| `__init__.py` | Helpers: `codex_runner`, `claude_runner`, `collect`, `read_log`, `read_answers`, `missing_keys`, `REQUIRED_KEYS` |
 
 ## Where each shape comes from
 
@@ -52,6 +52,7 @@ Pages: https://code.claude.com/docs/en/headless.md, https://code.claude.com/docs
 | `{"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", ...}]}}` | typescript: `SDKUserMessage` |
 | `{"type": "system", "subtype": "permission_denied", "tool_name", "tool_use_id", "message", ...}` | typescript: `SDKPermissionDeniedMessage` |
 | `{"type": "result", "subtype": "success", "is_error", "result", "session_id", "permission_denials": [{"tool_name", "tool_use_id", "tool_input"}]}` | typescript: `SDKResultMessage`, `SDKPermissionDenial`; headless: Get structured output (`is_error`) |
+| `{"type": "control_request", "request_id", "request": {"subtype": "can_use_tool", "tool_name", "input", "tool_use_id", "description"?, "decision_reason_type"?, "decision_reason_rule_source"?, "matched_ask_rule"?, "hook_asked"?, ...}}`, answered `{"type": "control_response", "response": {"subtype": "success", "request_id", "response": {"behavior": "allow", "updatedInput"} or {"behavior": "deny", "message"}}}`; `control_cancel_request` | The Agent SDK's code (`SDKControlPermissionRequest`), and Claude Code 2.1.358 itself (2026-12-26): not in the docs pages |
 | SIGINT ends the turn; SIGTERM exits 143 and leaves it unfinished | headless: Stop a run with SIGTERM |
 
 Not confirmed anywhere: what a `-p` run prints after SIGINT (a `result`, or nothing). The runner handles both: a `result` while stopping ends the turn `interrupted` without an error, and so does an exit with no `result`. The stop recording exits with no `result`.

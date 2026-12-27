@@ -235,7 +235,7 @@ A session started here is a Jah session: a folder made by `new-session`, then `c
 - It writes a `message` act (`after` the text, `attach`) once the host has the message (or the `deliver` event is out). A session with no thread on a host here answers 409.
 - The act also goes out as a session event of kind `message`, before anything the host answers to it. So does every other `message` act on the session: one posted by an agent (the channel's `reply`), or sent from another device.
 - While a turn runs, the message steers it (`Runner.steer`). A host that cannot steer answers 409.
-- For `host: claude-code` with a channel attached (`Bus.channels("claude-code")` is not empty), the message goes out as a `deliver` event to the newest channel instead of a new `claude -p` process.
+- For `host: claude-code`, when a Claude Code window with the channel is open on this session, the message goes out as a `deliver` event to that window instead of a new `claude -p` process. A window is on the session when its conversation is the session's `thread` (`claude --resume <thread>`), or when it was started for it (`JAH_SESSION`). A window on another conversation gets nothing.
 
 **`POST /api/sessions/{id}/stop`** → 202 `{}`: stops the running turn and writes a `stop` act.
 
@@ -243,7 +243,8 @@ A session started here is a Jah session: a folder made by `new-session`, then `c
 
 - `allow` is `true` or `false`. The answer goes back to the host, and an `answer` act is written (`ref` the request id, `after` `allow` or `deny`).
 - An unknown request: 404. One already answered: 409. One whose turn has ended: 409.
-- Only Codex sends permission requests in v1. Claude Code sessions run under the principal's own Claude Code permission settings; a refused tool is an `error` event with `refused: true`, `tool` and, when the host says it, `reason`. The panel shows each as a line and, when the turn ends, offers to continue in Claude Code.
+- What a host asks about: Codex, what its own settings say. Claude Code, everything but reading inside the Jah root and writing in the session's own folder, whatever the principal's Claude Code settings allow (`chat/approval.py`).
+- What the principal's Claude Code settings deny is refused without asking: an `error` event with `refused: true`, `tool` and, when the host says it, `reason`. The panel shows each as a line and, when the turn ends, offers to continue in Claude Code.
 
 **`GET /api/sessions/{id}`** → the session's state:
 
@@ -270,7 +271,7 @@ A session started here is a Jah session: a folder made by `new-session`, then `c
 Two roles:
 
 - `/ws?role=ui`: the web app, with the UI cookie.
-- `/ws?role=channel&host=claude-code`: the MCP server running as a Claude Code channel, with the agent credential. The daemon registers it with `Bus.attach_channel` and removes it with `Bus.detach_channel` when it closes.
+- `/ws?role=channel&host=claude-code&thread=<id>&session=<id>`: the MCP server running as a Claude Code channel, with the agent credential. `thread` is the window's conversation and `session` the Jah session it was started for, each when known. The daemon registers it with `Bus.attach_channel` and removes it with `Bus.detach_channel` when it closes.
 
 Every frame is one JSON object. **Clients send nothing;** a frame from a client is ignored. A request without a WebSocket upgrade, or with another `role`, answers 400; the wrong credential for its role, 403.
 
@@ -283,11 +284,11 @@ Server → client, on `role=ui`:
 | `{"type": "file", "path"}` | a watched file changed on disk; `path` from the principal root |
 | `{"type": "session", "session_id", "event"}` | an event of a session's conversation, as `{kind, thread, data}` |
 
-To the newest channel of that host only (`Bus.channels(host)[-1]`), on `role=channel`:
+To the channel that is in that session only (the newest, when more are), on `role=channel`:
 
 | Event | When |
 |-------|------|
-| `{"type": "deliver", "host", "session_id", "text"}` | a message from the interface for the running Claude Code session |
+| `{"type": "deliver", "host", "session_id", "text"}` | a message from the interface for the session this window is in |
 
 The channel answers with its `reply` tool: `POST /api/act` `{op: "message", at: <session_id>, after: <text>}` with the agent credential, published as an `act` event and as a session event of kind `message`.
 
@@ -297,7 +298,7 @@ Session event kinds and the keys their `data` always has (a host may add more):
 |--------|--------|
 | `text` | `text`: a piece of the reply, to append |
 | `tool` | `name`: the tool the agent is using, and `detail` when the host says what on: the command, the file, the search |
-| `approval_request` | `request_id`, `description`: what the agent asks to do. For a command also `command` (whole), `cwd` and, if the agent gave one, `reason` |
+| `approval_request` | `request_id`, `description`: what the agent asks to do. For a command also `command` (whole), `cwd` and, if the agent gave one, `reason`; otherwise `detail` when there is more to read: the change to a file, or what a tool is given |
 | `turn_end` | `status`: `completed`, `interrupted` (the principal stopped it), `failed`, or `cut_short` (the daemon went off during it) |
 | `error` | `message`; for a refused tool also `refused: true`, `tool`, `reason?` |
 | `message` | a `message` act on the session: `id`, `t`, `actor`, `via`, `text`, `attach` if any, and `running`: whether a turn runs here now (absent on one read back after a restart). A message a channel took starts no turn here |
@@ -322,9 +323,10 @@ require(kind)           # a route answers 401 or 403 unless the request carries 
 # daemon/bus.py
 Bus.publish(event: dict) -> None
 Bus.subscribe() -> AsyncIterator[dict]
-Bus.attach_channel(host: str) -> str      # the channel id
+Bus.attach_channel(host: str, thread=None, session=None) -> str   # the channel id
 Bus.detach_channel(channel_id: str) -> None
 Bus.channels(host: str) -> list[str]      # newest last
+Bus.deliver(host, session_id, text, thread=None) -> str | None   # the channel that got it, None when no window is in the session
 
 # daemon/routes_world.py, daemon/routes_sessions.py
 setup(app) -> None      # adds the routes above

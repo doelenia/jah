@@ -3,10 +3,12 @@
 
 - `/ws?role=ui` (the UI cookie): every bus event but `deliver`: `act`,
   `current`, `file`, `session`.
-- `/ws?role=channel&host=claude-code` (the agent credential): registered with
-  `Bus.attach_channel(host)`; it receives the `deliver` events routed to it
-  (the newest channel of its host), and is removed with `Bus.detach_channel`
-  when it closes.
+- `/ws?role=channel&host=claude-code&thread=<id>&session=<id>` (the agent
+  credential): one open Claude Code window, registered with
+  `Bus.attach_channel`. `thread` is its conversation and `session` the Jah
+  session it was started for, each when known; it receives the `deliver`
+  events of that session, and is removed with `Bus.detach_channel` when it
+  closes.
 
 Every frame is one JSON object. Clients send nothing; a frame from a client is
 ignored.
@@ -51,7 +53,9 @@ async def handler(request: web.Request) -> web.StreamResponse:
     await ws.prepare(request)
 
     bus = request.app["bus"]
-    channel_id = bus.attach_channel(host) if role == "channel" else None
+    channel_id = None
+    if role == "channel":
+        channel_id = bus.attach_channel(host, thread=request.query.get("thread"), session=request.query.get("session"))
     subscription = bus.subscribe(channel=channel_id)
 
     async def send_events() -> None:

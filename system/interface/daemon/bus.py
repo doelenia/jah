@@ -3,9 +3,13 @@
 
 Events are dicts shaped as in system/interface/api.md (`act`, `current`,
 `file`, `session`, `deliver`). Every subscriber gets every event except
-`deliver`, which goes only to the newest channel attached for its host
-(`{"type": "deliver", "host", "session_id", "text"}`), and only to
-subscriptions made for that channel.
+`deliver` (`{"type": "deliver", "host", "session_id", "text"}`), which goes
+only to the channel that is in that session (the newest, when more are), and
+only to subscriptions made for that channel.
+
+A channel is one open window of a chat host. It says which conversation it is
+in: the host's thread, the Jah session it was started for, or both. One that
+says neither gets no messages.
 
 `publish` may be called from any thread (the file watcher runs in its own);
 subscriptions live on the event loop that created them. A slow subscriber
@@ -115,6 +119,7 @@ class Bus:
         self._subs: "weakref.WeakSet[Subscription]" = weakref.WeakSet()
         self._channels: dict[str, list[str]] = {}
         self._channel_host: dict[str, str] = {}
+        self._channel_in: dict[str, tuple[str, str]] = {}  # channel -> (thread, session), "" when it did not say
         self._counter = itertools.count(1)
 
     # --- events -----------------------------------------------------------
@@ -124,14 +129,11 @@ class Bus:
         if not isinstance(event, dict):
             raise TypeError(f"an event is a dict, got {type(event).__name__}")
         if event.get("type") == "deliver":
-            ids = self.channels(str(event.get("host") or ""))
-            if not ids:
-                return
-            target = ids[-1]
-            receivers = [s for s in self._snapshot() if s.channel == target]
-        else:
-            receivers = [s for s in self._snapshot() if s.channel is None]
-        for sub in receivers:
+            raise ValueError("a deliver event goes to one channel: use Bus.deliver")
+        self._offer(event, None)
+
+    def _offer(self, event: dict, channel: str | None) -> None:
+        for sub in [s for s in self._snapshot() if s.channel == channel]:
             if not sub._offer(dict(event)):
                 self._forget(sub)
 
@@ -149,30 +151,43 @@ class Bus:
             self._subs.add(sub)
         return sub
 
-    def deliver(self, host: str, session_id: str, text: str) -> str | None:
-        """Publish a `deliver` event to the newest channel of `host`: its id, or None if none is attached."""
-        ids = self.channels(host)
-        if not ids:
-            return None
-        self.publish({"type": "deliver", "host": host, "session_id": session_id, "text": text})
-        return ids[-1]
+    def deliver(self, host: str, session_id: str, text: str, thread: str | None = None) -> str | None:
+        """Send a `deliver` event to the channel that is in this session: its id, or None when none is.
+
+        `thread` is the session's conversation on the host. A channel is in the session when it named
+        that thread or this session id; the newest of them gets the message.
+        """
+        with self._lock:
+            target = next((c for c in reversed(self._channels.get(host, [])) if self._is_in(c, session_id, thread)), None)
+        if target is not None:
+            self._offer({"type": "deliver", "host": host, "session_id": session_id, "text": text}, target)
+        return target
+
+    def _is_in(self, channel_id: str, session_id: str, thread: str | None) -> bool:
+        its_thread, its_session = self._channel_in[channel_id]
+        return bool(thread and its_thread == thread) or bool(session_id and its_session == session_id)
 
     # --- channels ---------------------------------------------------------
 
-    def attach_channel(self, host: str) -> str:
-        """Register a channel connection for a chat host (e.g. claude-code); returns its id."""
+    def attach_channel(self, host: str, *, thread: str | None = None, session: str | None = None) -> str:
+        """Register a channel connection for a chat host (e.g. claude-code); returns its id.
+
+        `thread` and `session` say which conversation the window is in.
+        """
         if not isinstance(host, str) or not host:
             raise ValueError("a channel needs a host")
         with self._lock:
             channel_id = f"channel-{next(self._counter)}"
             self._channels.setdefault(host, []).append(channel_id)
             self._channel_host[channel_id] = host
+            self._channel_in[channel_id] = (thread or "", session or "")
         return channel_id
 
     def detach_channel(self, channel_id: str) -> None:
         """Forget a channel and end its subscriptions. Unknown ids are ignored."""
         with self._lock:
             host = self._channel_host.pop(channel_id, None)
+            self._channel_in.pop(channel_id, None)
             if host is None:
                 return
             ids = self._channels.get(host, [])
@@ -197,6 +212,7 @@ class Bus:
             subs = list(self._subs)
             self._channels.clear()
             self._channel_host.clear()
+            self._channel_in.clear()
         for sub in subs:
             sub.close()
 

@@ -1,0 +1,616 @@
+{
+ "note": "Claude Code asks before each tool (`--permission-prompt-tool stdio`, an ask rule for every tool). Shapes from Claude Code 2.1.358, 2026-12-26. Run 0: a read, a command, a write; answer the last with deny (its result lists the denial). Run 1: Claude withdraws its request. Run 2: the turn is stopped while it asks.",
+ "runs": [
+  {
+   "steps": [
+    {
+     "out": {
+      "type": "system",
+      "subtype": "init",
+      "apiKeySource": "none",
+      "claude_code_version": "2.1.358",
+      "cwd": "$cwd",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read",
+       "Write"
+      ],
+      "mcp_servers": [],
+      "model": "claude-opus-5-5",
+      "permissionMode": "default",
+      "slash_commands": [],
+      "output_style": "default",
+      "skills": [],
+      "plugins": [],
+      "uuid": "00000000-0000-4000-8000-000000000061",
+      "session_id": "$session_id"
+     }
+    },
+    {
+     "out": {
+      "type": "assistant",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_01",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-opus-5-5",
+       "content": [
+        {
+         "type": "tool_use",
+         "id": "toolu_01",
+         "name": "Read",
+         "input": {
+          "file_path": "notes.md"
+         }
+        }
+       ],
+       "stop_reason": null,
+       "stop_sequence": null,
+       "usage": {
+        "input_tokens": 120,
+        "output_tokens": 30,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+       }
+      },
+      "uuid": "00000000-0000-4000-8000-000000000062",
+      "session_id": "$session_id"
+     }
+    },
+    {
+     "ask": {
+      "tool_name": "Read",
+      "display_name": "Read",
+      "input": {
+       "file_path": "notes.md"
+      },
+      "tool_use_id": "toolu_01",
+      "server_policy_ask_only": false,
+      "description": "notes.md",
+      "decision_reason_type": "rule",
+      "decision_reason_rule_source": "flagSettings"
+     },
+     "id": "req-read",
+     "allow": [
+      {
+       "out": {
+        "type": "user",
+        "parent_tool_use_id": null,
+        "message": {
+         "role": "user",
+         "content": [
+          {
+           "type": "tool_result",
+           "tool_use_id": "toolu_01",
+           "content": "1\tthree apples",
+           "is_error": false
+          }
+         ]
+        },
+        "uuid": "00000000-0000-4000-8000-000000000063",
+        "session_id": "$session_id"
+       }
+      }
+     ],
+     "deny": []
+    },
+    {
+     "out": {
+      "type": "assistant",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_02",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-opus-5-5",
+       "content": [
+        {
+         "type": "tool_use",
+         "id": "toolu_02",
+         "name": "Bash",
+         "input": {
+          "command": "npm test",
+          "description": "Run the tests"
+         }
+        }
+       ],
+       "stop_reason": null,
+       "stop_sequence": null,
+       "usage": {
+        "input_tokens": 120,
+        "output_tokens": 30,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+       }
+      },
+      "uuid": "00000000-0000-4000-8000-000000000064",
+      "session_id": "$session_id"
+     }
+    },
+    {
+     "ask": {
+      "tool_name": "Bash",
+      "display_name": "Bash",
+      "input": {
+       "command": "npm test",
+       "description": "Run the tests"
+      },
+      "tool_use_id": "toolu_02",
+      "server_policy_ask_only": false,
+      "description": "Run the tests",
+      "decision_reason_type": "rule",
+      "decision_reason_rule_source": "flagSettings"
+     },
+     "id": "req-run",
+     "allow": [
+      {
+       "out": {
+        "type": "user",
+        "parent_tool_use_id": null,
+        "message": {
+         "role": "user",
+         "content": [
+          {
+           "type": "tool_result",
+           "tool_use_id": "toolu_02",
+           "content": "ok",
+           "is_error": false
+          }
+         ]
+        },
+        "uuid": "00000000-0000-4000-8000-000000000065",
+        "session_id": "$session_id"
+       }
+      }
+     ],
+     "deny": [
+      {
+       "out": {
+        "type": "user",
+        "parent_tool_use_id": null,
+        "message": {
+         "role": "user",
+         "content": [
+          {
+           "type": "tool_result",
+           "tool_use_id": "toolu_02",
+           "content": "The principal denied this in Jah.",
+           "is_error": true
+          }
+         ]
+        },
+        "uuid": "00000000-0000-4000-8000-000000000066",
+        "session_id": "$session_id"
+       }
+      }
+     ]
+    },
+    {
+     "out": {
+      "type": "assistant",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_03",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-opus-5-5",
+       "content": [
+        {
+         "type": "tool_use",
+         "id": "toolu_03",
+         "name": "Write",
+         "input": {
+          "file_path": "notes.md",
+          "content": "the demo\n"
+         }
+        }
+       ],
+       "stop_reason": null,
+       "stop_sequence": null,
+       "usage": {
+        "input_tokens": 120,
+        "output_tokens": 30,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+       }
+      },
+      "uuid": "00000000-0000-4000-8000-000000000067",
+      "session_id": "$session_id"
+     }
+    },
+    {
+     "ask": {
+      "tool_name": "Write",
+      "display_name": "Write",
+      "input": {
+       "file_path": "notes.md",
+       "content": "the demo\n"
+      },
+      "tool_use_id": "toolu_03",
+      "server_policy_ask_only": false,
+      "description": "notes.md",
+      "matched_ask_rule": {
+       "source": "flagSettings",
+       "tool_name": "*"
+      }
+     },
+     "id": "req-write",
+     "allow": [
+      {
+       "out": {
+        "type": "user",
+        "parent_tool_use_id": null,
+        "message": {
+         "role": "user",
+         "content": [
+          {
+           "type": "tool_result",
+           "tool_use_id": "toolu_03",
+           "content": "File created",
+           "is_error": false
+          }
+         ]
+        },
+        "uuid": "00000000-0000-4000-8000-000000000068",
+        "session_id": "$session_id"
+       }
+      },
+      {
+       "out": {
+        "type": "assistant",
+        "parent_tool_use_id": null,
+        "message": {
+         "id": "msg_04",
+         "type": "message",
+         "role": "assistant",
+         "model": "claude-opus-5-5",
+         "content": [
+          {
+           "type": "text",
+           "text": "All done."
+          }
+         ],
+         "stop_reason": null,
+         "stop_sequence": null,
+         "usage": {
+          "input_tokens": 120,
+          "output_tokens": 30,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0
+         }
+        },
+        "uuid": "00000000-0000-4000-8000-000000000069",
+        "session_id": "$session_id"
+       }
+      },
+      {
+       "out": {
+        "type": "result",
+        "subtype": "success",
+        "duration_ms": 1500,
+        "duration_api_ms": 1300,
+        "is_error": false,
+        "num_turns": 3,
+        "result": "All done.",
+        "stop_reason": "end_turn",
+        "total_cost_usd": 0.0123,
+        "usage": {
+         "input_tokens": 120,
+         "output_tokens": 30,
+         "cache_creation_input_tokens": 0,
+         "cache_read_input_tokens": 0
+        },
+        "modelUsage": {},
+        "permission_denials": [],
+        "uuid": "00000000-0000-4000-8000-000000000070",
+        "session_id": "$session_id"
+       }
+      }
+     ],
+     "deny": [
+      {
+       "out": {
+        "type": "user",
+        "parent_tool_use_id": null,
+        "message": {
+         "role": "user",
+         "content": [
+          {
+           "type": "tool_result",
+           "tool_use_id": "toolu_03",
+           "content": "The principal denied this in Jah.",
+           "is_error": true
+          }
+         ]
+        },
+        "uuid": "00000000-0000-4000-8000-000000000071",
+        "session_id": "$session_id"
+       }
+      },
+      {
+       "out": {
+        "type": "assistant",
+        "parent_tool_use_id": null,
+        "message": {
+         "id": "msg_04",
+         "type": "message",
+         "role": "assistant",
+         "model": "claude-opus-5-5",
+         "content": [
+          {
+           "type": "text",
+           "text": "The tests pass; I left the notes."
+          }
+         ],
+         "stop_reason": null,
+         "stop_sequence": null,
+         "usage": {
+          "input_tokens": 120,
+          "output_tokens": 30,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0
+         }
+        },
+        "uuid": "00000000-0000-4000-8000-000000000072",
+        "session_id": "$session_id"
+       }
+      },
+      {
+       "out": {
+        "type": "result",
+        "subtype": "success",
+        "duration_ms": 1500,
+        "duration_api_ms": 1300,
+        "is_error": false,
+        "num_turns": 3,
+        "result": "The tests pass; I left the notes.",
+        "stop_reason": "end_turn",
+        "total_cost_usd": 0.0123,
+        "usage": {
+         "input_tokens": 120,
+         "output_tokens": 30,
+         "cache_creation_input_tokens": 0,
+         "cache_read_input_tokens": 0
+        },
+        "modelUsage": {},
+        "permission_denials": [
+         {
+          "tool_name": "Write",
+          "tool_use_id": "toolu_03",
+          "tool_input": {
+           "file_path": "notes.md",
+           "content": "the demo\n"
+          }
+         }
+        ],
+        "uuid": "00000000-0000-4000-8000-000000000073",
+        "session_id": "$session_id"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "steps": [
+    {
+     "out": {
+      "type": "system",
+      "subtype": "init",
+      "apiKeySource": "none",
+      "claude_code_version": "2.1.358",
+      "cwd": "$cwd",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read",
+       "Write"
+      ],
+      "mcp_servers": [],
+      "model": "claude-opus-5-5",
+      "permissionMode": "default",
+      "slash_commands": [],
+      "output_style": "default",
+      "skills": [],
+      "plugins": [],
+      "uuid": "00000000-0000-4000-8000-000000000074",
+      "session_id": "$session_id"
+     }
+    },
+    {
+     "out": {
+      "type": "assistant",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_05",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-opus-5-5",
+       "content": [
+        {
+         "type": "tool_use",
+         "id": "toolu_04",
+         "name": "Bash",
+         "input": {
+          "command": "npm test",
+          "description": "Run the tests"
+         }
+        }
+       ],
+       "stop_reason": null,
+       "stop_sequence": null,
+       "usage": {
+        "input_tokens": 120,
+        "output_tokens": 30,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+       }
+      },
+      "uuid": "00000000-0000-4000-8000-000000000075",
+      "session_id": "$session_id"
+     }
+    },
+    {
+     "out": {
+      "type": "control_request",
+      "request_id": "req-gone",
+      "request": {
+       "subtype": "can_use_tool",
+       "tool_name": "Bash",
+       "display_name": "Bash",
+       "input": {
+        "command": "npm test",
+        "description": "Run the tests"
+       },
+       "tool_use_id": "toolu_04",
+       "description": "Run the tests",
+       "decision_reason_type": "rule",
+       "decision_reason_rule_source": "flagSettings"
+      }
+     }
+    },
+    {
+     "out": {
+      "type": "control_cancel_request",
+      "request_id": "req-gone"
+     }
+    },
+    {
+     "out": {
+      "type": "assistant",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_06",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-opus-5-5",
+       "content": [
+        {
+         "type": "text",
+         "text": "Never mind."
+        }
+       ],
+       "stop_reason": null,
+       "stop_sequence": null,
+       "usage": {
+        "input_tokens": 120,
+        "output_tokens": 30,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+       }
+      },
+      "uuid": "00000000-0000-4000-8000-000000000076",
+      "session_id": "$session_id"
+     }
+    },
+    {
+     "sleep": 0.3
+    },
+    {
+     "out": {
+      "type": "result",
+      "subtype": "success",
+      "duration_ms": 1500,
+      "duration_api_ms": 1300,
+      "is_error": false,
+      "num_turns": 3,
+      "result": "Never mind.",
+      "stop_reason": "end_turn",
+      "total_cost_usd": 0.0123,
+      "usage": {
+       "input_tokens": 120,
+       "output_tokens": 30,
+       "cache_creation_input_tokens": 0,
+       "cache_read_input_tokens": 0
+      },
+      "modelUsage": {},
+      "permission_denials": [],
+      "uuid": "00000000-0000-4000-8000-000000000077",
+      "session_id": "$session_id"
+     }
+    }
+   ]
+  },
+  {
+   "steps": [
+    {
+     "out": {
+      "type": "system",
+      "subtype": "init",
+      "apiKeySource": "none",
+      "claude_code_version": "2.1.358",
+      "cwd": "$cwd",
+      "tools": [
+       "Bash",
+       "Edit",
+       "Read",
+       "Write"
+      ],
+      "mcp_servers": [],
+      "model": "claude-opus-5-5",
+      "permissionMode": "default",
+      "slash_commands": [],
+      "output_style": "default",
+      "skills": [],
+      "plugins": [],
+      "uuid": "00000000-0000-4000-8000-000000000078",
+      "session_id": "$session_id"
+     }
+    },
+    {
+     "out": {
+      "type": "assistant",
+      "parent_tool_use_id": null,
+      "message": {
+       "id": "msg_07",
+       "type": "message",
+       "role": "assistant",
+       "model": "claude-opus-5-5",
+       "content": [
+        {
+         "type": "tool_use",
+         "id": "toolu_05",
+         "name": "Bash",
+         "input": {
+          "command": "npm test",
+          "description": "Run the tests"
+         }
+        }
+       ],
+       "stop_reason": null,
+       "stop_sequence": null,
+       "usage": {
+        "input_tokens": 120,
+        "output_tokens": 30,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0
+       }
+      },
+      "uuid": "00000000-0000-4000-8000-000000000079",
+      "session_id": "$session_id"
+     }
+    },
+    {
+     "ask": {
+      "tool_name": "Bash",
+      "display_name": "Bash",
+      "input": {
+       "command": "npm test",
+       "description": "Run the tests"
+      },
+      "tool_use_id": "toolu_05",
+      "server_policy_ask_only": false,
+      "description": "Run the tests",
+      "decision_reason_type": "rule",
+      "decision_reason_rule_source": "flagSettings"
+     },
+     "id": "req-open",
+     "allow": [],
+     "deny": []
+    }
+   ]
+  }
+ ]
+}

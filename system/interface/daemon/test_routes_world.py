@@ -397,11 +397,15 @@ class EventsTest(DaemonCase):
         self.assertIn("page.demo-notes", second["current"]["pinned"])
 
     async def test_channel_gets_deliver_only(self) -> None:
-        async with self.client.ws_connect("/ws?role=channel&host=claude-code", headers={"Authorization": "Bearer agent-token-for-daemon-tests"}) as ws:
+        url = "/ws?role=channel&host=claude-code&thread=t-1&session=session.demo.2026-12-22-001"
+        async with self.client.ws_connect(url, headers={"Authorization": "Bearer agent-token-for-daemon-tests"}) as ws:
             await asyncio.sleep(0.05)
             bus = self.app["bus"]
             self.assertEqual(len(bus.channels("claude-code")), 1)
             bus.publish({"type": "file", "path": "x"})
+            self.assertIsNone(bus.deliver("claude-code", "session.demo.2026-12-22-002", "not here", thread="t-2"))
+            self.assertIsNotNone(bus.deliver("claude-code", "session.demo.2026-12-22-002", "by its thread", thread="t-1"))
+            self.assertEqual(json.loads((await ws.receive(timeout=5)).data)["text"], "by its thread")
             bus.deliver("claude-code", "session.demo.2026-12-22-001", "hello")
             frame = json.loads((await ws.receive(timeout=5)).data)
         self.assertEqual(frame, {"type": "deliver", "host": "claude-code", "session_id": "session.demo.2026-12-22-001", "text": "hello"})

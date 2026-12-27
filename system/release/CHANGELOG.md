@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.36] - 2026-12-26
+
+### Added
+
+- Claude Code sessions started from the interface ask before they act, whatever the principal's Claude Code settings allow, and a message goes only to the Claude Code window that is in that session.
+
+
 ## [0.8.35] - 2026-12-26
 
 ### Added

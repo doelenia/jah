@@ -4,7 +4,7 @@
 
 They need `codex` and `claude` on PATH, signed in (Codex with ChatGPT, Claude Code with
 claude.ai). Each runs in an empty temporary folder with prompts that need no tool, so no
-approval is asked; they use the principal's own model and permission settings.
+approval is asked; they use the principal's own model, and Codex its own permission settings.
 """
 
 from __future__ import annotations

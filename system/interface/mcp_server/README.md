@@ -22,16 +22,19 @@ While the daemon runs, acts go through `POST /api/act` with the agent credential
 
 - Declares `experimental["claude/channel"]` and never `claude/channel/permission`: the permission relay stays off.
 - Serves the MCP handshake era only (`initialize`), because Claude Code does not register a channel server that negotiates revision 2026-07-28. Without `--channel` the server answers both eras.
-- After the handshake it connects to the daemon's `/ws?role=channel&host=claude-code` with the agent credential, and turns each `deliver` event into one `notifications/claude/channel` (`content` the text, `meta.session_id`). It retries while it runs, since the daemon may start, stop or restart.
+- After the handshake it connects to the daemon's `/ws?role=channel&host=claude-code` with the agent credential, saying which conversation its window is in (`thread` from `CLAUDE_CODE_SESSION_ID`, which Claude Code sets, and `session` from `JAH_SESSION`), and turns each `deliver` event into one `notifications/claude/channel` (`content` the text, `meta.session_id`). It retries while it runs, since the daemon may start, stop or restart.
 - Claude Code loads a development channel only when started with `--dangerously-load-development-channels server:<name>`. A session started without it drops channel notifications silently, while the daemon would still count the server as a channel and send it messages. So keep `--channel` out of `.mcp.json` and load the channel server only for a session started with the flag:
 
 ```bash
-claude --mcp-config system/interface/mcp_server/channel.mcp.sample.json --dangerously-load-development-channels server:jah-channel
+claude --resume <thread> --mcp-config system/interface/mcp_server/channel.mcp.sample.json --dangerously-load-development-channels server:jah-channel
 ```
+
+- `<thread>` is the session's conversation: the panel shows it in "continue in Claude Code", and the session's `instance.yaml` keeps it as `host_thread`.
+- The window takes the messages of the session it is in and no other: the one whose conversation it resumed, or the one named by `JAH_SESSION` when it was started. A message to any other session runs `claude -p` on that session's own conversation. When two windows are in one session, the newest gets the message.
+- The window is known by the conversation it started with. After `/clear`, or a `/resume` of another conversation inside it, it still takes the first one's messages; `--continue` may not be recognized. Close it and start it again with `--resume <thread>`.
 
 - Started this way, Claude Code 2.1.358 prints "server:jah-channel · no MCP server configured with that name", although the channel works: a message sent from the session panel arrives. To check it, look for "Channel notifications registered" in Claude Code's log for the server (macOS: `~/Library/Caches/claude-cli-nodejs/<folder>/mcp-logs-jah-channel/`).
 - Claude Code asks before its first `reply`: `jah-channel` is a server of its own, so a rule that allows `mcp__jah` does not cover it. Until the principal answers in that window, the session panel shows no reply. The principal can allow it there for good, or add `mcp__jah-channel__reply` to `permissions.allow`.
-- The channel takes every message sent to a Claude Code session while it is open, whichever session the panel shows. That window has not read the session's earlier turns; the message carries its `session_id`.
 
 ## Samples (never installed from here)
 

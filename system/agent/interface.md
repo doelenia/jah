@@ -251,7 +251,9 @@ render_note(host: str, cap_chars: int) -> tuple[str, str | None]   # the note, a
 
 ### Acting on chat
 
-The interface can start a Jah session on a chat host, send it a message, stop a turn and answer the host's permission requests. Each is an act (`start`, `message`, `stop`, `answer`), and the routes are in `api.md`. A message may carry addresses (`attach`); the principal's selection reaches the host in the prompt note. A message to a running Claude Code can go in through its channel instead of a new process.
+The interface can start a Jah session on a chat host, send it a message, stop a turn and answer the host's permission requests. Each is an act (`start`, `message`, `stop`, `answer`), and the routes are in `api.md`. A message may carry addresses (`attach`); the principal's selection reaches the host in the prompt note. A message to a session that is open in a Claude Code window can go in through that window's channel instead of a new process.
+
+An agent started here asks before it acts: reading inside the Jah root and writing in its own session's folder go ahead, and the principal answers the rest in the session panel (Claude Code: `chat/approval.py`; Codex: its own settings).
 
 ## 7. Suggestion by permission
 

@@ -156,19 +156,28 @@ class ChannelTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             Bus().attach_channel("")
 
-    async def test_deliver_goes_to_the_newest_channel_only(self) -> None:
+    async def test_deliver_goes_to_the_channel_in_that_session_only(self) -> None:
         bus = Bus()
         ui = bus.subscribe()
-        old = bus.attach_channel("claude-code")
-        new = bus.attach_channel("claude-code")
-        codex = bus.attach_channel("codex")
-        old_sub, new_sub, codex_sub = bus.subscribe(old), bus.subscribe(new), bus.subscribe(codex)
-        event = {"type": "deliver", "host": "claude-code", "session_id": "session.demo.2026-12-22-001", "text": "Go on."}
-        bus.publish(event)
-        self.assertEqual(await take(new_sub, 1), [event])
-        self.assertTrue(await nothing_within(old_sub))
-        self.assertTrue(await nothing_within(codex_sub))
-        self.assertTrue(await nothing_within(ui))
+        sid = "session.demo.2026-12-22-001"
+        by_thread = bus.attach_channel("claude-code", thread="t-1")
+        by_session = bus.attach_channel("claude-code", thread="t-9", session=sid)
+        elsewhere = bus.attach_channel("claude-code", thread="t-2", session="session.demo.2026-12-22-002")
+        silent = bus.attach_channel("claude-code")
+        codex = bus.attach_channel("codex", thread="t-1", session=sid)
+        subs = {c: bus.subscribe(c) for c in (by_thread, by_session, elsewhere, silent, codex)}
+        event = {"type": "deliver", "host": "claude-code", "session_id": sid, "text": "Go on."}
+
+        self.assertEqual(bus.deliver("claude-code", sid, "Go on.", thread="t-1"), by_session)  # both are in it: the newest
+        self.assertEqual(await take(subs[by_session], 1), [event])
+        bus.detach_channel(by_session)
+        self.assertEqual(bus.deliver("claude-code", sid, "Go on.", thread="t-1"), by_thread)
+        self.assertEqual(await take(subs[by_thread], 1), [event])
+        self.assertIsNone(bus.deliver("claude-code", sid, "Go on."))  # its thread is not known yet
+        self.assertIsNone(bus.deliver("claude-code", "session.demo.2026-12-22-003", "Go on.", thread="t-3"))
+        self.assertIsNone(bus.deliver("claude-code", "", "Go on.", thread=""))  # nothing matches nothing
+        for other in (ui, subs[elsewhere], subs[silent], subs[codex], subs[by_thread]):
+            self.assertTrue(await nothing_within(other))
 
     async def test_channel_subscriptions_get_only_deliver(self) -> None:
         bus = Bus()
@@ -179,8 +188,8 @@ class ChannelTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_deliver_after_newest_detaches_goes_to_previous(self) -> None:
         bus = Bus()
-        old = bus.attach_channel("claude-code")
-        new = bus.attach_channel("claude-code")
+        old = bus.attach_channel("claude-code", session="session.x")
+        new = bus.attach_channel("claude-code", session="session.x")
         old_sub = bus.subscribe(old)
         bus.detach_channel(new)
         self.assertEqual(bus.deliver("claude-code", "session.x", "hi"), old)
@@ -190,7 +199,8 @@ class ChannelTest(unittest.IsolatedAsyncioTestCase):
         bus = Bus()
         ui = bus.subscribe()
         self.assertIsNone(bus.deliver("claude-code", "session.x", "hi"))
-        bus.publish({"type": "deliver", "host": "claude-code", "session_id": "s", "text": "t"})
+        with self.assertRaises(ValueError):  # it is for one channel, never for everyone
+            bus.publish({"type": "deliver", "host": "claude-code", "session_id": "s", "text": "t"})
         self.assertTrue(await nothing_within(ui))
 
     async def test_detach_ends_its_subscriptions(self) -> None:

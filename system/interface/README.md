@@ -97,9 +97,15 @@ Then:
 - **Let a session keep its thread:** the principal's session type needs the optional fields `host_thread` and `skills`, and their workflow type `skills`, as in `system/bootstrap/types/`. A migrated Jah does not get them by itself.
 - **The principal answers the host's own questions:** Claude Code asks to trust the folder and to use the `jah` server; Codex loads a project's `.codex/` only once the principal trusts the project, and asks to trust each hook (`/hooks`).
 - **Skills:** `python3 system/engines/cli.py export-skills` links the active skills into `.claude/skills/` and `.agents/skills/`.
-- **The channel** is for one Claude Code session at a time, started with the flag in `mcp_server/README.md`. Keep it out of `.mcp.json`.
+- **The channel** belongs to a Claude Code window started with the flag in `mcp_server/README.md`, and takes the messages of the session that window is in. Keep it out of `.mcp.json`.
 
-A session started from the interface runs `codex app-server` or `claude -p` in the Jah root. `JAH_CHAT_COMMAND_CODEX` and `JAH_CHAT_COMMAND_CLAUDE` name the commands when they are not on the `PATH`. `claude -p` cannot ask for permission, so what it may do is what `.claude/settings.json` allows; Codex's requests show in the session panel.
+A session started from the interface runs `codex app-server` or `claude -p` in the Jah root. `JAH_CHAT_COMMAND_CODEX` and `JAH_CHAT_COMMAND_CLAUDE` name the commands when they are not on the `PATH`.
+
+What a session may do without asking (its requests show in the session panel, and only the principal's click answers them):
+
+- **Claude Code** reads inside the Jah root and writes in the session's own folder. It asks for everything else: any other edit, any command that is not plain reading, the web, other servers' tools. This holds whatever the principal's Claude Code settings allow, and changes none of them: Claude Code outside Jah works as before. Their deny rules, ask rules and hooks still count here. The rule is `chat/approval.py`.
+- **Codex** follows its own settings (`approval_policy` and `sandbox_mode` in `~/.codex/config.toml`).
+- A Claude Code turn leaves nothing running in the background, since nobody could be asked after it.
 
 ## Tests
 

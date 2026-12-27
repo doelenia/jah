@@ -16,7 +16,7 @@ EVENT_KINDS: frozenset[str] = frozenset({"text", "tool", "approval_request", "tu
 
 
 class NotSupported(Exception):
-    """The host cannot do this (e.g. `steer` or `answer` on Claude Code headless)."""
+    """The host cannot do this (e.g. `steer` on Claude Code headless)."""
 
 
 @dataclass
@@ -34,11 +34,13 @@ class Event:
 class Runner(Protocol):
     host: str
 
-    async def start(self, cwd: Path, prompt: str, resume: str | None = None, *, session: str | None = None) -> str:
+    async def start(self, cwd: Path, prompt: str, resume: str | None = None, *, session: str | None = None,
+                    folder: Path | None = None) -> str:
         """Start (or resume) a thread in `cwd` with a first prompt; returns the host's thread id.
 
         `session` is the Jah session id. A host that runs each chat in a process of its own gets it as
-        `JAH_SESSION`, so what the agent does there is recorded as done in that session.
+        `JAH_SESSION`, so what the agent does there is recorded as done in that session. `folder` is that
+        session's folder: Claude Code writes there without asking (`approval.py`).
         """
         ...
 
@@ -55,7 +57,7 @@ class Runner(Protocol):
         ...
 
     async def answer(self, thread: str, request_id: str, allow: bool) -> None:
-        """Answer an approval request. May raise NotSupported."""
+        """Answer an approval request. KeyError when it is no longer waiting. May raise NotSupported."""
         ...
 
     def events(self) -> AsyncIterator[Event]:

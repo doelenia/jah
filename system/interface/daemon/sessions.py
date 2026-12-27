@@ -283,7 +283,7 @@ class SessionManager:
         text = first_message(session_id, folder, prompt, target=target, workflow_id=workflow_id)
         session.status = "running"
         try:
-            thread = await runner.start(_cwd(), text, session=session_id)
+            thread = await runner.start(_cwd(), text, session=session_id, folder=folder)
         except Exception as exc:  # the host could not take the session
             session.status = "idle"
             message = f"{host} could not start: {exc}"
@@ -303,8 +303,8 @@ class SessionManager:
             session.held = []  # a quick reply waits until the message itself is written
             try:
                 delivered = None
-                if session.host == "claude-code" and self.bus.channels("claude-code"):
-                    delivered = self.bus.deliver("claude-code", session.session_id, body)
+                if session.host == "claude-code":  # a Claude Code window open on this session takes it
+                    delivered = self.bus.deliver("claude-code", session.session_id, body, thread=session.thread)
                 if delivered is None:
                     await self._send(session, body)
                 fields: dict[str, Any] = {"actor": "principal", "via": self.via, "op": "message",
@@ -540,7 +540,8 @@ class SessionManager:
         session.status = "running"
         try:
             if session.resume:
-                thread = await runner.start(_cwd(), body, resume=session.thread, session=session.session_id)
+                thread = await runner.start(_cwd(), body, resume=session.thread, session=session.session_id,
+                                            folder=session.path)
                 if thread != session.thread:
                     await self._bind(session, thread)
                 session.resume = False

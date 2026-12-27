@@ -410,6 +410,26 @@ class StopTest(SessionApiCase):
 
 @V0_SKIP
 class ApprovalTest(SessionApiCase):
+    async def test_a_claude_session_asks_and_writes_in_its_own_folder(self) -> None:
+        self.use_claude("claude_approval.json")
+        sid = (await self.start(host="claude-code", context="demo", prompt="Run the tests."))["session_id"]
+        seen = await self.until(self.session_event(sid, "approval_request", request_id="req-run"))
+        self.assertEqual(seen[-1]["event"]["data"]["command"], "npm test")
+        _, state = await self.call("GET", f"/api/sessions/{sid}")
+        self.assertEqual(([p["request_id"] for p in state["pending_approvals"]], state["status"]), (["req-run"], "running"))
+        status, _ = await self.call("POST", f"/api/sessions/{sid}/approvals/req-run", {"allow": True}, headers=AGENT)
+        self.assertEqual(status, 403)  # Claude cannot answer itself
+        status, _ = await self.call("POST", f"/api/sessions/{sid}/approvals/req-run", {"allow": True})
+        self.assertEqual(status, 200)
+        await self.until(self.session_event(sid, "approval_request", request_id="req-write"))  # notes.md is not in its folder
+        status, _ = await self.call("POST", f"/api/sessions/{sid}/approvals/req-write", {"allow": False})
+        self.assertEqual(status, 200)
+        await self.until(self.session_event(sid, "turn_end"))
+        self.assertEqual([(a.actor, a.fields["ref"], a.fields["after"]) for a in self.acts("answer", sid)],
+                         [("principal", "req-run", "allow"), ("principal", "req-write", "deny")])
+        folder = Path(self.app[SESSIONS_KEY]._sessions[sid].path).resolve()
+        self.assertEqual(self.app[SESSIONS_KEY]._runners["claude-code"]._sessions[state["thread"]].folder, str(folder))
+
     async def test_a_codex_approval_is_an_event_and_only_the_ui_answers_it(self) -> None:
         self.use_codex(loosen_first_turn("codex_approval.json", self.tmp))
         sid = (await self.start(host="codex", context="demo", prompt="Run the tests and fix the typo."))["session_id"]
@@ -457,7 +477,8 @@ class ChannelTest(SessionApiCase):
         sid = (await self.start(host="claude-code", context="demo", prompt="Summarize the notes."))["session_id"]
         await self.until(self.session_event(sid, "turn_end"))
 
-        channel = self.bus.attach_channel("claude-code")
+        _, state = await self.call("GET", f"/api/sessions/{sid}")
+        channel = self.bus.attach_channel("claude-code", thread=state["thread"])
         delivered = self.bus.subscribe(channel=channel)
         self.addCleanup(delivered.close)
         status, _ = await self.call("POST", f"/api/sessions/{sid}/messages",
@@ -473,11 +494,26 @@ class ChannelTest(SessionApiCase):
         self.assertEqual([(m.fields["after"], m.fields["attach"]) for m in messages],
                          [("Look at this.", ["page.demo-notes#^d1a2"])])
 
+    async def test_a_window_on_another_conversation_gets_nothing(self) -> None:
+        self.use_claude("claude_turn.json")
+        sid = (await self.start(host="claude-code", context="demo", prompt="Summarize the notes."))["session_id"]
+        await self.until(self.session_event(sid, "turn_end"))
+        for more in ({}, {"thread": "another", "session": "session.demo.2026-12-22-999"}):
+            channel = self.bus.attach_channel("claude-code", **more)
+            delivered = self.bus.subscribe(channel=channel)
+            self.addCleanup(delivered.close)
+        status, _ = await self.call("POST", f"/api/sessions/{sid}/messages", {"text": "And the tasks?"})
+        self.assertEqual(status, 202)
+        await self.until(self.session_event(sid, "turn_end"))
+        self.assertEqual(read_log(self.claude_log)[1]["stdin"], "And the tasks?")  # its own conversation answers
+        with self.assertRaises((asyncio.TimeoutError, TimeoutError)):
+            await asyncio.wait_for(delivered.__anext__(), 0.2)
+
     async def test_the_channels_reply_and_messages_from_elsewhere_are_events_once(self) -> None:
         self.use_claude("claude_turn.json")
         sid = (await self.start(host="claude-code", context="demo", prompt="Summarize the notes."))["session_id"]
         await self.until(self.session_event(sid, "turn_end"))
-        channel = self.bus.attach_channel("claude-code")
+        channel = self.bus.attach_channel("claude-code", session=sid)
         delivered = self.bus.subscribe(channel=channel)
         self.addCleanup(delivered.close)
         await self.call("POST", f"/api/sessions/{sid}/messages", {"text": "Look at this."})

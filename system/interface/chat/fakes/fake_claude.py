@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stands in for `claude -p ... --output-format stream-json`: replays one recorded run per call.
+"""Stands in for `claude -p ... --input-format stream-json --output-format stream-json`: replays one recorded run per call.
 
     fake_claude.py --script RECORDING.json --log LOG.jsonl [claude's own arguments...]
 
@@ -9,13 +9,16 @@ in the log) replays `runs[n]`. A run is `{"steps": [...], "ignore": ["SIGINT", .
 
 - `{"out": {...}}`: write this stream-json message to stdout. The string `"$session_id"`
   becomes the id after `--resume` or `--session-id`, and `"$cwd"` the working directory.
+- `{"ask": {...}, "id": "req-1", "allow": [...], "deny": [...]}`: send this `can_use_tool` request, wait for
+  its answer on stdin, add the answer to `LOG.answers`, then replay the steps for it.
 - `{"stderr": "text"}`: write a line to stderr.
 - `{"sleep": 0.05}`: wait that many seconds.
 - `{"wait_signal": true}`: wait until a signal the run does not ignore arrives.
 - `{"exit": 1}`: exit with that code now.
 
-Before replaying it reads its stdin (the prompt) to the end, then logs
-`{"argv", "stdin", "cwd", "jah_session"}` as one line. SIGINT exits 130 and SIGTERM 143, unless ignored.
+Before replaying it reads one message from stdin, then logs `{"argv", "stdin", "cwd", "jah_session"}`
+as one line (`stdin` is the message's text). After its steps it ends only when stdin is closed, like the
+real one. SIGINT exits 130 and SIGTERM 143, unless ignored.
 """
 
 from __future__ import annotations
@@ -45,6 +48,38 @@ def flag_value(argv: list[str], flag: str) -> str | None:
     return None
 
 
+def replay(steps: list[dict], names: dict[str, str], answers: str) -> int | None:
+    """Play the steps; the exit code when one says so."""
+    for step in steps:
+        if "out" in step:
+            write(fill(step["out"], names))
+        elif "ask" in step:
+            write({"type": "control_request", "request_id": step["id"], "request": {"subtype": "can_use_tool", **fill(step["ask"], names)}})
+            answer = json.loads(sys.stdin.readline())["response"]
+            if answer["request_id"] != step["id"]:
+                raise ValueError(f"an answer to {answer['request_id']}, not to {step['id']}")
+            with open(answers, "a", encoding="utf-8") as f:
+                f.write(json.dumps(answer) + "\n")
+            code = replay(step.get(answer["response"]["behavior"], []), names, answers)
+            if code is not None:
+                return code
+        elif "stderr" in step:
+            print(step["stderr"], file=sys.stderr, flush=True)
+        elif "sleep" in step:
+            time.sleep(step["sleep"])
+        elif step.get("wait_signal"):
+            while True:
+                time.sleep(0.05)
+        elif "exit" in step:
+            return int(step["exit"])
+    return None
+
+
+def write(message: dict) -> None:
+    sys.stdout.write(json.dumps(message) + "\n")
+    sys.stdout.flush()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--script", required=True)
@@ -57,7 +92,7 @@ def main() -> int:
             index = sum(1 for line in f if line.strip())
     except FileNotFoundError:
         index = 0
-    prompt = sys.stdin.read()
+    prompt = json.loads(sys.stdin.readline())["message"]["content"]
     with open(args.log, "a", encoding="utf-8") as f:
         f.write(json.dumps({"argv": claude_argv, "stdin": prompt, "cwd": os.getcwd(), "jah_session": os.environ.get("JAH_SESSION")}) + "\n")
     if index >= len(runs):
@@ -76,19 +111,10 @@ def main() -> int:
 
     session = flag_value(claude_argv, "--resume") or flag_value(claude_argv, "--session-id") or ""
     names = {"$session_id": session, "$cwd": os.getcwd()}
-    for step in run["steps"]:
-        if "out" in step:
-            sys.stdout.write(json.dumps(fill(step["out"], names)) + "\n")
-            sys.stdout.flush()
-        elif "stderr" in step:
-            print(step["stderr"], file=sys.stderr, flush=True)
-        elif "sleep" in step:
-            time.sleep(step["sleep"])
-        elif step.get("wait_signal"):
-            while True:
-                time.sleep(0.05)
-        elif "exit" in step:
-            return int(step["exit"])
+    code = replay(run["steps"], names, args.log + ".answers")
+    if code is not None:
+        return code
+    sys.stdin.read()
     return 0
 
 

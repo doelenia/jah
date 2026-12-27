@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import shutil
 import tempfile
 import unittest
@@ -9,10 +10,10 @@ from pathlib import Path
 
 from chat import get_runner
 from chat.claude import ClaudeError, ClaudePrintRunner
-from chat.fakes import claude_command, claude_runner, collect, missing_keys, read_log
+from chat.fakes import claude_command, claude_runner, collect, missing_keys, read_answers, read_log
 from chat.runner import NotSupported, Runner
 
-BASE_ARGS = ["-p", "--output-format", "stream-json", "--verbose"]
+BASE_ARGS = ["-p", "--input-format", "--output-format", "stream-json", "--verbose"]
 
 
 def texts(events) -> list[str]:
@@ -110,12 +111,69 @@ class ClaudeRunnerTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("haven't granted it", refusals[0]["message"])
         self.assertEqual(events[-1].data["status"], "completed")
 
-    async def test_steer_and_answer_are_not_supported(self) -> None:
+    async def test_every_run_asks_whatever_the_settings_allow(self) -> None:
+        runner = self.runner("claude_turn.json", extra_args=["--permission-mode", "bypassPermissions"])
+        thread = await runner.start(self.tmp, "Summarize the notes.")
+        await collect(runner)
+        await runner.send(thread, "And the tasks?")
+        await collect(runner)
+        for run in read_log(self.log):
+            argv = run["argv"]
+            self.assertEqual(argv[-6:-1], ["--permission-mode", "default", "--permission-prompt-tool", "stdio", "--settings"])  # the last word
+            self.assertEqual(json.loads(argv[-1])["permissions"]["ask"], ["*"])
+
+    async def test_a_tool_call_waits_for_the_answer(self) -> None:
+        runner = self.runner("claude_approval.json")
+        thread = await runner.start(self.tmp, "Run the tests and fix the notes.")
+        events = await collect(runner, "approval_request")
+        self.assertContract(events)
+        self.assertEqual([e.data["name"] for e in events if e.kind == "tool"], ["Read", "Bash"])  # the read went ahead
+        self.assertEqual(events[-1].data, {"request_id": "req-run", "tool": "Bash", "kind": "command", "description": "Run `npm test`",
+                                           "command": "npm test", "cwd": str(self.tmp), "reason": "Run the tests"})
+        with self.assertRaises(KeyError):
+            await runner.answer(thread, "req-other", True)
+        with self.assertRaises(KeyError):
+            await runner.answer("another-thread", "req-run", True)
+        await runner.answer(thread, "req-run", True)
+
+        events = await collect(runner, "approval_request")
+        self.assertEqual((events[-1].data["description"], events[-1].data["detail"]), ("Write notes.md", "the demo\n"))
+        await runner.answer(thread, "req-write", False)
+        with self.assertRaises(KeyError):
+            await runner.answer(thread, "req-write", True)  # one answer each
+
+        events = await collect(runner)
+        self.assertEqual([e.kind for e in events], ["text", "turn_end"])  # what the principal denied is not reported as refused too
+        read, ran, wrote = read_answers(self.log)
+        self.assertEqual((read["request_id"], read["response"]), ("req-read", {"behavior": "allow", "updatedInput": {"file_path": "notes.md"}}))
+        self.assertEqual(ran["response"], {"behavior": "allow", "updatedInput": {"command": "npm test", "description": "Run the tests"}})
+        self.assertEqual((wrote["response"]["behavior"], "principal denied" in wrote["response"]["message"]), ("deny", True))
+
+        await runner.send(thread, "Again.")  # the process ended with its turn, so this one starts; Claude withdraws its request
+        await collect(runner, "text")
+        with self.assertRaises(KeyError):
+            await runner.answer(thread, "req-gone", True)
+        await collect(runner)
+
+        await runner.send(thread, "And again.")
+        await collect(runner, "approval_request")
+        await runner.stop(thread)
+        self.assertEqual((await collect(runner))[-1].data["status"], "interrupted")
+        with self.assertRaises(KeyError):
+            await runner.answer(thread, "req-open", True)
+
+    async def test_it_writes_in_its_own_folder_without_asking(self) -> None:
+        runner = self.runner("claude_approval.json")
+        thread = await runner.start(self.tmp, "Run the tests and fix the notes.", folder=self.tmp)
+        await collect(runner, "approval_request")
+        await runner.answer(thread, "req-run", False)
+        self.assertEqual([e.kind for e in await collect(runner)], ["tool", "text", "turn_end"])
+        self.assertEqual([a["response"]["behavior"] for a in read_answers(self.log)], ["allow", "deny", "allow"])
+
+    async def test_steer_is_not_supported(self) -> None:
         runner = self.runner("claude_turn.json")
         with self.assertRaises(NotSupported):
             await runner.steer("any", "more")
-        with self.assertRaises(NotSupported):
-            await runner.answer("any", "0", True)
 
     async def test_stop_ends_the_turn_then_kills_a_stubborn_run(self) -> None:
         runner = self.runner("claude_stop.json", stop_grace=0.3)

@@ -71,6 +71,11 @@ def read_log(log: Path) -> list[dict]:
     return [json.loads(line) for line in Path(log).read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
+def read_answers(log: Path) -> list[dict]:
+    """What the fake Claude was answered, request by request: `{"subtype", "request_id", "response"}`."""
+    return read_log(Path(f"{log}.answers"))
+
+
 def missing_keys(event: Event) -> list[str]:
     """The required data keys this event lacks (empty when it keeps the contract)."""
     return [key for key in REQUIRED_KEYS.get(event.kind, ()) if key not in event.data]

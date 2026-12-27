@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from fixtures import RootTestCase
@@ -172,7 +173,9 @@ class ChannelTest(RootTestCase):
 
     def test_one_deliver_becomes_one_notification(self) -> None:
         self.daemon.write_daemon_json()
-        proc = self.start()
+        window = {"CLAUDE_CODE_SESSION_ID": "0f-thread", "JAH_SESSION": "session.demo.2026-12-22-001"}
+        with unittest.mock.patch.dict(os.environ, window):
+            proc = self.start()
         init = proc.initialize()
         self.assertEqual(init["protocolVersion"], HANDSHAKE)               # never the 2026-07-28 era
         self.assertEqual(init["capabilities"]["experimental"], {"claude/channel": {}})   # no permission relay
@@ -182,7 +185,8 @@ class ChannelTest(RootTestCase):
         self.assertTrue(self.daemon.wait_for_channel(), "".join(proc.stderr))
         connect = [r for r in self.daemon.requests if r["path"] == "/ws"][-1]
         self.assertEqual((connect["auth"], connect["query"]),
-                         ("Bearer agent-t0k", {"role": "channel", "host": "claude-code"}))
+                         ("Bearer agent-t0k", {"role": "channel", "host": "claude-code", "thread": "0f-thread",
+                                               "session": "session.demo.2026-12-22-001"}))
 
         self.daemon.send_raw({"type": "act", "act": {"id": "2026-12-22.24"}})   # not a deliver: ignored
         self.assertTrue(self.daemon.deliver("session.demo.2026-12-22-001", "Look at ^d1a2 again."))
@@ -195,7 +199,8 @@ class ChannelTest(RootTestCase):
         answered = proc.call("reply", {"session_id": "session.demo.2026-12-22-001", "text": "On it."})
         self.assertFalse(answered.get("isError", False), answered)
         self.assertEqual(self.daemon.posts("/api/act")[-1]["body"], {"fields": {
-            "op": "message", "at": "session.demo.2026-12-22-001", "after": "On it.", "via": "claude-code"}})
+            "op": "message", "at": "session.demo.2026-12-22-001", "after": "On it.", "via": "claude-code",
+            "session": "session.demo.2026-12-22-001"}})
 
     def test_the_daemon_may_start_later(self) -> None:
         proc = self.start()
@@ -224,6 +229,12 @@ class ChannelParamsTest(unittest.TestCase):
         self.assertIsNone(server.channel_params({"type": "act", "act": {}}))
         self.assertIsNone(server.channel_params({"type": "deliver", "host": "claude-code", "text": 3}))
         self.assertIsNone(server.channel_params("deliver"))
+
+    def test_the_url_says_only_what_the_window_knows(self) -> None:
+        base = "ws://127.0.0.1:8787/ws?role=channel&host=claude-code"
+        for env, query in (({}, ""), ({"CLAUDE_CODE_SESSION_ID": "a b&c"}, "&thread=a+b%26c"), ({"JAH_SESSION": "session.x"}, "&session=session.x")):
+            with self.subTest(env), unittest.mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "", "JAH_SESSION": "", **env}):
+                self.assertEqual(server.channel_url({"port": 8787}), base + query)
 
     def test_channel_only_for_claude_code(self) -> None:
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
