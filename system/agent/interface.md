@@ -77,6 +77,7 @@ page.issue-0-thoughts#^k3f9:14-58
 
 - **target:** an instance id when the thing has one (`page.issue-0-thoughts`, `context.ausna`, `session.jah.2026-12-22-002`); otherwise a path from the principal root (`projects/jah/design/README.md`). A path that moved resolves through `setup/moved.yaml`.
 - **block-id:** four characters `[a-z0-9]`, written at the end of the block's line in the file (`^k3f9`). A block earns an id only when something points at it: a link, an `in`, a suggestion.
+- **Ids may use any script** (`page.河流`): after the type, letters, marks and digits of any language, with `.`, `_` and `-`.
 - **field-name:** a field of the instance (`#in`, `#title`).
 - **range:** character offsets, 0-based, end exclusive: within the block when a block is given, otherwise within the body. Offsets count Unicode code points, not UTF-16 units (they differ after an emoji such as 💡); the web client converts. **Within a block, they count its text as drawn:** marks, code ticks, link targets, images and backslashes are left out, and a line break counts as one. So `^k3f9:2-3` names `b` in `a **b** c`. Within the body, they count the file's own characters. `pages.drawn.range_text(page, address)` gives the words an address names.
 - **Sessions are addressed by their id**, which is unique across Jah: `session.<slug>.<YYYY-MM-DD>-<NNN>`, where `<slug>` is the folder name of the context the session was born in (`session.jah.2026-12-23-004`; folder `items/sessions/jah.2026-12-23-004/`). What Jah writes (the `session` field of an act, `session_id` in the API) is that id. Before 1.0.0 (the old layout), session ids repeated across projects, so sessions were addressed by their path; `migrate-storage` gives every session its unique id.
@@ -355,13 +356,17 @@ An interface whose `renderer` is a path to its own code (a `search-interface`) o
 
 An instance's buttons are the **active workflows whose `operates_on` is its type or an ancestor** and that apply where the instance is: the personal ones (no `in`, or `in: [personal.main]`), unless `applies_to` narrows them, and those whose `in` names the instance's context. A nested context does not inherit its parent's workflows. Interfaces declare no actions of their own. A button starts a session with the open instance as its `target` (`POST /api/sessions` in `api.md`).
 
+- **A workflow with no `operates_on`** works on its context as a whole, so it is a button on that context: the ones its `in` (else its `applies_to`) names, or `personal.main`.
+- **A workflow's own page** has one button, `run`: a session in the workflow's context, with no `target`.
+- **Every instance but a session also has `chat`:** a session about it, with no workflow. A session has its own box to write in; one that no host here can resume goes on in a new chat, whose `target` is the earlier session.
+
 In code, `interfaces/lib.py`:
 
 ```python
 @dataclass Resolved(interface_id, renderer, options, path, alternatives)
 list_interfaces(scope: Path | None = None) -> list[dict]
 resolve_interface(target: Path) -> Resolved | None
-actions_for(target: Path) -> list[dict]   # {id, name, inputs}
+actions_for(target: Path) -> list[dict]   # {id, name, inputs}, and self: True for the workflow's own page
 ```
 
 ### Pages
@@ -370,7 +375,8 @@ A page is one markdown file: frontmatter (`id`, `type: page`, `title`, `created`
 
 - **Where pages live.** In their home, `items/pages/<id without "page.">.md`, unless an instance declares them. Images go in `items/pages/files/<YYYY-MM>/`. **Now** is the page whose id is `page.now-<YYYY-MM-DD>` (`items/pages/now-<YYYY-MM-DD>.md`).
 - **`in`** says where a page or some of its blocks belong: a list of context ids, or a map (`{project.ausna: all}`, `{project.ausna: [k3f9]}`). A page with no `in` belongs to `personal.main`.
-- **New pages** are created through `POST /api/pages` (`api.md`): the daemon picks the path through `layout`, Now included. No interface code builds a path.
+- **New pages** are created through `POST /api/pages` (`api.md`): the daemon picks the path through `layout`, Now included. No interface code builds a path. A page is born where the principal is: *new page* gives it the open project (none from Now or from personal), and *turn into page* the context its block belonged to.
+- **Placing by hand:** a page dragged onto a context leaves the one it was dragged from and joins that one. Only `in` changes; blocks placed on their own stay placed.
 - **Links.** A page write that creates a page or changes its `in` rebuilds the `items.yaml` of each context involved (`layout.refresh_items`).
 
 In code, `pages/lib.py`:

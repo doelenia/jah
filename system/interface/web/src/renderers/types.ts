@@ -25,8 +25,8 @@ export type InstanceView = {
   /** The text the instance holds: a page's whole file (frontmatter included), a document's text. */
   content?: string
   interface: InterfaceRef & { alternatives: InterfaceRef[] }
-  /** Workflows that can run on it. */
-  actions: { id: string; name: string; inputs?: unknown }[]
+  /** Workflows that can run on it. `self`: the instance is this workflow, and it runs on no instance. */
+  actions: { id: string; name: string; inputs?: unknown; self?: boolean }[]
   /** For a directory only: its items, from declared structure (pages from their frontmatter). */
   items?: InstanceItem[]
   /** For a directory only: its content type's `type.yaml` `fields`, which the collection uses for columns. */
@@ -96,6 +96,8 @@ export type SessionState = {
   path: string
   target?: string
   workflow_id?: string
+  /** Claude Code only: the command that goes on with this session in a terminal. */
+  resume_command?: string
   /** Running while a turn is in progress. */
   status: 'running' | 'idle'
   pending_approvals: { request_id: string; data: Record<string, unknown> }[]
@@ -118,6 +120,28 @@ export type SessionsApi = {
   get?(id: string): Promise<SessionState>
 }
 
+/** `POST /api/pages`. With `now: true`, today's Now page. `body`: the page's text, in the page format. */
+export type NewPage = { title?: string; in?: string[]; now?: boolean; body?: string }
+
+/** What `POST /api/pages` answers: the page, and whether this call made it. */
+export type PageCreated = { id: string; path: string; created: boolean }
+
+/** A chat host on this machine (`GET /api/hosts`). */
+export type ChatHost = {
+  host: SessionStartRequest['host']
+  installed: boolean
+  /** null: the host does not say. */
+  signed_in: boolean | null
+  /** Its own sign-in page is open in the browser now. */
+  signing_in: boolean
+}
+
+export type HostsApi = {
+  list(): Promise<ChatHost[]>
+  /** `POST /api/hosts/{host}/sign-in`: open the host's own sign-in page in the browser. */
+  signIn(host: ChatHost['host']): Promise<void>
+}
+
 /** How a renderer reaches the daemon. The shell gives the real one; `fake-api.ts` an in-memory one. */
 export type RendererApi = {
   /** `GET /api/search?q=`: Jah instances by title or id. */
@@ -129,6 +153,11 @@ export type RendererApi = {
   /** `POST /api/act`: write an act; gives it back as written. */
   act(fields: Record<string, unknown>): Promise<Act>
   sessions: SessionsApi
+  /** `POST /api/pages`. Without it the writer offers no "turn into page". */
+  createPage?(page: NewPage): Promise<PageCreated>
+  /** `GET /api/document`: the text of a file an address names. */
+  document?(address: string): Promise<{ markdown: string }>
+  hosts?: HostsApi
 }
 
 export type RendererProps = {

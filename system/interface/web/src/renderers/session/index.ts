@@ -14,6 +14,11 @@
 //   line among the tool lines, and the turn ends with one "continue in Claude
 //   Code" and the command that resumes the session there.
 // - Stop, while a turn runs.
+// - A host that is signed out: its sign-in, in place of the command.
+// - A session no chat host here can take a message for (it ran before the
+//   interface, or on another machine): what it was asked and what came of it,
+//   from its files, and "continue in a new chat" (`jah:chat`) in place of the
+//   box to write in.
 //
 // With `api.sessions.get` (optional, `SessionApi`) the panel first draws what
 // the daemon already has for the session (host, status, pending approvals, the
@@ -21,7 +26,10 @@
 
 import { handleLinkClick, resolveLinks } from '../reader'
 import { renderMarkdown } from '../reader/render'
-import { dirOf, isInstanceId, jahDetail, joinPath, openJah, resolveId, splitAddress } from '../reader/links'
+import { isSessionType } from '../../util/address'
+import { signInLine } from '../../util/hosts'
+import { composing } from '../../util/keys'
+import { chatJah, dirOf, isInstanceId, jahDetail, joinPath, openJah, resolveId, splitAddress } from '../reader/links'
 import type { InstanceView, MountedRenderer, Renderer, RendererProps, SessionEvent } from '../types'
 import type { SessionApi, SessionState } from './types'
 import './session.css'
@@ -74,7 +82,7 @@ function toolLine(data: Record<string, unknown>): HTMLElement {
 
 /** The session id, or null when the view is not a session. Known by the type: the id is opaque. */
 function sessionIdOf(view: InstanceView): string | null {
-  return /(?:^|\.)session$/.test(view.type) ? view.id ?? view.address : null
+  return isSessionType(view.type) ? view.id ?? view.address : null
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
@@ -95,7 +103,7 @@ function ghostLink(address: string, text: string): HTMLAnchorElement {
   return a
 }
 
-/** The command that resumes a Claude Code session in the terminal. */
+/** The command that resumes a Claude Code session in the terminal, when the daemon does not give one. */
 export function claudeResumeCommand(thread: string | null | undefined): string {
   return thread ? `claude --resume ${thread}` : 'claude --continue'
 }
@@ -118,6 +126,7 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
   let sessionId = sessionIdOf(view)
   let host: Host | null = hostOf(view)
   let thread: string | null = typeof view.fields.host_thread === 'string' ? view.fields.host_thread : null
+  let resume: string | null = null
   let status: 'running' | 'idle' = 'idle'
   let unsubscribe: (() => void) | null = null
   let reply: { el: HTMLElement; body: HTMLElement; text: string } | null = null
@@ -151,8 +160,14 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
   send.type = 'submit'
   actions.append(note, stop, send)
   form.append(input, actions)
+  const past = el('div', 'session-past jah-chrome')
+  const goOn = el('button', 'session-continue', 'continue in a new chat')
+  goOn.type = 'button'
+  goOn.addEventListener('click', () => chatJah(root, sessionId ?? view.address))
+  past.append(el('span', 'session-past-text', 'This chat is not open on this Mac, so it takes no more messages.'), goOn)
+  past.hidden = true
   const files = el('footer', 'session-files jah-chrome')
-  root.append(head, log, form, files)
+  root.append(head, log, form, past, files)
 
   const drawHead = () => {
     meta.textContent = [host ? HOST_NAMES[host] : 'session', status === 'running' ? 'running' : 'idle', sessionId ?? view.address].join(' · ')
@@ -171,16 +186,52 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
     input.placeholder = `Write to ${host ? HOST_NAMES[host] : 'the session'}…`
     // The session's files: what it was asked, its trace and its output.
     files.replaceChildren()
-    const declared = view.fields.fields
-    if (declared && typeof declared === 'object' && !Array.isArray(declared)) {
-      for (const name of ['input', 'trace', 'output']) {
-        const storage = (declared as Record<string, { storage?: unknown }>)[name]?.storage
-        const base = /\.ya?ml$/.test(view.path) ? dirOf(view.path) : view.path
-        const path = typeof storage === 'string' ? joinPath(base, storage) : null
-        if (path) files.append(ghostLink(path, name))
-      }
+    for (const name of ['input', 'trace', 'output']) {
+      const path = fileOf(name)
+      if (path) files.append(ghostLink(path, name))
     }
     files.hidden = !files.childNodes.length
+  }
+
+  /** Where one of the session's declared files is, from the principal root. */
+  const fileOf = (name: string): string | null => {
+    const declared = view.fields.fields
+    if (!declared || typeof declared !== 'object' || Array.isArray(declared)) return null
+    const storage = (declared as Record<string, { storage?: unknown }>)[name]?.storage
+    const base = /\.ya?ml$/.test(view.path) ? dirOf(view.path) : view.path
+    return typeof storage === 'string' ? joinPath(base, storage) : null
+  }
+
+  /** What the session's own files say it was asked and gave, when nothing of its conversation is kept here. */
+  const drawRecord = async (mine: number) => {
+    if (!api.document) return
+    const base = /\.ya?ml$/.test(view.path) ? dirOf(view.path) : view.path
+    const read = (name: string) =>
+      api.document!(fileOf(name) ?? `${base}/${name}.md`).then(
+        // Past the template's own heading ("# Session Input").
+        (d) => d.markdown.replace(/^\s*#\s+(?:session\s+)?(?:input|output)\s*\n/i, '').trim(),
+        () => '',
+      )
+    const [input, output] = await Promise.all([read('input'), read('output')])
+    if (mine !== generation || log.contains(empty) === false) return
+    const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
+    for (const [name, text] of [['asked', input], ['what came of it', output]] as const) {
+      if (!text || (name === 'asked' && same(text, words(view.fields.goal)))) continue
+      const box = el('div', `msg msg-record msg-record-${name === 'asked' ? 'input' : 'output'}`)
+      const body = el('div', 'msg-body reader-content')
+      body.innerHTML = markdown(text)
+      box.append(label(name), body)
+      append(box)
+      track(resolveLinks(body, api).catch(() => {}))
+    }
+    if (log.contains(empty)) empty.textContent = 'it left no input or output to read'
+    log.scrollTop = 0
+  }
+
+  /** A session no host here can take a message for shows a way on instead of the box to write in. */
+  const drawReach = (reachable: boolean) => {
+    form.hidden = !reachable
+    past.hidden = reachable
   }
 
   /** Once search finds the address, the link shows its title (the address stays on hover). */
@@ -335,12 +386,20 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
     append(line)
   }
 
-  const drawError = (message: string, name = 'error') => {
+  const drawError = (message: string, name = 'error', signIn = false) => {
     const box = el('div', 'msg msg-error')
+    if (signIn && host && api.hosts) {
+      box.append(
+        label(name),
+        signInLine(host, api.hosts, () => box.append(el('p', 'msg-error-text jah-chrome', 'Send your message again.'))),
+      )
+      append(box)
+      return
+    }
     box.append(label(name), el('p', 'msg-error-text jah-chrome', message || 'the host reported an error'))
     if (host === 'claude-code') {
       const cont = el('div', 'continue jah-chrome')
-      const command = claudeResumeCommand(thread)
+      const command = resume ?? claudeResumeCommand(thread)
       const code = el('code', 'continue-command', command)
       const copy = el('button', 'continue-copy', 'copy')
       copy.type = 'button'
@@ -393,7 +452,7 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
       case 'error':
         closeReply()
         if (e.data.refused === true) drawRefusal(e.data)
-        else drawError(String(e.data.message ?? ''))
+        else drawError(String(e.data.message ?? ''), 'error', !history && e.data.sign_in === true)
         break
     }
   }
@@ -415,10 +474,11 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
     if (!sessionId) {
       empty.textContent = 'not a session'
       form.hidden = true
+      past.hidden = true
       return
     }
     empty.textContent = 'no messages yet'
-    form.hidden = false
+    drawReach(true)
     const id = sessionId
     const buffer: SessionEvent[] = []
     let ready = !api.sessions.get
@@ -433,6 +493,7 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
         if (mine !== generation) return
         if (state.host === 'codex' || state.host === 'claude-code') host = state.host
         if (state.thread) thread = state.thread
+        resume = state.resume_command ?? null
         const stillPending = new Set(state.pending_approvals.map((p) => p.request_id))
         for (const e of state.events) {
           if (e.kind === 'approval_request' && stillPending.has(String(e.data.request_id))) handle(e)
@@ -452,6 +513,8 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
         }
         status = state.status === 'running' ? 'running' : 'idle'
         drawHead()
+        drawReach(!!state.host && !!state.thread)
+        if (!state.events.length && !buffer.length && status === 'idle') track(drawRecord(mine))
         ready = true
         for (const e of buffer.slice(overlap)) handle(e)
       },
@@ -486,14 +549,15 @@ export function mountSession(elRoot: HTMLElement, props: RendererProps): Session
         if (heard === at) setStatus(before)
         const msg = errorText(error)
         unconfirmed = unconfirmed.filter((m) => m !== sent)
-        sent.box.append(el('p', 'msg-failed jah-chrome', /409/.test(msg) ? `not sent: ${host ? HOST_NAMES[host] : 'the host'} cannot take a message during a turn; wait for it or stop it` : `not sent: ${msg}`))
+        const during = /409/.test(msg) && (before === 'running' || /\b(?:turn|steer)\b/.test(msg))
+        sent.box.append(el('p', 'msg-failed jah-chrome', during ? `not sent: ${host ? HOST_NAMES[host] : 'the host'} cannot take a message during a turn; wait for it or stop it` : `not sent: ${msg.replace(/^\d{3}: /, '')}`))
       },
     )
     track(p)
   })
 
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !composing(e)) {
       e.preventDefault()
       form.requestSubmit()
     }

@@ -13,12 +13,15 @@ import { Placeholder } from '@tiptap/extensions'
 import { parsePage } from '../../markdown/parse'
 import { serializePage } from '../../markdown/serialize'
 import { N, type PageDoc, type ParsedPage } from '../../markdown/types'
+import { sayJah } from '../reader/links'
 import type { InstanceView, MountedRenderer, Renderer, RendererProps } from '../types'
+import { composing } from '../../util/keys'
 import { createBlockHandle } from './block-menu'
 import { ImageInput } from './extensions/image-input'
 import { JahLinkSearch } from './extensions/jah-link-search'
 import { WriterKeys } from './extensions/writer-keys'
 import { pageExtensions } from './schema'
+import { turnIntoPage } from './turn-into-page'
 import './writer.css'
 
 export type WriterOptions = {
@@ -65,7 +68,15 @@ export function mountWriter(el: HTMLElement, props: RendererProps, options: Writ
   el.append(root)
 
   let editor: Editor | null = null
-  const handle = options.dragHandle === false ? null : createBlockHandle(() => editor)
+  const create = api.createPage?.bind(api)
+  const toPage =
+    create &&
+    ((ed: Editor, pos: number) => {
+      turnIntoPage(ed, pos, page.frontmatter.in, create).catch((e: unknown) => {
+        sayJah(root, `The page was not made, and the block is as it was: ${e instanceof Error ? e.message : String(e)}`)
+      })
+    })
+  const handle = options.dragHandle === false ? null : createBlockHandle(() => editor, toPage)
 
   const emit = () => {
     if (!editor) return
@@ -89,9 +100,11 @@ export function mountWriter(el: HTMLElement, props: RendererProps, options: Writ
     emit()
   })
   title.addEventListener('keydown', (e) => {
+    if (composing(e)) return
     if (e.key === 'Enter' || (e.key === 'ArrowDown' && !e.shiftKey)) {
       e.preventDefault()
       editor?.commands.focus('start')
+      editor?.view.focus() // at once: the command waits a frame, and what is typed meanwhile would go into the title
     }
   })
   title.addEventListener('paste', (e) => {

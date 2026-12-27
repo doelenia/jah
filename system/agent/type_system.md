@@ -266,7 +266,7 @@ An interface with no `shows` opens as itself. Every other instance, an interface
 
 **Type-level `renderer` default.** A type that extends `interface` may set a top-level `renderer:` key in its own `type.yaml` as the default for its instances, and mark the `renderer` field optional in its `fields`. Its instances then omit `renderer`. This is the same pattern as a type-level `requires_approval` (as on `type.directory`): a top-level key on a type applies to every instance of it. Example: a `search-interface` type whose instances carry their own records sets `renderer: types/search-interface/build.py`.
 
-**Actions.** An interface's buttons are the active workflows whose `operates_on` is the instance's type or an ancestor, from personal and the instance's project (by `in`). Interfaces declare no actions of their own.
+**Actions.** An interface's buttons are the active workflows whose `operates_on` is the instance's type or an ancestor, from personal and the instance's project (by `in`). A workflow with no `operates_on` is a button on the context it belongs to. Interfaces declare no actions of their own.
 
 **Starter interfaces** (bootstrap, in the type packages):
 

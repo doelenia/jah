@@ -87,6 +87,25 @@ class ReadingTest(DaemonCase):
             self.assertIsInstance(node["in"], list)
             self.assertTrue(node["in"])
 
+    async def test_sessions_are_called_by_their_goal_newest_first(self) -> None:
+        for day, goal in (("2026-12-20", "Draft the call"), ("2026-12-21", "Check the\n  dates")):
+            folder = self.p(f"items/sessions/demo.{day}-001")
+            folder.mkdir(parents=True)
+            (folder / "instance.yaml").write_text(json.dumps({
+                "id": f"session.demo.{day}-001", "type": "session", "name": f"Session {day}-001", "goal": goal,
+                "in": ["project.demo"]}), encoding="utf-8")
+        tree = await self.ok(await self.agent("GET", "/api/tree"))
+        demo = next(r for r in tree["roots"] if r["address"] == "project.demo")
+        group = next(c for c in demo["children"] if c["address"] == "project.demo/session")
+        groups = [c["address"] for c in demo["children"] if c.get("virtual")]
+        self.assertEqual((groups[0], groups[-1]), ("project.demo/page", "project.demo/session"))
+        titles = [c["title"] for c in group["children"]]
+        self.assertEqual(titles[-2:], ["Check the dates", "Draft the call"])
+        numbers = [c["address"].rsplit(".", 1)[-1] for c in group["children"]]
+        self.assertEqual(numbers, sorted(numbers, reverse=True))
+        hits = await self.ok(await self.agent("GET", "/api/search", params={"q": "check the dates"}))
+        self.assertEqual(hits[0]["id"], "session.demo.2026-12-21-001")
+
     async def test_instance_view(self) -> None:
         view = await self.ok(await self.agent("GET", "/api/instance?address=page.demo-notes%23%5Ed1a2"))
         self.assertEqual(view["address"], "page.demo-notes#^d1a2")
@@ -254,6 +273,28 @@ class NewPagesTest(DaemonCase):
         self.assertEqual(untitled["id"], "page.untitled")
         not_now = await self.ok(await self.ui("POST", "/api/pages", json={"title": "now 2026-12-24"}))
         self.assertFalse(not_now["id"].startswith("page.now-"))
+
+    async def test_a_block_turned_into_a_page_brings_its_text(self) -> None:
+        await self.sign_in()
+        before = len(self.acts())
+        made = await self.ok(await self.ui("POST", "/api/pages", json={
+            "title": "A bigger thought", "in": ["project.demo"], "body": "\nFirst.\n\n- one\n  - two\n\n"}))
+        text = self.p(made["path"]).read_text(encoding="utf-8")
+        self.assertTrue(text.endswith("---\n\nFirst.\n\n- one\n  - two\n"), text)
+        acts = self.new_acts(before)
+        self.assertEqual([(a["op"], a["actor"]) for a in acts], [("create", "principal")] + [("insert", "principal")] * 3)
+        self.assertEqual([a["after"] for a in acts[1:]], ["First.", "one", "two"])
+        for wrong in ({"title": "x", "body": 3}, {"now": True, "body": "text"}):
+            self.assertEqual((await self.ui("POST", "/api/pages", json=wrong)).status, 400)
+
+    async def test_a_title_in_another_script_keeps_its_letters(self) -> None:
+        await self.sign_in()
+        for title, slug in (("山田 さんの話", "山田-さんの話"), ("Café Zoë", "cafe-zoe"), ("한글", "한글"), ("?!", "untitled")):
+            with self.subTest(title=title):
+                made = await self.ok(await self.ui("POST", "/api/pages", json={"title": title}))
+                self.assertEqual(made["id"], f"page.{slug}")
+                self.assertEqual((await self.ok(await self.ui("GET", "/api/instance", params={"address": made["id"]})))["id"],
+                                 made["id"])
 
     async def test_unknown_context_writes_nothing(self) -> None:
         await self.sign_in()

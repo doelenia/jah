@@ -488,6 +488,7 @@ describe('when Jah goes away and comes back', () => {
     editor.commands.insertContentAt(after(editor, 'trajectory'), ' kept')
     await until(() => /not saved/.test(host.querySelector('[data-pane="main"] .pane-state')!.textContent ?? ''))
     expect(notice.textContent).toBe('Jah is not answering; what you write waits here')
+    expect(host.querySelector('.nav-live')!.textContent).toBe('○ not connected')
     expect((await base.page(page)).markdown).toBe(before)
 
     away = () => new ApiError(401, { error: 'no credential' })
@@ -496,9 +497,10 @@ describe('when Jah goes away and comes back', () => {
 
     away = null
     emit({ type: 'connection', state: 'open' })
-    await until(() => host.querySelector('[data-pane="main"] .pane-state')!.textContent === '')
+    await until(() => host.querySelector('[data-pane="main"] .pane-state')!.textContent === 'saved')
     expect((await base.page(page)).markdown).toContain('trajectory kept')
     expect(notice.hidden).toBe(true)
+    expect(host.querySelector('.nav-live')!.textContent).toBe('● live')
     expect(host.querySelector('[data-pane="main"] .ProseMirror')!.textContent).toContain('trajectory kept')
 
     // The next time it is another version: this page is from before the update.
@@ -506,5 +508,232 @@ describe('when Jah goes away and comes back', () => {
     newVersion = '1.0.1'
     emit({ type: 'connection', state: 'open' })
     await until(() => /Jah was updated: reload/.test(notice.textContent ?? ''))
+  })
+})
+
+describe('a new page', () => {
+  const title = (host: HTMLElement) => host.querySelector<HTMLElement>('[data-pane="main"] .new-page .writer-title')
+  const key = (el: HTMLElement, k: string, more: KeyboardEventInit = {}) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...more }))
+
+  it('is written title first, made in the open project, and opens ready to write', async () => {
+    const { shell, mock, host } = await boot()
+    await shell.open('project.demo')
+    host.querySelector<HTMLButtonElement>('.nav-new')!.click()
+    await until(() => !!title(host))
+    expect(host.querySelector('.new-page-hint')!.textContent).toContain('a new page in Demo')
+    const pages = mock.state.pages.size
+    title(host)!.textContent = 'River notes'
+    key(title(host)!, 'Enter', { isComposing: true }) // an input method's own Enter
+    expect(mock.state.pages.size).toBe(pages)
+    key(title(host)!, 'Enter')
+    await until(() => shell.main.address === 'page.river-notes' && !!shell.main.view)
+    expect(shell.main.view!.fields.in).toEqual(['project.demo'])
+    await until(() => !!host.querySelector('.nav-item[data-address="page.river-notes"]') || !!host.querySelector('.nav-item[data-address="project.demo/page"]'))
+  })
+
+  it('keeps what is written while the page is being made, and puts it in the page', async () => {
+    const { shell, api, mock, host } = await boot()
+    const real = api.createPage
+    let go: () => void = () => {}
+    api.createPage = async (p) => {
+      await new Promise<void>((r) => (go = r))
+      return real(p)
+    }
+    const begin = async (name: string, words: string) => {
+      shell.newPage()
+      await until(() => document.activeElement === title(host) && !!title(host))
+      title(host)!.textContent = name
+      key(title(host)!, 'Enter')
+      const body = host.querySelector<HTMLTextAreaElement>('.new-page-body')!
+      expect(document.activeElement).toBe(body)
+      body.value = words
+    }
+    await begin('Fast', '# not a title\nsecond')
+    go()
+    await until(() => shell.main.address === 'page.fast' && !!shell.main.view)
+    await until(() => /second/.test(mock.state.pages.get('page.fast')!.markdown))
+    expect(splitFrontmatter(mock.state.pages.get('page.fast')!.markdown).body).toBe('\n\\# not a title\n\nsecond\n')
+    // Left for another page before it was made: the words are in it all the same.
+    await begin('Left', 'my words')
+    await shell.open('page.demo-notes')
+    go()
+    await until(() => /my words/.test(mock.state.pages.get('page.left')?.markdown ?? ''))
+    expect(shell.main.address).toBe('page.demo-notes')
+  })
+
+  it('from Now belongs to personal; Escape makes nothing and goes back', async () => {
+    const { shell, mock, host } = await boot()
+    await shell.open('page.now-2026-12-22')
+    const pages = mock.state.pages.size
+    shell.newPage()
+    await until(() => !!title(host))
+    expect(host.querySelector('.new-page-hint')!.textContent).toContain('a new page in personal')
+    title(host)!.textContent = 'never mind'
+    key(title(host)!, 'Escape')
+    await until(() => shell.main.address === 'page.now-2026-12-22')
+    expect(mock.state.pages.size).toBe(pages)
+  })
+
+  it('a title left for another page is kept, and does not take the screen back', async () => {
+    const { shell, mock, host } = await boot()
+    shell.newPage()
+    await until(() => !!title(host))
+    title(host)!.textContent = 'Kept'
+    title(host)!.dispatchEvent(new FocusEvent('blur'))
+    await shell.open('page.demo-notes')
+    await until(() => mock.state.pages.has('page.kept'))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(shell.main.address).toBe('page.demo-notes')
+  })
+})
+
+describe('placing a page by dragging it', () => {
+  const at = (el: Element, type: string, x: number, y: number) => el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }))
+
+  async function dragged(to: string) {
+    const all = await boot()
+    const { api, host, mock } = all
+    await api.createPage({ title: 'Loose page', body: 'Its words.' })
+    await until(() => !!host.querySelector('.nav-item[data-address="page.loose-page"]') || !!host.querySelector('.nav-item[data-address="personal.main/page"]'))
+    if (!host.querySelector('.nav-item[data-address="page.loose-page"]')) host.querySelector<HTMLButtonElement>('.nav-item[data-address="personal.main/page"]')!.click()
+    const page = host.querySelector('.nav-item[data-address="page.loose-page"]')!
+    const target = host.querySelector(`li[data-context="${to}"] .nav-item`)!
+    at(page, 'mousedown', 10, 10)
+    at(page, 'mousemove', 12, 11) // not a drag yet
+    expect(document.querySelector('.nav-ghost')).toBeNull()
+    at(target, 'mousemove', 40, 90)
+    return { ...all, target, page, text: () => mock.state.pages.get('page.loose-page')!.markdown }
+  }
+
+  it('moves it to the project it is dropped on, keeps its words, and can be undone', async () => {
+    const { host, target, text } = await dragged('project.demo')
+    expect(document.querySelector('.nav-ghost')!.textContent).toBe('Loose page')
+    expect(host.querySelector('li.is-over')!.getAttribute('data-context')).toBe('project.demo')
+    const before = text()
+    at(target, 'mouseup', 40, 90)
+    expect(document.querySelector('.nav-ghost')).toBeNull()
+    await until(() => /^in:\s*-\s*project\.demo$/m.test(text()))
+    expect(text()).toContain('Its words.')
+    const notice = host.querySelector<HTMLElement>('.shell-notice')!
+    await until(() => !notice.hidden)
+    expect(notice.textContent).toContain('“Loose page” is in Demo now')
+    notice.querySelector('button')!.click()
+    await until(() => text() === before)
+    await until(() => notice.hidden)
+  })
+
+  it('dropped on its own context, or let go with Escape, stays', async () => {
+    const own = await dragged('personal.main')
+    expect(own.host.querySelector('li.is-over')).toBeNull()
+    const before = own.text()
+    at(own.target, 'mouseup', 40, 90)
+    expect(own.text()).toBe(before)
+    at(own.page, 'mousedown', 10, 10)
+    const demo = own.host.querySelector('li[data-context="project.demo"] .nav-item')!
+    at(demo, 'mousemove', 40, 90)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    at(demo, 'mouseup', 40, 90)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(own.text()).toBe(before)
+  })
+})
+
+describe('starting a chat', () => {
+  const form = (host: HTMLElement) => host.querySelector<HTMLFormElement>('[data-pane="side"] .session-form')
+  const chat = (host: HTMLElement, pane = 'main') => host.querySelector<HTMLButtonElement>(`[data-pane="${pane}"] .pane-chat`)!
+
+  it('from anything that is open, about it, in its project', async () => {
+    const { shell, mock, host } = await boot()
+    await shell.open('task.demo.walk_demo')
+    expect(chat(host).hidden).toBe(false)
+    chat(host).click()
+    await until(() => !!form(host))
+    expect(form(host)!.querySelector('select')).toBeNull()
+    const prompt = form(host)!.querySelector('textarea')!
+    expect(prompt.value).toBe('')
+    prompt.value = 'What is left here?'
+    form(host)!.requestSubmit()
+    await until(() => !!shell.side.view)
+    expect(mock.state.sessions.get(shell.side.address!)).toMatchObject({ target: 'task.demo.walk_demo', context: 'project.demo' })
+    expect(mock.state.sessions.get(shell.side.address!)!.workflow_id).toBeUndefined()
+    // A session has its own box to write in.
+    expect(chat(host, 'side').hidden).toBe(true)
+  })
+
+  it('from a Now page nobody wrote in: no target, since there is no file yet', async () => {
+    const { shell, mock, host } = await boot({ now: () => new Date('2026-12-23T09:00:00-03:00') })
+    await shell.open('page.now-2026-12-23')
+    chat(host).click()
+    await until(() => !!form(host))
+    form(host)!.querySelector('textarea')!.value = 'Hello'
+    form(host)!.querySelector('select')!.value = 'personal.main'
+    form(host)!.requestSubmit()
+    await until(() => !!shell.side.view)
+    const s = mock.state.sessions.get(shell.side.address!)!
+    expect(s.target).toBeUndefined()
+    expect(s.context).toBe('personal.main')
+  })
+
+  it('a workflow that names nothing to work on is offered on its project, the rest behind "more"', async () => {
+    const { shell, host } = await boot()
+    await shell.open('project.demo')
+    const head = host.querySelector('[data-pane="main"] .pane-actions')!
+    expect([...head.querySelectorAll('.pane-action')].map((b) => b.textContent)).toEqual(['▸Weekly review', '▸Invite people', '▸Write the report'])
+    const more = head.querySelector<HTMLButtonElement>('.menu-wrap > button')!
+    expect(more.textContent).toBe('2 more ▾')
+    more.click()
+    head.querySelector<HTMLButtonElement>('.menu-item[data-action="workflow.demo.budget"]')!.click()
+    expect(head.querySelector('.menu')).toBeNull()
+    await until(() => !!form(host))
+    expect(form(host)!.querySelector('textarea')!.value).toBe('Check the budget: Demo.')
+  })
+
+  it('a workflow page runs its workflow, in its own project, on nothing', async () => {
+    const { shell, mock, host } = await boot()
+    await shell.open('workflow.demo.weekly')
+    const run = host.querySelector<HTMLButtonElement>('[data-pane="main"] .pane-action')!
+    expect(run.textContent).toBe('▸run')
+    run.click()
+    await until(() => !!form(host))
+    form(host)!.requestSubmit()
+    await until(() => !!shell.side.view)
+    const s = mock.state.sessions.get(shell.side.address!)!
+    expect(s).toMatchObject({ workflow_id: 'workflow.demo.weekly', context: 'project.demo' })
+    expect(s.target).toBeUndefined()
+  })
+
+  it('a signed-out host offers its sign-in, and starts once it is signed in', async () => {
+    const { shell, mock, host } = await boot()
+    mock.setSignedIn('claude-code', false)
+    await shell.open('page.demo-notes')
+    chat(host).click()
+    await until(() => !!form(host))
+    const claude = form(host)!.querySelector<HTMLButtonElement>('[data-host="claude-code"]')!
+    await new Promise((r) => setTimeout(r, 20))
+    claude.click()
+    const start = form(host)!.querySelector<HTMLButtonElement>('button[type="submit"]')!
+    expect(start.disabled).toBe(true)
+    const line = form(host)!.querySelector('.sign-in')!
+    expect(line.textContent).toContain('Claude Code is not signed in on this Mac.')
+    line.querySelector('button')!.click()
+    await until(() => /Finish signing in/.test(line.textContent ?? ''))
+    mock.setSignedIn('claude-code', true)
+    await until(() => !start.disabled, 3000)
+    expect(line.textContent).toBe('Claude Code is signed in.')
+  })
+})
+
+describe('live and read-only', () => {
+  it('says what can be written in', async () => {
+    const { shell, host } = await boot()
+    const state = () => host.querySelector('[data-pane="main"] .pane-state')!.textContent
+    expect(host.querySelector('.nav-live')!.textContent).toBe('● live')
+    await shell.open('page.demo-notes')
+    expect(state()).toBe('saved')
+    await shell.open('project.demo')
+    expect(state()).toBe('read-only')
+    await shell.open('page.demo-notes')
+    host.querySelector<HTMLButtonElement>('[data-pane="main"] [data-interface="interface.reader"], [data-pane="main"] .pane-alts button:last-of-type')!.click()
+    await until(() => state() === 'read-only')
   })
 })

@@ -272,20 +272,31 @@ def _save_page(world: World, page_id: str, markdown: str, base_hash: str | None,
 
 
 def slugify(title: str) -> str:
-    """The kebab-case slug of a title (the page type's README): lower case, words joined by `-`."""
-    text = unicodedata.normalize("NFKD", title)
-    text = "".join(ch for ch in text if not unicodedata.combining(ch)).lower()
-    text = re.sub(r"[^a-z0-9]+", "-", text).strip("-")
-    return text[:60].strip("-")
+    """The kebab-case slug of a title (the page type's README): lower case, words joined by `-`.
+
+    Latin letters lose their accents; letters of other scripts stay as they are.
+    """
+    from addresses.grammar import is_name_char
+
+    out = []
+    for ch in unicodedata.normalize("NFKC", title).lower():
+        plain = unicodedata.normalize("NFKD", ch)[0]
+        out.append(plain if plain.isascii() else ch)
+    text = "".join(ch if is_name_char(ch) and ch not in "._-" else "-" for ch in out)
+    return re.sub(r"-+", "-", text).strip("-")[:60].strip("-")
 
 
-def _create_page(world: World, title: object, in_: object, now: bool) -> dict:
+def _create_page(world: World, title: object, in_: object, now: bool, body: object = None) -> dict:
     import env
     import layout
     from addresses.index import resolve_id
-    from pages.lib import is_now, now_id, page_path, write_page
+    from pages.lib import diff_blocks, is_now, now_id, page_from_text, page_path, write_page
 
     moment = env.now()
+    if body is not None and not isinstance(body, str):
+        raise ApiError(400, "body must be markdown text")
+    if now and body:
+        raise ApiError(400, "a Now page is made empty")
     if now:
         page_id = now_id(moment.date())
         path = page_path(page_id)
@@ -320,15 +331,12 @@ def _create_page(world: World, title: object, in_: object, now: bool) -> dict:
         frontmatter = {"id": page_id, "type": "page", "title": name, "created": moment.isoformat(timespec="minutes")}
         if contexts:
             frontmatter["in"] = contexts
-    write_page(path, frontmatter, "")  # also rebuilds the items.yaml of each context in `in`
+    body = (body or "").strip("\n").rstrip()
+    text = f"\n{body}\n" if body else ""
+    write_page(path, frontmatter, text)  # also rebuilds the items.yaml of each context in `in`
     world.note_written(path)
-    world.record({
-        "actor": "principal",
-        "via": f"writer@{world.device}",
-        "op": "create",
-        "at": page_id,
-        "after": {k: v for k, v in frontmatter.items() if k != "id"},
-    })
+    for fields in diff_blocks(None, page_from_text(path.read_text(encoding="utf-8"), path)):
+        world.record({"actor": "principal", "via": f"writer@{world.device}", **fields})
     world.publish({"type": "file", "path": _rel(path)})
     return {"id": page_id, "path": _rel(path), "created": True}
 
@@ -574,7 +582,7 @@ async def post_pages(request: web.Request) -> web.Response:
     if now is not None and not isinstance(now, bool):
         raise ApiError(400, "now must be true or false")
     world = _world(request)
-    return _json(await world.run(_create_page, world, body.get("title"), body.get("in"), bool(now)))
+    return _json(await world.run(_create_page, world, body.get("title"), body.get("in"), bool(now), body.get("body")))
 
 
 @require("ui")

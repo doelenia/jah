@@ -1,15 +1,18 @@
 // A pane (main or side): one instance in its interface. The header names the
-// alternatives (writer · reader) and holds the workflow buttons, quiet until
-// hovered; the margin holds the chips. The pane fetches the view, mounts the
+// alternatives (writer · reader), says whether what is shown can be written in,
+// and holds the workflow buttons, quiet until hovered, and "chat", which starts
+// one about what is open. The margin holds the chips. The pane fetches the view, mounts the
 // renderer the interface names, saves a page's changes, follows changes on
 // disk, and tells its `Looking` what it shows and what is selected.
 
+import type { Editor } from '@tiptap/core'
 import { ApiError, type ShellApi } from '../api/types'
 import { resolveRenderer } from '../renderers'
 import type { Act, InstanceView, InterfaceRef, MountedRenderer } from '../renderers/types'
-import { splitAddress, targetOf } from '../util/address'
+import { isSessionType, splitAddress, targetOf } from '../util/address'
 import { ChipLayer } from './chips'
 import { Looking } from './looking'
+import { menuButton } from './menu'
 import { findBlock, locate, markRange } from './ranges'
 import { PageSaver, type SaveState } from './saver'
 import { selectionAddress } from './selection'
@@ -34,6 +37,10 @@ export type PaneContext = {
   reject(s: Act): Promise<void>
   /** A workflow button was pressed. */
   runAction(action: Action, view: InstanceView, pane: Pane): void
+  /** "chat" was pressed, or a session asked to go on in a new one. */
+  startChat(view: InstanceView, pane: Pane): void
+  /** Something inside the pane has a word for the principal. */
+  say(text: string): void
   /** A `jah:` link was followed inside the pane. */
   follow(address: string, block: string | null, pane: Pane): void
   /** The pane now shows `address` (null: nothing). */
@@ -50,6 +57,11 @@ export type OpenOptions = {
   /** Fetch again even when it is already open. */
   force?: boolean
 }
+
+/** Workflow buttons side by side in the header; the rest go into a menu. */
+const ACTIONS_SHOWN = 3
+
+const READ_ONLY = 'You can read this here, not write in it. To change it, press chat and ask Jah.'
 
 const NOW_ID = /^page\.now-(\d{4}-\d{2}-\d{2})$/
 
@@ -69,7 +81,7 @@ function labelOf(i: InterfaceRef): string {
 
 function titleOf(view: InstanceView): string {
   const f = view.fields ?? {}
-  const t = f.title ?? f.name
+  const t = isSessionType(view.type) ? (f.goal ?? f.name) : (f.title ?? f.name)
   if (typeof t === 'string' && t.trim()) return t
   if (t !== undefined && t !== null) return String(t)
   return view.id ?? view.path ?? view.address
@@ -95,6 +107,7 @@ export class Pane {
   private readonly altsEl: HTMLElement
   private readonly stateEl: HTMLElement
   private readonly actionsEl: HTMLElement
+  private readonly chatEl: HTMLButtonElement
   private readonly scroll: HTMLElement
   private readonly content: HTMLElement
   private readonly margin: HTMLElement
@@ -120,7 +133,13 @@ export class Pane {
     this.altsEl.setAttribute('aria-label', 'views')
     this.stateEl = el('span', 'pane-state')
     this.actionsEl = el('div', 'pane-actions')
-    this.head.append(this.titleEl, this.altsEl, this.stateEl, el('span', 'pane-spacer'), this.actionsEl)
+    this.chatEl = el('button', 'btn btn-main pane-chat', 'chat')
+    this.chatEl.type = 'button'
+    this.chatEl.hidden = true
+    this.chatEl.addEventListener('click', () => {
+      if (this.view) ctx.startChat(this.view, this)
+    })
+    this.head.append(this.titleEl, this.altsEl, this.stateEl, el('span', 'pane-spacer'), this.actionsEl, this.chatEl)
     if (name === 'side') {
       const close = el('button', 'btn-icon pane-close', '×')
       close.type = 'button'
@@ -172,6 +191,11 @@ export class Pane {
       ctx.follow(address, splitAddress(address).block, this)
     })
 
+    this.content.addEventListener('jah:chat', () => {
+      if (this.view) ctx.startChat(this.view, this)
+    })
+    this.content.addEventListener('jah:say', (e) => ctx.say((e as CustomEvent<{ text: string }>).detail.text))
+
     const onSelection = () => this.selectionChanged()
     document.addEventListener('selectionchange', onSelection)
     this.offSelection = () => document.removeEventListener('selectionchange', onSelection)
@@ -184,6 +208,28 @@ export class Pane {
 
   get isOpen(): boolean {
     return this.address !== null
+  }
+
+  /** Save what is pending; true when what is shown is on disk (a Now page nobody wrote in is not). */
+  async onDisk(): Promise<boolean> {
+    await this.saver?.flush()
+    return !this.isNew || !!this.saver?.exists
+  }
+
+  /** Put the cursor in the page, after `text` when some was written before the page was there. */
+  focusWriter(text = ''): void {
+    const dom = this.content.querySelector<HTMLElement & { editor?: Editor }>('.writer-content')
+    const editor = dom?.editor
+    if (!editor) return
+    const lines = text.replace(/\s+$/, '').split('\n')
+    if (text.trim()) {
+      editor.commands.insertContentAt(
+        { from: 0, to: editor.state.doc.content.size },
+        lines.map((line) => ({ type: 'paragraph', ...(line ? { content: [{ type: 'text', text: line }] } : {}) })),
+      )
+    }
+    editor.commands.focus('end')
+    editor.view.focus() // at once: the command waits a frame
   }
 
   /** Show `address` in this pane. */
@@ -298,9 +344,7 @@ export class Pane {
     this.saver = null
     this.el.classList.add('is-empty')
     this.titleEl.textContent = ''
-    this.altsEl.replaceChildren()
-    this.actionsEl.replaceChildren()
-    this.stateEl.replaceChildren()
+    this.clearHead()
     this.ctx.opened(this, null)
   }
 
@@ -315,10 +359,10 @@ export class Pane {
     this.saver = null
     this.el.classList.remove('is-empty', 'is-loading')
     this.titleEl.textContent = title
-    this.altsEl.replaceChildren()
-    this.actionsEl.replaceChildren()
-    this.stateEl.replaceChildren()
+    this.clearHead()
+    this.chips.set([])
     this.content.replaceChildren(form)
+    form.querySelector<HTMLElement>('[data-focus]')?.focus()
     this.ctx.opened(this, null)
   }
 
@@ -519,6 +563,15 @@ export class Pane {
     return e && e.parentElement === root ? e : null
   }
 
+  private clearHead(): void {
+    this.altsEl.replaceChildren()
+    this.actionsEl.replaceChildren()
+    this.stateEl.replaceChildren()
+    delete this.stateEl.dataset.state
+    this.stateEl.title = ''
+    this.chatEl.hidden = true
+  }
+
   private drawHead(): void {
     const view = this.view
     if (!view) return
@@ -551,23 +604,50 @@ export class Pane {
 
   private drawActions(view: InstanceView): void {
     this.actionsEl.replaceChildren()
-    for (const action of view.actions ?? []) {
+    // A session has its own box to write in.
+    this.chatEl.hidden = this.mountedWith === 'session'
+    this.chatEl.title = `start a chat about ${titleOf(view)}`
+    const actions = view.actions ?? []
+    const shown = actions.length > ACTIONS_SHOWN + 1 ? actions.slice(0, ACTIONS_SHOWN) : actions
+    for (const action of shown) {
       const b = el('button', 'btn btn-sub pane-action')
       b.type = 'button'
       b.dataset.action = action.id
       b.title = `start a session: ${action.name}`
-      b.append(el('span', 'pane-action-icon', '▸'), document.createTextNode(action.name))
+      b.append(el('span', 'pane-action-icon', '▸'), document.createTextNode(action.self ? 'run' : action.name))
       b.addEventListener('click', () => this.ctx.runAction(action, view, this))
       this.actionsEl.append(b)
+    }
+    const rest = actions.slice(shown.length)
+    if (rest.length) {
+      this.actionsEl.append(
+        menuButton(
+          `${rest.length} more ▾`,
+          rest.map((action) => ({ label: action.name, data: { action: action.id }, run: () => this.ctx.runAction(action, view, this) })),
+        ),
+      )
     }
   }
 
   private drawState(): void {
     this.stateEl.replaceChildren()
+    this.stateEl.title = ''
     const s = this.saver
+    const writing = this.mountedWith === 'writer'
+    if (!writing && (!s || s.state === 'saved')) {
+      // A session is written to in its own box.
+      const readOnly = this.mountedWith !== 'session'
+      this.stateEl.dataset.state = readOnly ? 'read-only' : ''
+      this.stateEl.textContent = readOnly ? 'read-only' : ''
+      if (readOnly) this.stateEl.title = s ? 'Switch to writer to write in this page.' : READ_ONLY
+      return
+    }
     if (!s) return
     this.stateEl.dataset.state = s.state
-    if (s.state === 'saving' || s.state === 'pending') this.stateEl.textContent = s.state === 'saving' ? 'saving' : ''
+    if (s.state === 'saved') {
+      this.stateEl.textContent = this.isNew ? 'write to begin' : 'saved'
+      this.stateEl.title = 'What you write here is saved by itself.'
+    } else if (s.state === 'saving' || s.state === 'pending') this.stateEl.textContent = s.state === 'saving' ? 'saving' : ''
     else if (s.state === 'error') {
       const retry = el('button', 'btn btn-sub', 'not saved · retry')
       retry.type = 'button'
@@ -602,8 +682,6 @@ export class Pane {
     this.el.classList.add('is-error')
     const msg = e instanceof ApiError ? (e.status === 401 ? 'This browser is not signed in to Jah: ask Jah to open the interface' : e.body.error) : String(e)
     this.content.append(el('div', 'pane-error jah-chrome', msg))
-    this.altsEl.replaceChildren()
-    this.actionsEl.replaceChildren()
-    this.stateEl.replaceChildren()
+    this.clearHead()
   }
 }

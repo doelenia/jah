@@ -92,6 +92,8 @@ export type MockDaemon = {
   }
   /** Change a page as an editor outside Jah would: an `external` edit and a `file` event. */
   editOutside(id: string, markdown: string): Promise<void>
+  /** A host's sign-in on this machine: out, or in (which ends an open sign-in page). */
+  setSignedIn(host: 'codex' | 'claude-code', signedIn: boolean): void
   /** Close every `/ws` connection from the daemon's side. */
   dropConnections(): void
   /** Inspection, for tests and the dev page. */
@@ -253,6 +255,9 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
   const acts: Act[] = fixtureActs()
   const current: Current = fixtureCurrent()
   const sessions = new Map<string, SessionRecord>()
+  /** Which hosts are signed in; `signIn` in the tests changes it. */
+  const signedIn: Record<string, boolean> = { codex: true, 'claude-code': true }
+  const signingIn = new Set<string>()
   const files = new Map<string, Blob>()
   const fileUrls = new Map<string, string>()
 
@@ -335,7 +340,11 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       const name = o.fields.title ?? o.fields.name
       items.push({ address: o.id, title: typeof name === 'string' ? name : o.id, type: o.type, path: o.path, kind: 'item', in: membership(o.fields) })
     }
-    return items.sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0))
+    items.sort((a, b) => (a.address < b.address ? -1 : a.address > b.address ? 1 : 0))
+    // Sessions newest first, called by their goal.
+    const past = items.filter((i) => i.type === 'type.session').sort((a, b) => (a.address.slice(-14) < b.address.slice(-14) ? 1 : -1))
+    for (const s of past) s.title = String(others.get(s.address)?.fields.goal ?? s.title)
+    return [...items.filter((i) => i.type !== 'type.session'), ...past]
   }
 
   /** `GET /api/tree`'s roots: `Now`, then each top-level context with its parts and its linked items by type. */
@@ -349,7 +358,8 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       const own = d.kind === 'context' ? d.address : context
       const children = (d.children ?? []).map((c) => build(c, own))
       if (d.kind === 'context') {
-        for (const h of HOMES) {
+        const order = (t: string) => (t === 'page' ? 0 : t === 'session' ? 2 : 1)
+        for (const h of [...HOMES].sort((a, b) => order(a.type) - order(b.type))) {
           const list = items.filter((i) => i.type === `type.${h.type}` && !NOW_PAGE.test(i.address) && i.in.includes(d.address))
           if (list.length) children.push({ address: `${d.address}/${h.type}`, title: h.title, type: `type.${h.type}`, path: h.path, kind: 'collection', in: [d.address], virtual: true, children: list.map(leaf) })
         }
@@ -437,10 +447,13 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
     const project = projectOf(address)
     // A personal workflow (no `in`, or `personal.main`) applies everywhere; a project's, to its own.
     const applies = (w: (typeof WORKFLOWS)[number]) => !w.in.length || w.in.includes('personal.main') || (!!project && w.in.includes(project))
-    return WORKFLOWS.filter((w) => w.operates_on === type && applies(w)).map((w) => ({
+    const offered = (w: (typeof WORKFLOWS)[number]) =>
+      w.id === address || (w.operates_on ? w.operates_on === type && applies(w) : (w.in.length ? w.in : ['personal.main']).includes(address))
+    return WORKFLOWS.filter(offered).map((w) => ({
       id: w.id,
       name: w.name,
       ...(w.inputs ? { inputs: w.inputs } : {}),
+      ...(w.id === address ? { self: true } : {}),
     }))
   }
 
@@ -591,9 +604,9 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
   /** Where a new page goes: its type's home, under its id without `page.` (the daemon asks `layout`). */
   const pagePathFor = (id: string) => `${home('page').path}/${slug(id)}.md`
 
-  /** A new page's file: frontmatter only. */
-  const newPageMarkdown = (id: string, title: string, created: string, inIds: string[]) =>
-    `---\nid: ${id}\ntype: page\ntitle: ${JSON.stringify(title)}\ncreated: ${created}\n${inIds.length ? `in:\n${inIds.map((c) => `  - ${c}\n`).join('')}` : ''}---\n\n`
+  /** A new page's file: frontmatter, and the text it was born with. */
+  const newPageMarkdown = (id: string, title: string, created: string, inIds: string[], text = '') =>
+    `---\nid: ${id}\ntype: page\ntitle: ${JSON.stringify(title)}\ncreated: ${created}\n${inIds.length ? `in:\n${inIds.map((c) => `  - ${c}\n`).join('')}` : ''}---\n\n${text ? `${text.replace(/^\n+|\s+$/g, '')}\n` : ''}`
 
   const writePage = async (p: PageRecord, markdown: string) => {
     p.markdown = markdown
@@ -823,6 +836,8 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       if (b.title !== undefined && typeof b.title !== 'string') fail(400, 'title must be a string')
       if (b.in !== undefined && !(Array.isArray(b.in) && b.in.every((c) => typeof c === 'string'))) fail(400, 'in must be a list of context ids')
       if (b.now !== undefined && typeof b.now !== 'boolean') fail(400, 'now must be true or false')
+      if (b.body !== undefined && typeof b.body !== 'string') fail(400, 'body must be markdown text')
+      if (b.now && b.body) fail(400, 'a Now page is made empty')
       const inIds = (b.in as string[] | undefined) ?? []
       for (const c of inIds) if (!isContext(c)) fail(404, `unknown context: ${c}`)
       let id: string
@@ -843,7 +858,7 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
         id = `page.${name}`
       }
       const created = iso().replace(/:\d\d(?=[+-]\d\d:\d\d$|Z$)/, '')
-      const p: PageRecord = { id, path: pagePathFor(id), markdown: newPageMarkdown(id, title, created, inIds), hash: '' }
+      const p: PageRecord = { id, path: pagePathFor(id), markdown: newPageMarkdown(id, title, created, inIds, b.body as string | undefined), hash: '' }
       p.hash = await sha256(p.markdown)
       pages.set(id, p)
       writeAct('principal', { via: `writer@${device}`, op: 'create', at: id, after: { type: 'page', title, created, ...(inIds.length ? { in: inIds } : {}) } })
@@ -905,6 +920,7 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       const host = b.host
       if (host !== 'codex' && host !== 'claude-code') fail(400, 'host must be codex or claude-code')
       if (typeof b.prompt !== 'string' || !b.prompt.trim()) fail(400, 'missing prompt')
+      if (!signedIn[String(host)]) fail(409, `${host} is not signed in on this Mac`, { sign_in: true })
       const target = typeof b.target === 'string' ? b.target : undefined
       if (b.context !== undefined && typeof b.context !== 'string') fail(400, 'context must be a context id')
       if (b.project !== undefined && typeof b.project !== 'string') fail(400, 'project must be a context id')
@@ -948,6 +964,17 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       writeAct('principal', { via: `writer@${device}`, op: 'start', at: session_id, ...(target ? { target } : {}), session: session_id })
       runTurn(s, String(b.prompt), true)
       return json(200, { session_id, thread: s.thread })
+    }
+
+    if (method === 'GET' && path === '/api/hosts') {
+      return json(200, { hosts: ['codex', 'claude-code'].map((host) => ({ host, installed: true, signed_in: signedIn[host], signing_in: signingIn.has(host) })) })
+    }
+    const hm = /^\/api\/hosts\/([^/]+)\/sign-in$/.exec(path)
+    if (hm && method === 'POST') {
+      ui(cred)
+      if (!(hm[1] in signedIn)) fail(404, `unknown host: ${hm[1]}`)
+      signingIn.add(hm[1])
+      return json(202, {})
     }
 
     const sm = /^\/api\/sessions\/([^/]+)(?:\/(messages|stop|approvals\/([^/]+)))?$/.exec(path)
@@ -1049,6 +1076,10 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       const before = p.markdown
       await writePage(p, markdown)
       for (const f of diffLines(id, before, markdown)) writeAct('external', { via: 'file', ...f })
+    },
+    setSignedIn(host, is) {
+      signedIn[host] = is
+      signingIn.delete(host)
     },
     dropConnections() {
       for (const s of [...sockets]) s.close()

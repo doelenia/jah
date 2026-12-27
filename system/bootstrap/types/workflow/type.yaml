@@ -11,7 +11,7 @@ fields:
     type: scalar
     cardinality: one
     optional: true
-    description: "Type id this workflow acts on, e.g. type.blog_post. Omit for project-only workflows."
+    description: "Type id this workflow acts on, e.g. type.blog_post: a button on every instance of it. Omit for a workflow on its context as a whole: a button on that project (or personal)."
   in:
     type: scalar
     cardinality: many

@@ -9,13 +9,17 @@
 // device), follows `/ws` (acts, current, files), opens what Jah opens, keeps
 // the open suggestions for the chips, and starts sessions from workflow buttons.
 
+import { readFrontmatter, writeFrontmatter } from '../markdown/frontmatter'
+import { serializeBlock } from '../markdown/serialize'
 import { ApiError, type Current, type ShellApi, type ShellEvent, type Tree, type TreeNode } from '../api/types'
 import type { Act, InstanceView, SessionStartRequest } from '../renderers/types'
-import { contextIds, targetOf } from '../util/address'
+import { contextIds, isSessionType, targetOf } from '../util/address'
 import { isoWithOffset } from '../util/time'
 import { chipsFor } from './chips'
 import { mountNavigator, type Navigator } from './navigator'
-import { Pane, type Action, type OpenOptions, type PaneName } from './pane'
+import { newPageForm } from './new-page'
+import { isNowId, Pane, type Action, type OpenOptions, type PaneName } from './pane'
+import { movedIn } from './place'
 import type { PageSaver } from './saver'
 import { sessionForm, type ProjectChoice } from './session-start'
 import './shell.css'
@@ -51,6 +55,10 @@ export type Shell = {
   open(address: string, pane?: PaneName, opts?: OpenOptions): Promise<void>
   /** A workflow button: the session form in the side pane. */
   runAction(action: Action, view: InstanceView): void
+  /** "chat": the same form with no workflow. */
+  startChat(view: InstanceView): void
+  /** "+ new page": its title in the main pane, born in the project that is open. */
+  newPage(): void
   destroy(): void
 }
 
@@ -96,6 +104,15 @@ function defaultStorage(): Pick<Storage, 'getItem' | 'setItem'> | null {
   }
 }
 
+/** Plain lines as the page format's paragraphs, nothing in them read as markdown. */
+function asBlocks(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => (line.trim() ? serializeBlock({ type: 'paragraph', content: [{ type: 'text', text: line.trim() }] }) : ''))
+    .filter(Boolean)
+    .join('\n\n')
+}
+
 export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
   const { api } = options
   const storage = options.storage === undefined ? defaultStorage() : options.storage
@@ -126,13 +143,28 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
 
   const navigator = mountNavigator(navHost, {
     storage,
-    onOpen: (address, node) => void open(address, node?.type === 'type.session' ? 'side' : 'main'),
+    onOpen: (address, node) => void open(address, node && isSessionType(node.type) ? 'side' : 'main'),
+    onNewPage: () => newPage(),
+    onPlace: (page, from, to) => void place(page.address, page.title, from, to),
   })
   navHost.append(notice)
 
-  const say = (text: string | null) => {
+  let quiet: ReturnType<typeof setTimeout> | null = null
+  /** The notice. With `undo`, or for `ms`, it goes away by itself. */
+  const say = (text: string | null, more: { undo?: () => void; ms?: number } = {}) => {
+    if (quiet) clearTimeout(quiet)
+    quiet = null
     notice.textContent = text ?? ''
     notice.hidden = !text
+    if (more.undo) {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'btn btn-sub'
+      b.textContent = 'undo'
+      b.addEventListener('click', more.undo)
+      notice.append(' ', b)
+    }
+    if (more.ms) quiet = setTimeout(() => say(null), more.ms)
   }
 
   // --- the tree and projects
@@ -169,13 +201,80 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
     ...projects(),
   ]
   /** Sessions open in the side pane. Known by their type, never by the shape of their id. */
-  const paneFor = (address: string): PaneName => (nodeOf(address)?.type === 'type.session' ? 'side' : 'main')
+  const paneFor = (address: string): PaneName => (isSessionType(nodeOf(address)?.type ?? '') ? 'side' : 'main')
   const recentProject = (): string | null => {
     for (const a of current?.recent ?? []) {
       const p = projectOf(a)
       if (p) return p
     }
     return projects()[0]?.id ?? null
+  }
+
+  // --- new pages, and placing one by hand
+
+  const personalId = () => nodes().find((n) => n.kind === 'context' && n.type === 'type.personal')?.address ?? 'personal.main'
+  const titleOfContext = (id: string) => (id === personalId() ? 'personal' : (nodeOf(id)?.title ?? id))
+  /** A new page is born where you are: the open project, else personal. Now is nobody's project. */
+  const birthplace = (): string | null => {
+    const address = main?.address
+    return address && !isNowId(targetOf(address)) ? projectOf(address, main.view?.fields) : null
+  }
+
+  const newPage = () => {
+    if (!main) return
+    const begun = main.el.querySelector<HTMLElement>('.new-page .writer-title')
+    if (begun) return begun.focus()
+    const project = birthplace()
+    const before = main.address
+    const form = newPageForm({
+      place: project ? titleOfContext(project) : 'personal',
+      create: async (title, written) => {
+        const made = await api.createPage({ ...(title ? { title } : {}), ...(project ? { in: [project] } : {}) })
+        refreshTreeSoon()
+        if (form.isConnected && main.address === null) {
+          await open(made.id)
+          if (main.address === made.id && main.view) return main.focusWriter(written())
+        }
+        // Something else was opened meanwhile: the page is kept with its words, and not in the way.
+        if (!written().trim()) return
+        const page = await api.page(made.id)
+        await api.savePage(made.id, `${page.markdown.trimEnd()}\n\n${asBlocks(written())}\n`, page.hash)
+      },
+      cancel: () => void (before ? open(before) : open(tree!.now)),
+    })
+    void main.showForm('new page', form)
+  }
+
+  const place = async (id: string, title: string, from: string | null, to: string) => {
+    try {
+      const saver = savers.get(id)
+      await saver?.flush()
+      if (saver && saver.unsaved !== null) throw new Error('it has changes that are not saved yet')
+      const write = async (change: (in_: unknown) => unknown): Promise<unknown> => {
+        const page = await api.page(id)
+        const { frontmatter, body } = readFrontmatter(page.markdown)
+        const was = frontmatter.in
+        const next = change(was)
+        if (next === undefined) delete frontmatter.in
+        else frontmatter.in = next
+        await api.savePage(id, writeFrontmatter(frontmatter) + body, page.hash)
+        refreshTreeSoon()
+        await Promise.all(panesShowing(id).map((p) => p.reload()))
+        return was
+      }
+      const was = await write((in_) => movedIn(in_, from, to, personalId()))
+      say(`“${title}” is in ${titleOfContext(to)} now`, {
+        ms: 10_000,
+        undo: () => {
+          write(() => was).then(
+            () => say(null),
+            (e: unknown) => say(`not undone: ${e instanceof Error ? e.message : String(e)}`, { ms: 10_000 }),
+          )
+        },
+      })
+    } catch (e) {
+      say(`“${title}” was not moved: ${e instanceof Error ? e.message : String(e)}`, { ms: 10_000 })
+    }
   }
 
   const loadTree = async () => {
@@ -267,7 +366,9 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
     chipsFor: (view: InstanceView) => chipsFor(suggestions(), view),
     accept,
     reject,
-    runAction: (action: Action, view: InstanceView) => runAction(action, view),
+    runAction: (action: Action, view: InstanceView, pane: Pane) => void startSession(action, view, pane),
+    startChat: (view: InstanceView, pane: Pane) => void startSession(null, view, pane),
+    say: (text: string) => say(text, { ms: 10_000 }),
     follow: (address: string, block: string | null) => void open(address, paneFor(address), { block }),
     opened: (pane: Pane, address: string | null) => {
       if (pane === main) navigator.setActive(address)
@@ -295,18 +396,25 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
     await p.open(address, opts)
   }
 
-  const runAction = (action: Action, view: InstanceView) => {
-    const target = view.id ?? targetOf(view.address)
+  /** The session form: for a workflow on the open instance, for a workflow by itself (`self`), or for a chat. */
+  const startSession = async (action: Action | null, view: InstanceView, pane: Pane = main) => {
+    const about = view.id ?? targetOf(view.address)
     // A chat turn starts while this selection is current: it counts now.
     main.looking.flushSelection()
-    const inProject = projectOf(target, view.fields)
-    const title = String(view.fields?.title ?? view.fields?.name ?? target)
+    // Today's Now page is on disk only once something is written in it.
+    const target = action?.self || !(await pane.onDisk()) ? null : about
+    const inProject = projectOf(about, view.fields)
+    const before = side.address
+    const f = view.fields ?? {}
+    const named = isSessionType(view.type) ? (f.goal ?? f.name) : (f.title ?? f.name)
     const form = sessionForm({
       workflow: action,
       target,
-      targetTitle: title,
+      targetTitle: String(named ?? about),
+      hosts: api.hosts,
+      context: inProject,
       projects: inProject ? null : contexts(),
-      defaultProject: inProject ? null : recentProject(),
+      defaultProject: action?.self ? personalId() : recentProject(),
       defaultHost: (storage?.getItem('jah.host') as SessionStartRequest['host'] | null) ?? undefined,
       start: async (req) => {
         const { session_id } = await api.sessions.start(req)
@@ -318,16 +426,18 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
         refreshTreeSoon()
         await side.open(session_id)
       },
-      cancel: () => void side.close({ silent: true }),
+      cancel: () => void (before ? side.open(before) : side.close({ silent: true })),
     })
-    void side.showForm(`start · ${action.name}`, form)
+    await side.showForm(action ? `start · ${action.name}` : 'chat', form)
   }
+  const runAction = (action: Action, view: InstanceView) => void startSession(action, view)
 
   // --- /ws
 
   const onEvent = (e: ShellEvent) => {
     switch (e.type) {
       case 'connection':
+        navigator.setLive(e.state === 'open')
         if (e.state === 'closed') {
           disconnected = true
           void sayWhy()
@@ -346,6 +456,7 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
         acts.set(act.id, act)
         if (act.op === 'suggest') refreshChips()
         if (['create', 'move', 'rename', 'delete', 'start', 'accept'].includes(act.op) && !(act.op !== 'start' && typeof act.at === 'string' && act.at.includes('#'))) refreshTreeSoon()
+        if (act.op === 'edit' && typeof act.at === 'string' && act.at.endsWith('#in')) refreshTreeSoon() // placed elsewhere
         // Jah opens or closes something on this device's screen.
         const view = typeof act.view === 'string' ? act.view : ''
         if (act.actor === 'jah' && typeof act.at === 'string' && (view === `${device}.main` || view === `${device}.side`)) {
@@ -476,8 +587,11 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
     suggestions,
     open,
     runAction,
+    startChat: (view) => void startSession(null, view),
+    newPage,
     destroy() {
       unsubscribe()
+      if (quiet) clearTimeout(quiet)
       if (treeTimer) clearTimeout(treeTimer)
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('pagehide', onPageHide)

@@ -70,7 +70,7 @@ An interface with no `shows` opens as itself. Every other instance, an interface
 
 ## Actions
 
-An interface's buttons are the active workflows whose `operates_on` is the instance's type or an ancestor, from the personal workflows and those whose `in` names the instance's project. Interfaces declare no actions of their own.
+An interface's buttons are the active workflows whose `operates_on` is the instance's type or an ancestor, from the personal workflows and those whose `in` names the instance's project. A workflow with no `operates_on` is a button on the context it belongs to, and `run` on its own page. Interfaces declare no actions of their own.
 
 ## Growth
 

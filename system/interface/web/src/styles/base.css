@@ -23,6 +23,11 @@ body {
   color: var(--ink);
 }
 
+/* What is hidden stays hidden, whatever its class displays it as. */
+[hidden] {
+  display: none !important;
+}
+
 .jah-chrome {
   font: 11px/1.5 var(--mono);
   color: var(--t2);

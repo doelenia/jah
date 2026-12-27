@@ -1,6 +1,6 @@
 // The drag handle beside each block (list items and blocks inside callouts too),
-// and the small menu it opens on click: turn the block into another kind, or
-// delete it. Dragging the handle moves the block.
+// and the small menu it opens on click: turn the block into another kind or into
+// a page of its own, or delete it. Dragging the handle moves the block.
 
 import type { Editor } from '@tiptap/core'
 import type { Node as PMNode } from '@tiptap/pm/model'
@@ -9,7 +9,7 @@ import { N } from '../../markdown/types'
 
 export type BlockKind = 'paragraph' | 'h1' | 'h2' | 'h3' | 'bullet' | 'ordered' | 'check' | 'callout' | 'delete'
 
-const ITEMS: { kind: BlockKind; label: string }[] = [
+const ITEMS: { kind: BlockKind | 'page'; label: string }[] = [
   { kind: 'paragraph', label: 'text' },
   { kind: 'h1', label: 'heading 1' },
   { kind: 'h2', label: 'heading 2' },
@@ -18,6 +18,7 @@ const ITEMS: { kind: BlockKind; label: string }[] = [
   { kind: 'ordered', label: 'numbered list' },
   { kind: 'check', label: 'checklist' },
   { kind: 'callout', label: 'callout' },
+  { kind: 'page', label: 'page' },
   { kind: 'delete', label: 'delete' },
 ]
 
@@ -90,8 +91,11 @@ export type BlockHandle = {
   destroy: () => void
 }
 
-/** The handle element for Tiptap's DragHandle, with its menu. `getEditor` is read lazily. */
-export function createBlockHandle(getEditor: () => Editor | null): BlockHandle {
+/**
+ * The handle element for Tiptap's DragHandle, with its menu. `getEditor` is read lazily.
+ * `onPage` turns the block at a position into a page; without it the menu does not offer that.
+ */
+export function createBlockHandle(getEditor: () => Editor | null, onPage?: (editor: Editor, pos: number) => void): BlockHandle {
   const element = document.createElement('button')
   element.type = 'button'
   element.className = 'drag-handle jah-chrome'
@@ -138,6 +142,8 @@ export function createBlockHandle(getEditor: () => Editor | null): BlockHandle {
     menu.className = 'block-menu jah-chrome'
     menu.setAttribute('role', 'menu')
     for (const item of ITEMS) {
+      const { kind } = item
+      if (kind === 'page' && !onPage) continue
       const b = document.createElement('button')
       b.type = 'button'
       b.className = 'block-menu-item' + (item.kind === 'delete' ? ' is-danger' : '')
@@ -145,7 +151,8 @@ export function createBlockHandle(getEditor: () => Editor | null): BlockHandle {
       b.addEventListener('mousedown', (ev) => ev.preventDefault())
       b.addEventListener('click', () => {
         close()
-        turnInto(editor, at.pos, item.kind)
+        if (kind === 'page') onPage?.(editor, at.pos)
+        else turnInto(editor, at.pos, kind)
       })
       menu.append(b)
     }

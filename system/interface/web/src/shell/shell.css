@@ -560,3 +560,148 @@ body:has(.jah-shell) {
     padding-right: 24px;
   }
 }
+
+/* Under today's Now: "+ new page", and whether what is shown is live. */
+
+.nav-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 24px;
+}
+
+.nav-new {
+  margin: 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--t2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.nav-new:hover {
+  background: var(--hover);
+}
+
+.nav-live {
+  padding-right: 6px;
+  color: var(--t2);
+  white-space: nowrap;
+  cursor: default;
+}
+
+.nav-live[data-live='false'] {
+  color: var(--ink);
+}
+
+/* A page dragged onto a context: the context it would go to is marked. */
+
+.nav.is-dragging,
+.nav.is-dragging .nav-item {
+  cursor: grabbing;
+  user-select: none;
+}
+
+li.is-over > .nav-row {
+  background: var(--tint);
+  border-radius: 4px;
+}
+
+.nav-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  max-width: 240px;
+  padding: 3px 8px;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* The header's "chat", and the menu for actions that do not fit. */
+
+.pane-chat {
+  flex: none;
+}
+
+.pane-state[data-state='read-only'] {
+  flex: none;
+  cursor: help;
+}
+
+.menu-wrap {
+  position: relative;
+  flex: none;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  max-height: 60vh;
+  padding: 4px;
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+.menu-item {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--t2);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu-item:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* A new page, while it is only a title. */
+
+.new-page-body {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.new-page-hint {
+  margin: 0;
+  color: var(--t3);
+}
+
+/* A host's sign-in, in the session form and the session panel. */
+
+.sign-in {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  color: var(--ink);
+}

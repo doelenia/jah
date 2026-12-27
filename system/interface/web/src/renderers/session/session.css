@@ -271,3 +271,24 @@
 .jah-session .msg-body a:hover {
   text-decoration: underline;
 }
+
+/* A past session: its record, and the way on. */
+
+.session-past {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 12px 20px;
+  border-top: 1px solid var(--rule);
+  color: var(--t2);
+}
+
+.session-past[hidden] {
+  display: none;
+}
+
+.msg-record table {
+  display: block;
+  overflow-x: auto;
+}

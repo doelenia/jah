@@ -16,14 +16,16 @@ block is given, otherwise within the body. Spec: system/agent/interface.md.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 
 # Four lowercase letters or digits, written `^k3f9` at the end of a block's line.
 # Unanchored, so callers can embed `BLOCK_ID_RE.pattern`; use fullmatch to check an id.
 BLOCK_ID_RE = re.compile(r"[a-z0-9]{4}")
 
-# `<type>.<name>`: a type key (lowercase, `-` and `_` allowed) and a name.
-INSTANCE_ID_RE = re.compile(r"[a-z][a-z0-9_-]*\.[A-Za-z0-9][A-Za-z0-9._-]*")
+# `<type>.<name>`: a type key (lowercase, `-` and `_` allowed) and a name. The name's
+# letters and digits may be of any script (`is_name_char`): a person's name is their name.
+INSTANCE_ID_RE = re.compile(r"[a-z][a-z0-9_-]*\.([^\W_][^\s#:/\\]*)")
 
 # Field names as instances write them (`in`, `title`, `trace`).
 FIELD_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
@@ -120,6 +122,11 @@ def format_address(a: Address) -> str:
     return out
 
 
+def is_name_char(ch: str) -> bool:
+    """A letter, a mark on one, or a digit, of any script; or `.`, `_`, `-`."""
+    return ch in "._-" or unicodedata.category(ch)[0] in "LMN"
+
+
 def is_instance_id(target: str) -> bool:
     """True when the target is an instance id (`context.ausna`), false for a path.
 
@@ -128,7 +135,8 @@ def is_instance_id(target: str) -> bool:
     """
     if not isinstance(target, str) or "/" in target:
         return False
-    if not INSTANCE_ID_RE.fullmatch(target):
+    match = INSTANCE_ID_RE.fullmatch(target)
+    if not match or not all(is_name_char(ch) for ch in match.group(1)):
         return False
     suffix = target.rsplit(".", 1)[-1].lower()
     return suffix not in FILE_SUFFIXES

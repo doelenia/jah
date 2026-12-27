@@ -9,7 +9,7 @@
 // - Every error rejects with an `ApiError` carrying the status and the body
 //   (`{error, issues?, hash?}`).
 
-import type { Act, InstanceView, SearchHit, SessionEvent, SessionStartRequest, SessionStarted } from '../renderers/types'
+import type { Act, ChatHost, InstanceView, SearchHit, SessionEvent, SessionStartRequest, SessionStarted } from '../renderers/types'
 import {
   ApiError,
   type Current,
@@ -220,6 +220,15 @@ export function createHttpApi(options: HttpApiOptions = {}): ShellApi {
       },
       get(id: string) {
         return call<SessionState>('GET', `/api/sessions/${encodeURIComponent(id)}`)
+      },
+    },
+
+    hosts: {
+      async list() {
+        return (await call<{ hosts: ChatHost[] }>('GET', '/api/hosts')).hosts
+      },
+      async signIn(host: ChatHost['host']) {
+        await call('POST', `/api/hosts/${encodeURIComponent(host)}/sign-in`, {})
       },
     },
 

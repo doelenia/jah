@@ -121,6 +121,10 @@ class InstanceIdTest(unittest.TestCase):
             "type_package.page",
             "ausna-issue.issue-0",
             "page.now-2026-12-22",
+            "fellowship.山田.demo",
+            "fellowship.zoë-müller.demo",
+            "fellowship.zoe\u0308.demo",  # the same letter, written as two
+            "page.नमस्ते",
         ):
             with self.subTest(target=target):
                 self.assertTrue(is_instance_id(target))
@@ -135,6 +139,12 @@ class InstanceIdTest(unittest.TestCase):
             "notes",
             "",
             "Page.x",
+            "page.a b",
+            "page.a#b",
+            "page.a:1-2",
+            "page.-a",
+            "page.“quoted”",
+            "山.demo",
         ):
             with self.subTest(target=target):
                 self.assertFalse(is_instance_id(target))

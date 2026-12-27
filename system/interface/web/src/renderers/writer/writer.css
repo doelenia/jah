@@ -388,6 +388,7 @@
 }
 
 .block-menu {
+  pointer-events: auto; /* the drag handle's wrapper takes none, and the menu sits inside it */
   position: absolute;
   z-index: 30;
   display: flex;

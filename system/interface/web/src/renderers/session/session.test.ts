@@ -144,6 +144,80 @@ describe('session', () => {
     root.querySelector<HTMLFormElement>('form')!.requestSubmit()
     await handle.settled()
     expect(root.querySelector('.msg-failed')?.textContent).toBe('not sent: codex cannot take a message during a turn; wait for it or stop it')
+    // Any other refusal gives its own reason.
+    api.sessions.message = () => Promise.reject(new Error('409: this session has no chat'))
+    root.querySelector<HTMLTextAreaElement>('.session-input')!.value = 'more'
+    root.querySelector<HTMLFormElement>('form')!.requestSubmit()
+    await handle.settled()
+    expect([...root.querySelectorAll('.msg-failed')].at(-1)?.textContent).toBe('not sent: this session has no chat')
+  })
+
+  it('a session with no chat here shows what it was asked and gave, and goes on in a new chat', async () => {
+    const api = createWorldApi()
+    const read: string[] = []
+    api.sessions.get = () => Promise.resolve({ session_id: ID, host: null, thread: '', path: '', status: 'idle', pending_approvals: [], events: [] })
+    api.document = (address) => {
+      read.push(address)
+      const texts: Record<string, string> = { 'input.md': '# Session Input\n\nExpand the outline, and **date** it.\n', 'output.md': '# Steps\n\n- one\n- two\n' }
+      return Promise.resolve({ markdown: texts[address.split('/').pop()!] })
+    }
+    const { root, handle } = open(api)
+    await handle.settled()
+    expect(read).toEqual(['items/sessions/demo.2026-12-22-001/input.md', 'items/sessions/demo.2026-12-22-001/output.md'])
+    expect(root.querySelector('.msg-record-input .msg-body')?.innerHTML).toContain('<strong>date</strong>')
+    expect(root.querySelector('.msg-record-input')?.textContent).not.toContain('Session Input')
+    expect(root.querySelectorAll('.msg-record-output li')).toHaveLength(2)
+    expect(root.querySelector<HTMLElement>('.session-compose')!.hidden).toBe(true)
+    const asked: unknown[] = []
+    root.addEventListener('jah:chat', (e) => asked.push((e as CustomEvent).detail))
+    root.querySelector<HTMLButtonElement>('.session-continue')!.click()
+    expect(asked).toEqual([{ address: ID }])
+  })
+
+  it('says it when a past session left nothing to read, and does not repeat its goal', async () => {
+    const api = createWorldApi()
+    api.sessions.get = () => Promise.resolve({ session_id: ID, host: null, thread: '', path: '', status: 'idle', pending_approvals: [], events: [] })
+    api.document = (address) => (address.endsWith('input.md') ? Promise.resolve({ markdown: '# Session Input\n\nExpand the demo outline into steps\n' }) : Promise.reject(new Error('404')))
+    const { root, handle } = open(api)
+    await handle.settled()
+    expect(root.querySelector('.msg-record')).toBeNull()
+    expect(root.querySelector('.session-empty')?.textContent).toBe('it left no input or output to read')
+  })
+
+  it('knows a session by a type that extends it', async () => {
+    const base = createWorldApi()
+    const { root, handle } = open(base, { ...base.views[ID], type: 'type.thinking_session' })
+    await handle.settled()
+    expect(root.querySelector('.session-empty')?.textContent).not.toBe('not a session')
+  })
+
+  it('a signed-out Claude Code offers its sign-in, not a command; else the command the daemon gives', async () => {
+    const api = createWorldApi()
+    const command = "cd /jah && '/Apps/claude' --resume thr"
+    api.sessions.get = () =>
+      Promise.resolve({ session_id: ID, host: 'claude-code', thread: 'thr', path: '', status: 'idle', pending_approvals: [], events: [], resume_command: command })
+    let signedIn = false
+    const opened: string[] = []
+    api.hosts = {
+      list: () => Promise.resolve([{ host: 'claude-code', installed: true, signed_in: signedIn, signing_in: !signedIn }]),
+      signIn: (host) => {
+        opened.push(host)
+        return Promise.resolve()
+      },
+    }
+    const { root, handle } = open(api)
+    await handle.settled()
+    api.emit(ID, ev('error', { message: 'Not logged in · Please run /login', sign_in: true }))
+    expect(root.querySelector('.continue-command')).toBeNull()
+    expect(root.querySelector('.sign-in')?.textContent).toContain('Claude Code is not signed in on this Mac')
+    root.querySelector<HTMLButtonElement>('.sign-in-button')!.click()
+    expect(opened).toEqual(['claude-code'])
+    signedIn = true
+    await new Promise((r) => setTimeout(r, 1700))
+    expect(root.querySelector('.msg-error')?.textContent).toContain('Claude Code is signed in.')
+    expect(root.querySelector('.msg-error')?.textContent).toContain('Send your message again.')
+    api.emit(ID, ev('error', { message: 'something else' }))
+    expect(root.querySelector('.continue-command')?.textContent).toBe(command)
   })
 
   it('answers an approval only on a click, and shows the answer', async () => {

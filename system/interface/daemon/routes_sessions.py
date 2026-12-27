@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Session routes (system/interface/api.md, "Session routes"): start, message, stop, approvals, state.
+"""Session routes (system/interface/api.md, "Session routes"): start, message, stop, approvals, state; and
+the chat hosts with their sign-in ("Chat hosts").
 
 The work is in `daemon.sessions.SessionManager`, kept as `app[SESSIONS_KEY]`.
 All but `GET` need the UI credential. Errors answer `{"error": ...}` with the
@@ -10,6 +11,7 @@ folder was already made.
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from typing import Any
 
 from aiohttp import web
@@ -26,6 +28,8 @@ ROUTES: tuple[tuple[str, str, bool], ...] = (
     ("POST", "/api/sessions/{id}/messages", True),
     ("POST", "/api/sessions/{id}/stop", True),
     ("POST", "/api/sessions/{id}/approvals/{request_id}", True),
+    ("GET", "/api/hosts", False),
+    ("POST", "/api/hosts/{host}/sign-in", True),
 )
 
 
@@ -119,12 +123,29 @@ async def answer_approval(request: web.Request) -> web.Response:
     return web.json_response({})
 
 
+async def get_hosts(request: web.Request) -> web.Response:
+    """GET /api/hosts -> each chat host: installed, signed in, its sign-in page open."""
+    accounts = await manager(request.app).accounts.all()
+    return web.json_response({"hosts": [asdict(account) for account in accounts]})
+
+
+async def sign_in(request: web.Request) -> web.Response:
+    """POST /api/hosts/{host}/sign-in -> 202 {}: the host's own sign-in page opens. UI only."""
+    try:
+        await manager(request.app).sign_in(request.match_info["host"])
+    except SessionRefused as exc:
+        return _refused(exc)
+    return web.json_response({}, status=202)
+
+
 HANDLERS = {
     ("POST", "/api/sessions"): start_session,
     ("GET", "/api/sessions/{id}"): get_session,
     ("POST", "/api/sessions/{id}/messages"): post_message,
     ("POST", "/api/sessions/{id}/stop"): stop_session,
     ("POST", "/api/sessions/{id}/approvals/{request_id}"): answer_approval,
+    ("GET", "/api/hosts"): get_hosts,
+    ("POST", "/api/hosts/{host}/sign-in"): sign_in,
 }
 
 

@@ -251,6 +251,13 @@
   vertical-align: top;
 }
 
+/* A narrow column keeps its words whole; a table too wide for that scrolls. */
+.reader-content :is(th, td),
+.reader-content :is(th, td) code {
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
 .reader-content li > .li-check + .li-text {
   margin-top: 0;
 }

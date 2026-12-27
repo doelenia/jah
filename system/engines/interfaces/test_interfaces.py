@@ -177,6 +177,25 @@ class ListAndActionsTest(_Interfaces):
                          ["workflow.personal.sort_tasks", "workflow.personal.tidy"])
         self.assertNotIn("inputs", actions_for(self.at("projects/demo/context.md"))[0])
 
+    def test_a_workflow_on_a_context_as_a_whole_and_its_own_run(self) -> None:
+        def add(name: str, more: str) -> Path:
+            folder = self.at("my_workflows") / name
+            folder.mkdir(parents=True)
+            (folder / "instance.yaml").write_text(
+                f"id: workflow.personal.{name}\ntype: workflow\nname: {name}\nscope: personal\n{more}", encoding="utf-8")
+            return folder
+
+        everywhere = add("review", "status: active\n")
+        demo = add("weekly", "status: active\napplies_to: [project.demo]\n")
+        draft = add("later", "status: draft\n")
+        ids = lambda path: [a["id"] for a in actions_for(path)]
+        self.assertEqual(ids(self.at("projects/demo")), ["workflow.personal.weekly"])
+        self.assertEqual(ids(self.at("personal")), ["workflow.personal.review", "workflow.personal.weekly_review"])
+        self.assertEqual(ids(self.at("issue")), [])  # not on every instance
+        self.assertEqual(actions_for(everywhere), [{"id": "workflow.personal.review", "name": "review", "self": True}])
+        self.assertEqual(ids(demo), ["workflow.personal.weekly"])
+        self.assertEqual(ids(draft), [])
+
     def test_describe_and_project_of(self) -> None:
         page = describe_instance(self.at("notes"))
         self.assertEqual((page["id"], page["type"], page["kind"]), ("page.demo-notes", "page", "page"))

@@ -2,9 +2,9 @@
 // beyond the `RendererApi` the renderers get. The client (`http.ts`) and the
 // mock daemon (`../mock`) both speak these shapes.
 
-import type { Act, InstanceView, RendererApi, SessionEvent, SessionsApi, SessionState } from '../renderers/types'
+import type { Act, InstanceView, NewPage, PageCreated, RendererApi, SessionEvent, SessionsApi, SessionState } from '../renderers/types'
 
-export type { SessionState }
+export type { NewPage, PageCreated, SessionState }
 
 /** What a node of `GET /api/tree` is: a context, a designed part, a collection of items, or an item. */
 export type TreeNodeKind = 'context' | 'part' | 'collection' | 'item'
@@ -39,12 +39,6 @@ export type TreeNode = {
  * `Now` (the Now pages, newest first), then the top-level contexts, personal first.
  */
 export type Tree = { now: string; roots: TreeNode[] }
-
-/** `POST /api/pages`. With `now: true`, today's Now page. */
-export type NewPage = { title?: string; in?: string[]; now?: boolean }
-
-/** What `POST /api/pages` answers: the page, and whether this call made it. */
-export type PageCreated = { id: string; path: string; created: boolean }
 
 /** `GET /api/page?id=`. */
 export type PageFile = {

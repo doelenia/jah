@@ -50,12 +50,18 @@ export const INTERFACES = {
 } satisfies Record<string, InterfaceRef>
 
 /** A workflow: `in` empty applies everywhere; a project's applies to what belongs to that project. */
-export type WorkflowDecl = { id: string; name: string; inputs?: string[]; in: string[]; operates_on: string }
+export type WorkflowDecl = { id: string; name: string; inputs?: string[]; in: string[]; operates_on?: string }
 
 export const WORKFLOWS: WorkflowDecl[] = [
   { id: 'workflow.demo.expand_page', name: 'Expand page', inputs: ['target'], in: ['project.demo'], operates_on: 'type.page' },
   // Mock only (see the top of this file).
   { id: 'workflow.personal.place_blocks', name: 'Place blocks', inputs: ['target'], in: [], operates_on: 'type.page' },
+  // They work on their context as a whole: offered on it, and on their own page as "run".
+  { id: 'workflow.demo.weekly', name: 'Weekly review', in: ['project.demo'] },
+  { id: 'workflow.demo.invite', name: 'Invite people', in: ['project.demo'] },
+  { id: 'workflow.demo.report', name: 'Write the report', in: ['project.demo'] },
+  { id: 'workflow.demo.archive', name: 'Archive what is done', in: ['project.demo'] },
+  { id: 'workflow.demo.budget', name: 'Check the budget', in: ['project.demo'] },
 ]
 
 /** Pages by id: path and file. Their `in` is in their frontmatter. */
@@ -110,6 +116,7 @@ export const OTHERS: { id: string; type: string; path: string; fields: Record<st
   { id: 'workflow.personal.place_blocks', type: 'type.workflow', path: 'setup/workflows/place-blocks', fields: { name: 'Place blocks', description: 'Mock only: suggest where the blocks of a page belong.', operates_on: 'type.page', inputs: ['target'], status: 'active' } },
   { id: 'task.demo.walk_demo', type: 'type.task', path: 'items/tasks/walk-demo', fields: { name: 'Walk the demo', status: 'in_progress', scope: 'project', in: ['project.demo'], priority: 'high', session: 'session.demo.2026-12-22-001' } },
   { id: 'task.demo.collect_feedback', type: 'type.task', path: 'items/tasks/collect-feedback', fields: { name: 'Collect feedback', status: 'pending', scope: 'project', in: ['project.demo'], priority: 'medium' } },
+  { id: 'workflow.demo.weekly', type: 'type.workflow', path: 'setup/workflows/weekly', fields: { name: 'Weekly review', description: 'Look at the week: what moved, what waits.', in: ['project.demo'], status: 'active' } },
   { id: 'workflow.demo.expand_page', type: 'type.workflow', path: 'setup/workflows/expand-page', fields: { name: 'Expand page', description: "Turn a page's outline into steps, writing into the page only where the principal asked.", in: ['project.demo'], operates_on: 'type.page', inputs: ['target'], outputs: ['page'], status: 'active' } },
   { id: 'interface.outline', type: 'type.interface', path: 'setup/interfaces/outline', fields: { name: 'Outline', in: ['project.demo'], shows: ['type.page'], renderer: 'writer', options: { mode: 'outline' }, status: 'active' } },
   {

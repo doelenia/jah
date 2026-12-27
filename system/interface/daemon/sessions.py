@@ -36,6 +36,9 @@ keeps the events on this machine, so a restart gives them back.
 For `host: claude-code` with a channel attached (`Bus.channels`), a message
 goes out as one `deliver` event instead of a new `claude -p` run.
 
+A host that says it is signed out takes no session (409, `sign_in: true`), so a start makes no
+folder for a chat that cannot happen; `accounts` (`chat.account`) opens its sign-in page.
+
 Settings, read when a runner is made: `JAH_CHAT_COMMAND_CODEX` replaces
 `codex app-server` and `JAH_CHAT_COMMAND_CLAUDE` replaces `claude` (a shell-style
 command line, split with `shlex`), so tests and the step-2 check can run J9's
@@ -69,6 +72,7 @@ HOST_COMMAND_ENV: dict[str, str] = {
     "codex": "JAH_CHAT_COMMAND_CODEX",
     "claude-code": "JAH_CHAT_COMMAND_CLAUDE",
 }
+HOST_NAMES: dict[str, str] = {"codex": "Codex", "claude-code": "Claude Code"}
 DEFAULT_COMMANDS: dict[str, tuple[str, ...]] = {
     "codex": ("codex", "app-server"),
     "claude-code": ("claude",),
@@ -169,6 +173,8 @@ class Session:
             out["target"] = self.target
         if self.workflow_id:
             out["workflow_id"] = self.workflow_id
+        if self.host == "claude-code" and self.thread:
+            out["resume_command"] = resume_command(self.thread)
         out["status"] = self.status
         out["pending_approvals"] = [{"request_id": rid, "data": data} for rid, data in self.pending.items()]
         out["events"] = list(self.events)
@@ -213,6 +219,9 @@ class SessionManager:
         self._late: deque[dict] = deque(maxlen=LATE_MAX)
         self._state_lock = threading.Lock()
         self._closed = False
+        from chat.account import Accounts
+
+        self.accounts = Accounts(host_command)
 
     @property
     def via(self) -> str:
@@ -250,6 +259,8 @@ class SessionManager:
         if workflow_id is not None and not await asyncio.to_thread(_known_id, workflow_id):
             raise NotFound(f"unknown workflow: {workflow_id}")
         runner = self._runner(host)  # before any folder is made: a missing host makes nothing
+        if self.runner_factory is None and (await self.accounts.of(host)).signed_in is False:
+            raise Conflict(f"{HOST_NAMES[host]} is not signed in on this Mac", sign_in=True)
 
         from session.new import ArchivedProject, ContextNotFound, NoSessionPlace, SessionError, create_session
 
@@ -362,6 +373,15 @@ class SessionManager:
             await self._record({"actor": "principal", "via": self.via, "op": "answer", "ref": request_id,
                                 "after": "allow" if allow else "deny", "session": session.session_id})
 
+    async def sign_in(self, host: str) -> None:
+        """`POST /api/hosts/{host}/sign-in`: the host's own sign-in page, in the principal's browser."""
+        if host not in HOST_COMMAND_ENV:
+            raise NotFound(f"unknown host: {host}")
+        try:
+            await self.accounts.sign_in(host)
+        except (LookupError, OSError) as exc:
+            raise HostFailed(str(exc)) from exc
+
     async def state(self, session_id: str) -> dict:
         """`GET /api/sessions/{id}`."""
         return (await self.session(session_id)).state()
@@ -392,6 +412,7 @@ class SessionManager:
     async def close(self, *_: Any) -> None:
         """Stop reading events and close every runner (daemon shutdown)."""
         self._closed = True
+        await self.accounts.close()
         if self._acts is not None:
             self._acts.cancel()
             with contextlib.suppress(BaseException):
@@ -680,6 +701,13 @@ def host_command(host: str) -> list[str]:
     return list(DEFAULT_COMMANDS.get(host, ()))
 
 
+def resume_command(thread: str) -> str:
+    """The command that goes on with a Claude Code session in a terminal, from any folder and with no `claude` on its PATH."""
+    from chat.find import find_program
+
+    return f"cd {shlex.quote(str(_cwd()))} && {shlex.quote(find_program('claude') or 'claude')} --resume {shlex.quote(thread)}"
+
+
 def default_runner(host: str) -> Any:
     """`chat.get_runner(host, command=host_command(host))`; HostFailed when the command is not here."""
     from chat import get_runner
@@ -779,7 +807,12 @@ def first_message(session_id: str, folder: Path, prompt: str, *, target: str | N
         f"Read {rel}/compiled_context.md first and follow it. Keep this session's files in that folder; "
         "do not run new-session again.",
     ]
-    if target and workflow_id:
+    if target and _session_folder(target):
+        lines.append(f"It goes on from an earlier session, {target}: read that session's input.md, output.md and "
+                     "trace.md before you answer.")
+        if workflow_id:
+            lines.append(f"Its workflow is {workflow_id}.")
+    elif target and workflow_id:
         lines.append(f"It was started on {target} with the workflow {workflow_id}.")
     elif target:
         lines.append(f"It was started on {target}.")
@@ -910,8 +943,9 @@ def _session_folder(session_id: str) -> Path | None:
     path = resolve_id(session_id)
     if path is None or not path.is_dir():
         return None
-    doc = _read_yaml(path / "instance.yaml")
-    if str(doc.get("type") or "").removeprefix("type.") != "session":
+    from interfaces.lib import type_chain
+
+    if "session" not in type_chain(_read_yaml(path / "instance.yaml").get("type")):
         return None
     return path
 

@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Sequence
 
 from chat import approval
+from chat.account import says_signed_out
 from chat.find import find_program
 from chat.runner import Event, NotSupported
 
@@ -316,7 +317,10 @@ class ClaudePrintRunner:
                 status = "interrupted"
             elif message.get("is_error") or message.get("subtype") != "success":
                 status = "failed"
-                self._emit("error", thread, {"message": _result_error(message), "subtype": message.get("subtype")})
+                error: dict[str, Any] = {"message": _result_error(message), "subtype": message.get("subtype")}
+                if says_signed_out(error["message"]):
+                    error["sign_in"] = True
+                self._emit("error", thread, error)
             else:
                 status = "completed"
             data = {"status": status}

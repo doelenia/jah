@@ -60,11 +60,11 @@ describe('reading', () => {
     expect(demo.children!.map((c) => [c.address, c.kind, c.virtual ?? false])).toEqual([
       ['context.demo', 'part', false],
       ['base.demo.program', 'part', false],
-      ['project.demo/session', 'collection', true],
-      ['project.demo/task', 'collection', true],
       ['project.demo/page', 'collection', true],
+      ['project.demo/task', 'collection', true],
       ['project.demo/interface', 'collection', true],
       ['project.demo/workflow', 'collection', true],
+      ['project.demo/session', 'collection', true],
     ])
     const pages = demo.children!.find((c) => c.address === 'project.demo/page')!
     expect(pages).toMatchObject({ title: 'Pages', type: 'type.page', path: 'items/pages', in: ['project.demo'] })
@@ -408,9 +408,9 @@ describe('sessions', () => {
     const instance = await api.instance(started.session_id)
     expect(instance.interface.renderer).toBe('session')
     expect(instance.fields.in).toEqual(['project.demo'])
-    // It joins its context's sessions in the tree.
+    // It joins its context's sessions in the tree, newest first.
     const sessions = (await api.tree()).roots[2].children!.find((c) => c.address === 'project.demo/session')!
-    expect(sessions.children!.map((c) => c.address)).toEqual(['session.demo.2026-12-22-001', 'session.demo.2026-12-22-002'])
+    expect(sessions.children!.map((c) => c.address)).toEqual(['session.demo.2026-12-22-002', 'session.demo.2026-12-22-001'])
   })
 
   it('with no context, a target outside any project goes to personal.main (§1.4); project is still a name for one', async () => {

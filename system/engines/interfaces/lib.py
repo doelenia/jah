@@ -496,11 +496,14 @@ def resolve_interface(target: Path) -> Resolved | None:
 # ---------------------------------------------------------------- actions
 
 def actions_for(target: Path) -> list[dict]:
-    """Active workflows whose operates_on is the instance's type or an ancestor, as {id, name, inputs}.
+    """The active workflows that can run on an instance, as {id, name, inputs}.
 
-    Those linked to the instance's context first, then the personal ones
-    (unless their `applies_to` narrows them away). `inputs` is present when
-    the workflow declares it.
+    Those whose `operates_on` is its type or an ancestor: the ones linked to
+    its context first, then the personal ones (unless their `applies_to`
+    narrows them away). A workflow with no `operates_on` works on its context
+    as a whole, so it is offered on that context. An active workflow offers
+    itself, with `self: true`: running it needs no instance. `inputs` is
+    present when the workflow declares it.
     """
     info = describe_instance(target)
     if info is None:
@@ -509,6 +512,7 @@ def actions_for(target: Path) -> list[dict]:
     chain = set(type_chain(info["type"], registry))
     ctx = _Contexts.read()
     wanted = _contexts_at(info["path"], info, ctx)
+    own_id = info.get("id")
     found: list[tuple[int, dict]] = []
     seen: set[str] = set()
     for folder in layout.collections("workflow"):
@@ -518,13 +522,21 @@ def actions_for(target: Path) -> list[dict]:
                 continue
             if str(wf.get("status") or "active") != "active":
                 continue
-            if type_key(wf.get("operates_on"), registry) not in chain:
-                continue
-            scope = _scope_of(wf, path, wanted, ctx)
+            action: dict[str, Any] = {"id": wf_id, "name": wf.get("name") or wf_id}
+            scope: str | None
+            if wf_id == own_id:
+                action["self"] = True
+                scope = SCOPES[0]
+            elif wf.get("operates_on"):
+                if type_key(wf["operates_on"], registry) not in chain:
+                    continue
+                scope = _scope_of(wf, path, wanted, ctx)
+            else:
+                targets = set(ctx.of(wf, path)) | set(_ids(wf.get("applies_to")))
+                scope = "project" if own_id in ctx.known and own_id in (targets or {ctx.personal}) else None
             if scope is None:
                 continue
             seen.add(wf_id)
-            action: dict[str, Any] = {"id": wf_id, "name": wf.get("name") or wf_id}
             if "inputs" in wf:
                 action["inputs"] = wf["inputs"]
             found.append((SCOPES.index(scope), action))

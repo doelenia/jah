@@ -9,7 +9,7 @@ import { renderers } from '../index'
 import type { InstanceView, RendererApi } from '../types'
 import { contextDocument, hostileDocument } from './fixtures'
 import { mountReader, reader, type ReaderHandle } from './index'
-import { classifyHref, classifySrc } from './links'
+import { classifyHref, classifySrc, isInstanceId } from './links'
 import { renderMarkdown } from './render'
 
 const mounted: ReaderHandle[] = []
@@ -278,6 +278,11 @@ describe('reader: classifyHref and classifySrc', () => {
   it('sorts hrefs', () => {
     expect(classifyHref('jah:context.ausna')).toEqual({ kind: 'jah', href: 'jah:context.ausna', id: 'context.ausna', block: null })
     expect(classifyHref('jah:page.x#^k3f9')).toMatchObject({ kind: 'jah', id: 'page.x', block: 'k3f9' })
+    // Ids in any script, also as some hosts write them.
+    expect(classifyHref('jah:person.zoë_张')).toMatchObject({ kind: 'jah', id: 'person.zoë_张' })
+    expect(classifyHref('jah:person.zo%C3%AB_%E5%BC%A0#^k3f9')).toEqual({ kind: 'jah', href: 'jah:person.zoë_张#^k3f9', id: 'person.zoë_张', block: 'k3f9' })
+    expect(classifyHref('jah:page.50%')).toMatchObject({ id: 'page.50%' })
+    expect(classifyHref('jah:%2e%2e/x%20y')).toEqual({ kind: 'none' })
     expect(classifyHref('https://example.com')).toEqual({ kind: 'web', href: 'https://example.com/' })
     expect(classifyHref('mailto:a@example.com')).toMatchObject({ kind: 'web' })
     expect(classifyHref('#^k3f9')).toEqual({ kind: 'anchor', block: 'k3f9' })
@@ -287,6 +292,11 @@ describe('reader: classifyHref and classifySrc', () => {
     for (const bad of ['javascript:alert(1)', ' JAVASCRIPT:alert(1)', 'java\tscript:alert(1)', 'java\nscript:x', '\u0001javascript:x', 'data:text/html,x', 'vbscript:x', 'file:///etc', '/abs', '//host/x', 'jah:', 'jah:../x', 'jah:/etc', 'chrome://settings']) {
       expect(classifyHref(bad), JSON.stringify(bad)).toEqual({ kind: 'none' })
     }
+  })
+
+  it('knows an instance id in any script from a path', () => {
+    for (const id of ['page.x', 'person.zoë_张', 'person.محمد', 'session.demo.2026-12-22-001']) expect(isInstanceId(id), id).toBe(true)
+    for (const no of ['projects/demo/context.md', 'page', 'page.', 'page.-x', 'page.a b', '人.x']) expect(isInstanceId(no), no).toBe(false)
   })
 
   it('sorts image sources', () => {

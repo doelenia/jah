@@ -211,6 +211,19 @@ describe('editing', () => {
     expect(onChange.mock.lastCall![0]).toContain('\n\n- [ ] Another.\n')
   })
 
+  it('Enter in the title goes to the text at once, but not the Enter of an input method', () => {
+    const { el, editor } = open(sample)
+    const title = el.querySelector<HTMLElement>('.writer-title')!
+    title.tabIndex = 0
+    title.focus()
+    const enter = (init: KeyboardEventInit) => title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }))
+    enter({ isComposing: true })
+    enter({ keyCode: 229 }) // Safari's
+    expect(document.activeElement).toBe(title)
+    enter({})
+    expect(document.activeElement).toBe(editor.view.dom)
+  })
+
   it('renaming the title changes only the frontmatter line', () => {
     const { el, onChange } = open(sample)
     const title = el.querySelector<HTMLElement>('.writer-title')!

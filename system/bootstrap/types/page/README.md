@@ -55,7 +55,7 @@ See [the demo context](jah:context.demo) and [the earlier draft](https://example
 ![whiteboard after the call](files/2026-12/9f2c1a.png)
 ```
 
-- **File name:** the id without `page.`: the kebab-case slug of the title at birth (`issue-0-thoughts.md`); Now pages are `now-YYYY-MM-DD.md`. Renaming the title does not rename the file; the id is the identity.
+- **File name:** the id without `page.`: the kebab-case slug of the title at birth (`issue-0-thoughts.md`), in the title's own script (`河流.md`); Now pages are `now-YYYY-MM-DD.md`. Renaming the title does not rename the file; the id is the identity.
 - **id:** `page.<slug>`; Now pages `page.now-YYYY-MM-DD` (a page is Now exactly when its id starts with `page.now-`). Unique across the principal. It never changes, so placing a page keeps every link.
 - **in:** a list of context ids (`[project.demo]`), or a map: `context id → all`, or `context id → [block ids]`. No `in` means personal.
 
@@ -80,13 +80,13 @@ A block gets an id (`^k3f9`, four lowercase letters or digits, at the end of the
 ## Placement is promotion
 
 - A block in Now: Jah suggests where it belongs. Accepting adds the block id under that context in the page's `in`. The block stays in Now.
-- A block that grew: *turn into page* extracts it into a page where it belongs; Now keeps a link in its place.
-- A page with no `in`: Jah suggests a project for it. Accepting sets `in`; the file and the id stay.
+- A block that grew: *turn into page* (in the menu of its handle) extracts it into a page where it belongs, with what is nested under it or, for a heading, its section; a link stays in its place.
+- A page with no `in`: Jah suggests a project for it. Accepting sets `in`; the file and the id stay. The principal does the same by dragging the page onto a project.
 
 ## Agent protocol
 
 1. Read this README and `type.yaml`.
-2. The page is the principal's voice. Change their words only when they ask for that change in words; otherwise propose it as a suggestion (in chat or the session until the writer runs).
+2. The page is the principal's voice. Change their words only when they ask for that change in words; otherwise propose it as a suggestion on the block (`jah_act`, `op: suggest`), which the writer shows them to accept.
 3. Create pages only where the principal is working or asks: Now for small things; otherwise a page in `items/pages/` with `in` naming the current project (none when the principal is working in personal). Creating or re-placing a page rebuilds the `items.yaml` of each context involved.
 4. Write frontmatter fields exactly as above; keep the body in the formats listed.
 5. Link by id. Put images in `items/pages/files/YYYY-MM/`.

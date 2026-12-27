@@ -307,6 +307,30 @@ class StartTest(SessionApiCase):
         self.assertEqual(self.session_folders(), before)
         self.assertEqual([a for a in read_acts() if a.op == "start" and a.t.startswith("2026-12-22T18")], [])
 
+    async def test_a_signed_out_host_takes_no_session_and_can_sign_in(self) -> None:
+        program = self.tmp / "claude"
+        program.write_text(f"#!/bin/sh\ncase \"$*\" in\n\"auth status\") echo '{{\"loggedIn\": false}}';;\n"
+                           f"\"auth login\") touch {shlex.quote(str(self.tmp / 'asked'))};;\nesac\n", encoding="utf-8")
+        program.chmod(0o755)
+        os.environ["JAH_CHAT_COMMAND_CLAUDE"] = shlex.quote(str(program))
+        before = self.session_folders()
+        status, data = await self.call("POST", "/api/sessions", {"host": "claude-code", "prompt": "hi"})
+        self.assertEqual((status, data["sign_in"]), (409, True), data)
+        self.assertIn("Claude Code is not signed in", data["error"])
+        self.assertEqual(self.session_folders(), before)
+        _, data = await self.call("GET", "/api/hosts")
+        claude = next(h for h in data["hosts"] if h["host"] == "claude-code")
+        self.assertEqual((claude["installed"], claude["signed_in"]), (True, False))
+        self.assertEqual((await self.call("POST", "/api/hosts/claude-code/sign-in", headers=AGENT))[0], 403)
+        self.assertEqual((await self.call("POST", "/api/hosts/nobody/sign-in"))[0], 404)
+        self.assertFalse((self.tmp / "asked").exists())
+        self.assertEqual((await self.call("POST", "/api/hosts/claude-code/sign-in"))[0], 202)
+        for _ in range(200):
+            if (self.tmp / "asked").exists():
+                break
+            await asyncio.sleep(0.02)
+        self.assertTrue((self.tmp / "asked").exists())
+
     async def test_a_host_that_fails_to_start_answers_502(self) -> None:
         crash = self.tmp / "crash.json"
         crash.write_text(json.dumps({"note": "dies at once", "steps": [{"exit": 1}]}), encoding="utf-8")
@@ -644,6 +668,19 @@ class RestartTest(SessionApiCase):
         status, data = await self.call("POST", "/api/sessions/session.demo.2026-12-22-001/messages", {"text": "hi"})
         self.assertEqual(status, 409, data)
 
+    async def test_a_session_of_a_subtype_of_session_is_one(self) -> None:
+        folder = self.folder("session.demo.2026-12-20-001")
+        folder.mkdir()
+        doc = {"id": "session.demo.2026-12-20-001", "type": "thinking_session", "goal": "Think", "in": ["project.demo"]}
+        (folder / "instance.yaml").write_text(yaml.safe_dump(doc), encoding="utf-8")
+        self.assertEqual((await self.call("GET", f"/api/sessions/{doc['id']}"))[0], 404)  # not a type yet
+        registry = self.principal_root / "setup" / "registry.yaml"
+        types = yaml.safe_load(registry.read_text(encoding="utf-8"))
+        types["types"]["thinking_session"] = {"id": "type.thinking_session", "path": "types/session", "extends": "session"}
+        registry.write_text(yaml.safe_dump(types), encoding="utf-8")
+        status, state = await self.call("GET", f"/api/sessions/{doc['id']}")
+        self.assertEqual((status, state["host"]), (200, None), state)
+
 
 @V0_SKIP
 class ComposeTest(unittest.TestCase):
@@ -740,6 +777,20 @@ class FirstMessageTest(unittest.TestCase):
         long = sessions_mod.goal_from("x" * 500)
         self.assertEqual(len(long), sessions_mod.GOAL_MAX)
         self.assertTrue(long.endswith("…"))
+
+    def test_going_on_from_an_earlier_session(self) -> None:
+        folder = Path("/jah/items/sessions/demo.2")
+        with unittest.mock.patch.object(sessions_mod, "_session_folder", lambda target: target == "session.demo.1"):
+            text = sessions_mod.first_message("session.demo.2", folder, "Finish it.", target="session.demo.1")
+            other = sessions_mod.first_message("session.demo.2", folder, "Finish it.", target="page.x")
+        self.assertIn("goes on from an earlier session, session.demo.1", text)
+        self.assertTrue(text.endswith("---\n\nFinish it."))
+        self.assertNotIn("earlier session", other)
+
+    def test_the_command_that_goes_on_in_a_terminal(self) -> None:
+        with unittest.mock.patch("chat.find.find_program", lambda name: "/Apps/Claude Code/claude"), \
+                unittest.mock.patch.object(sessions_mod, "_cwd", lambda: Path("/my jah")):
+            self.assertEqual(sessions_mod.resume_command("abc-1"), "cd '/my jah' && '/Apps/Claude Code/claude' --resume abc-1")
 
     def test_host_command_setting(self) -> None:
         with unittest.mock.patch.dict(os.environ, {"JAH_CHAT_COMMAND_CODEX": "python3 'my fake.py' rec.json"}):

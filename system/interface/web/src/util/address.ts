@@ -29,6 +29,11 @@ export function targetOf(address: string): string {
   return splitAddress(address).target
 }
 
+/** True for `type.session` and the types that extend it by name (`type.thinking_session`). */
+export function isSessionType(type: string): boolean {
+  return /(?:^|[._-])session$/.test(type)
+}
+
 /**
  * The context ids an `in` value names: a list (`[project.ausna]`), a page's map
  * (`{project.ausna: all}`, its keys), or one id.

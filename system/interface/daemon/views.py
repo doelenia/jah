@@ -29,6 +29,7 @@ from addresses.index import (
     read_yaml,
     scan_index,
     storage_rel,
+    title_of,
     type_id,
 )
 from pages.lib import is_now, read_frontmatter
@@ -58,9 +59,20 @@ def _group_title(home_doc: dict, type_key: str) -> str:
     return words[:1].upper() + words[1:] + ("" if words.endswith("s") else "s")
 
 
+_NUMBER_RE = re.compile(r"\d{4}-\d{2}-\d{2}-\d+$")
+
+
+def _newest_first(children: list[dict]) -> list[dict]:
+    """Numbered items (sessions: `<slug>.<date>-<number>`) with the last one on top; others as they are."""
+    numbers = [_NUMBER_RE.search(c["address"]) for c in children]
+    if not children or not all(numbers):
+        return children
+    pairs = sorted(zip(numbers, children), key=lambda pair: pair[0].group(), reverse=True)
+    return [child for _, child in pairs]
+
+
 def _title(data: dict, fallback: str) -> str:
-    for key in ("title", "name"):
-        value = data.get(key)
+    for value in (data.get("title"), title_of(data)):
         if isinstance(value, str) and value.strip():
             return value
         if value is not None and not isinstance(value, (dict, list)):
@@ -276,7 +288,7 @@ class _Builder:
                 type_ = (found.type if found and found.type else None) or type_id(type_key) or "type.base"
                 children.append({
                     "address": e["id"],
-                    "title": e.get("title") or e["id"],
+                    "title": _title(fields, e.get("title") or e["id"]),
                     "type": type_,
                     "path": e["path"],
                     "kind": "item",
@@ -290,8 +302,10 @@ class _Builder:
                 "kind": "collection",
                 "in": [ctx],
                 "virtual": True,
-                "children": children,
+                "children": _newest_first(children),
             })
+        # The principal's own writing first; sessions, the longest list, last.
+        nodes.sort(key=lambda n: {"type.page": 0, "type.session": 2}.get(n["type"], 1))
         return nodes
 
     def now_root(self) -> dict:

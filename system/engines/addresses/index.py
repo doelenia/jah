@@ -295,6 +295,19 @@ def retired_ids(id_: str, principal: str | None = None) -> list[str]:
     return [old for old in ids if isinstance(old, str) and old != id_ and moved_id(old, principal) == id_]
 
 
+_NUMBERED_RE = re.compile(r"Session \d{4}-\d{2}-\d{2}")
+
+
+def title_of(data: dict) -> str | None:
+    """What an instance is called: its `name` or `title`. A session named only by its number
+    ("Session 2026-12-22-001") is called by its goal, which says what it was about."""
+    name = data.get("name") or data.get("title")
+    goal = data.get("goal")
+    if isinstance(goal, str) and goal.strip() and (not name or _NUMBERED_RE.match(str(name))):
+        return " ".join(goal.split())
+    return name
+
+
 def field_specs(data: dict) -> list[tuple[str, dict]]:
     """(field name, spec) for each declared field of an instance; list-valued fields give one per item."""
     fields = data.get("fields")
@@ -415,7 +428,7 @@ class _Walker:
         self._seen.add(yaml_path)
         is_file_instance = yaml_path.name != "instance.yaml"
         self._add(data.get("id"), yaml_path if is_file_instance else folder, data.get("type"),
-                  data.get("name") or data.get("title"), "instance")
+                  title_of(data), "instance")
         if is_file_instance:
             return
         self._folder(folder)

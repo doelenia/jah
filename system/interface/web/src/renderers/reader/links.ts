@@ -55,6 +55,15 @@ export function joinPath(dir: string, rel: string): string | null {
   return parts.join('/')
 }
 
+/** Percent-escapes read back (`jah:fellowship.%E5%BC%A0`, as some hosts write a link); as written when they are not valid. */
+function decoded(s: string): string {
+  try {
+    return decodeURI(s)
+  } catch {
+    return s
+  }
+}
+
 export type ClassifyContext = {
   /** The path of the text the link sits in, from the principal root: relative links resolve against its folder. */
   path?: string
@@ -72,7 +81,7 @@ export function classifyHref(raw: string, ctx: ClassifyContext = {}): LinkTarget
   if (!probe) return { kind: 'none' }
   const scheme = SCHEME.exec(probe)?.[1]?.toLowerCase()
   if (scheme === 'jah') {
-    const rest = raw.trim().replace(/^jah:/i, '')
+    const rest = decoded(raw.trim().replace(/^jah:/i, ''))
     const { id, block } = splitAddress(rest)
     if (!id || /[\s<>"'`]/.test(id) || id.startsWith('/') || id.split('/').includes('..')) return { kind: 'none' }
     if (block !== null && !/^[A-Za-z0-9_-]+$/.test(block)) return { kind: 'none' }
@@ -95,16 +104,11 @@ export function classifyHref(raw: string, ctx: ClassifyContext = {}): LinkTarget
   if (probe.startsWith('/') || probe.startsWith('\\')) return { kind: 'none' }
   const rel = raw.trim().split('#')[0].split('?')[0]
   if (!rel || /[\\<>"`]/.test(rel)) return { kind: 'none' }
-  let decoded = rel
-  try {
-    decoded = decodeURI(rel)
-  } catch {
-    // Keep it as written.
+  const path = decoded(rel)
+  if (ctx.page && /^(?:\.\/)?files\//.test(path) && !path.split('/').includes('..')) {
+    return { kind: 'file', path: path.replace(/^\.\//, '') }
   }
-  if (ctx.page && /^(?:\.\/)?files\//.test(decoded) && !decoded.split('/').includes('..')) {
-    return { kind: 'file', path: decoded.replace(/^\.\//, '') }
-  }
-  const joined = joinPath(dirOf(ctx.path ?? ''), decoded)
+  const joined = joinPath(dirOf(ctx.path ?? ''), path)
   if (!joined) return { kind: 'none' }
   const block = /#\^([A-Za-z0-9_-]+)$/.exec(raw.trim())?.[1] ?? null
   return { kind: 'jah', href: `jah:${joined}${block ? `#^${block}` : ''}`, id: joined, block }
@@ -138,11 +142,23 @@ export function openJah(el: Element, detail: JahOpenDetail): void {
   el.dispatchEvent(new CustomEvent<JahOpenDetail>('jah:open', { bubbles: true, detail }))
 }
 
-/** An instance id, as opposed to a path (`projects/demo/context.md`). */
-export function isInstanceId(target: string): boolean {
-  return /^[a-z][a-z0-9_-]*\.[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(target) && !FILE_SUFFIX.test(target)
+/** Ask the shell to start a chat on an address: a bubbling `jah:chat` event from `el`. */
+export function chatJah(el: Element, address: string): void {
+  el.dispatchEvent(new CustomEvent<{ address: string }>('jah:chat', { bubbles: true, detail: { address } }))
 }
 
+/** Ask the shell to tell the principal something: a bubbling `jah:say` event from `el`. */
+export function sayJah(el: Element, text: string): void {
+  el.dispatchEvent(new CustomEvent<{ text: string }>('jah:say', { bubbles: true, detail: { text } }))
+}
+
+/** An instance id, as opposed to a path (`projects/demo/context.md`). */
+export function isInstanceId(target: string): boolean {
+  return INSTANCE_ID.test(target) && !FILE_SUFFIX.test(target)
+}
+
+// The name's letters and digits may be of any script, as in `addresses/grammar.py`.
+const INSTANCE_ID = /^[a-z][a-z0-9_-]*\.[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*$/u
 const FILE_SUFFIX = /\.(?:md|ya?ml|json|txt|html?|css|js|ts|py|png|jpe?g|gif|webp|svg|pdf|csv)$/i
 
 const CACHE_MS = 30_000

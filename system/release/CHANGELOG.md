@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.39] - 2026-12-27
+
+### Added
+
+- New pages, a chat button everywhere, host sign-in, past sessions that say what they were about; ids in any script
+
+
 ## [0.8.38] - 2026-12-27
 
 ### Added
