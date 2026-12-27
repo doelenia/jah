@@ -753,10 +753,12 @@ class _Planner:
             return
         catalog = ddata.get("catalog") or spec.get("catalog")
         binaries = str(ddata.get("binaries") or spec.get("binaries") or "files").strip("/")
+        loose = self._loose_sources(folder, binaries, catalog) if home.shape == "sources" else []
         if home.shape == "sources" and (ctx.personal or ctx.archived):
             self.plan.sensitive_sources.append({
                 "path": folder_rel, "context": ctx.cid, "sensitivity": ddata.get("sensitivity") or spec.get("sensitivity"),
-                "files": _count_files(folder / binaries)})
+                "files": _count_files(folder / binaries)
+                + sum(_count_files(folder / n) if (folder / n).is_dir() else 1 for n in loose)})
         for name in sorted(os.listdir(folder)):
             src = f"{folder_rel}/{name}"
             path = folder / name
@@ -771,12 +773,33 @@ class _Planner:
                 self._remove(src, "junk")
             elif path.is_dir() and name == binaries and home.shape in ("pages", "sources") and not (path / "instance.yaml").exists():
                 self._binaries(home, ctx, src, ddata, spec)
+            elif name in loose:
+                self._merge_tree(src, f"{home.rel}/files/{ctx.slug}/{name}", ctx.slug)
             else:
                 self._entry(home, ctx, src, ctype)
+        if loose and (sensitivity := ddata.get("sensitivity") or spec.get("sensitivity")):
+            self._sensitive_group(f"{home.rel}/files/{ctx.slug}", ctx, ddata, sensitivity)
         self.rmdir_list.append(folder_rel)
         self.dissolved.append(folder_rel)
         self.path_map.setdefault(folder_rel, home.rel)
         self.plan.paths.setdefault(folder_rel, home.rel)
+
+    def _loose_sources(self, folder: Path, binaries: str, catalog: str | None) -> list[str]:
+        """Files and folders lying beside `files/` in a sources collection, with no id of their own.
+
+        They belong to their context like the ones in `files/`, so they go into its group
+        (`files/<slug>/`) and never into the home every context shares.
+        """
+        kept = {"instance.yaml", "README.md", binaries, catalog, *JUNK}
+        return [n for n in sorted(os.listdir(folder)) if n not in kept and not self._has_id(folder / n)]
+
+    @staticmethod
+    def _has_id(path: Path) -> bool:
+        if path.is_dir():
+            return (path / "instance.yaml").is_file()
+        if path.suffix == ".md":
+            return bool(_frontmatter(path).get("id"))
+        return path.suffix in (".yaml", ".yml") and bool(_read_yaml(path).get("id"))
 
     def _binaries(self, home: _Home, ctx: _Ctx, src: str, ddata: dict, spec: dict) -> None:
         if home.shape == "sources":

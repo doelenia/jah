@@ -475,6 +475,29 @@ class MergeTest(MigrateTestCase):
         migrate.reverse(manifest)
         self.assertEqual(snapshot(self.root), before)
 
+    def test_files_lying_loose_in_a_source_collection_stay_with_their_context(self) -> None:
+        self.edit("personal/sources/instance.yaml", "content_type: source\n", "content_type: source\nsensitivity: high\n")
+        self.write("personal/sources/index.md", "# Sources\n\n| [letter.txt](letter.txt) | [bank/may.txt](bank/may.txt) |\n")
+        self.write("personal/sources/letter.txt", "made up\n")
+        self.write("personal/sources/bank/may.txt", "made up\n")
+        self.write("personal/sources/files/bank/june.txt", "made up\n")
+        before = snapshot(self.root)
+        planned = migrate.plan(self.root)
+        self.assertEqual(planned.sensitive_sources,
+                         [{"path": "personal/sources", "context": "personal.main", "sensitivity": "high", "files": 3}])
+        manifest = migrate.apply(planned)
+        group = self.p / "items/sources/files/personal"
+        for name in ("letter.txt", "bank/may.txt", "bank/june.txt"):
+            self.assertTrue((group / name).is_file(), name)
+            self.assertTrue(layout.is_sensitive(group / name), name)
+        self.assertFalse((self.p / "items/sources/letter.txt").exists())
+        self.assertFalse((self.p / "items/sources/bank").exists())
+        catalog = (self.p / "items/sources/index.md").read_text(encoding="utf-8")
+        self.assertIn("](files/personal/letter.txt)", catalog)
+        self.assertIn("](files/personal/bank/may.txt)", catalog)
+        migrate.reverse(manifest)
+        self.assertEqual(snapshot(self.root), before)
+
     def test_a_sensitive_source_collection_keeps_its_marking(self) -> None:
         self.edit("personal/sources/instance.yaml", "content_type: source\n", "content_type: source\nsensitivity: high\n")
         self.write("personal/sources/files/scan.md", "made up\n")

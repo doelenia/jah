@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.38] - 2026-12-27
+
+### Added
+
+- migrate-storage keeps files lying loose in a project's sources folder in that project's own group (items/sources/files/<slug>/), with its sensitivity mark, instead of putting them in the folder every context shares; plan counts them.
+
+
 ## [0.8.37] - 2026-12-27
 
 ### Added

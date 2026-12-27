@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.37** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.38** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -53,6 +53,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.38 (2026-12-27)
+- migrate-storage keeps files lying loose in a project's sources folder in that project's own group (items/sources/files/<slug>/), with its sensitivity mark, instead of putting them in the folder every context shares; plan counts them.
+
 ### 0.8.37 (2026-12-27)
 - The interface is always on while Jah runs: checking it, and starting it when it is off, is the first thing Jah does; it keeps one address and stays signed in
 
@@ -64,9 +67,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.34 (2026-12-26)
 - Matched Knowledge is short: summaries cut at about 1,200 characters, the session's own context first, other contexts' entries only when the goal names them
-
-### 0.8.33 (2026-12-26)
-- Interface: the session panel no longer stays on "running" when a short turn ends before the send is answered.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).
