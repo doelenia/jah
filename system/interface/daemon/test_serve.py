@@ -12,6 +12,7 @@ import io
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -26,7 +27,7 @@ from unittest import mock
 import yaml
 
 from daemon import serve
-from daemon.testkit import V1_ONLY
+from daemon.testkit import V1_ONLY, own_port
 from fixtures import PRINCIPAL, selected_layout, use_root
 
 SERVE = Path(serve.__file__).resolve()
@@ -78,6 +79,7 @@ class ProcessCase(unittest.TestCase):
         self.state = Path(os.environ["JAH_STATE"])
         self.daemon_json = daemon_file()
         self.assertEqual(self.daemon_json.parent, env.machine_dir())
+        self.port = own_port()
         self.procs: list[subprocess.Popen] = []
         self.addCleanup(self._kill_all)
 
@@ -144,7 +146,7 @@ class DaemonJsonTest(ProcessCase):
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
         with opener.open(link, timeout=10) as resp:
             self.assertEqual(resp.status, 302)
-            self.assertIn("jah_ui=", resp.headers.get("Set-Cookie", ""))
+            self.assertIn(f"jah_ui_{info['port']}=", resp.headers.get("Set-Cookie", ""))
         with self.assertRaises(urllib.error.HTTPError) as spent:
             opener.open(link, timeout=10)
         self.assertEqual(spent.exception.code, 403)
@@ -162,6 +164,43 @@ class DaemonJsonTest(ProcessCase):
                               capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 1, done.stderr)
         self.assertIn("already runs", done.stderr)
+
+    def test_the_address_stays(self) -> None:
+        proc, _ = self.start()
+        self.assertEqual(json.loads(self.daemon_json.read_text())["port"], self.port)
+        self.assertEqual(oct((self.daemon_json.parent / "interface.json").stat().st_mode & 0o777), "0o600")
+        proc.send_signal(signal.SIGTERM)
+        self.assertEqual(proc.wait(20), 0)
+        _, lines = self.start()
+        self.assertEqual(json.loads(self.daemon_json.read_text())["port"], self.port)
+        self.assertFalse(any("cannot listen" in line for line in lines))
+
+    def test_a_taken_port_moves_it_for_this_run_only(self) -> None:
+        with socket.create_server(("127.0.0.1", self.port)):
+            proc, _ = self.start()
+            self.assertNotEqual(json.loads(self.daemon_json.read_text())["port"], self.port)
+            proc.send_signal(signal.SIGTERM)
+            self.assertEqual(proc.wait(20), 0)
+        self.start()
+        self.assertEqual(json.loads(self.daemon_json.read_text())["port"], self.port)
+
+    def test_background_opens_the_first_link_and_never_shows_it(self) -> None:
+        opened = self.state / "opened"
+        browser = self.state / "browser.sh"
+        browser.write_text(f'#!/bin/sh\nprintf "%s" "$1" > "{opened}"\n')
+        browser.chmod(0o755)
+        env = {**os.environ, "JAH_WATCH_OBSERVER": "polling", "PYTHONUNBUFFERED": "1", "BROWSER": f"{browser} %s"}
+        proc = subprocess.Popen([sys.executable, str(SERVE), "--background", "--no-build"], env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.procs.append(proc)
+        end = time.time() + 30
+        while not (opened.is_file() and opened.read_text()) and time.time() < end:
+            time.sleep(0.05)
+        self.assertIn("/open?key=", opened.read_text())
+        proc.send_signal(signal.SIGTERM)
+        out, _ = proc.communicate(timeout=20)
+        self.assertIn("on http://127.0.0.1:", out)
+        self.assertNotIn("key=", out)
 
 
 class KillTest(ProcessCase):

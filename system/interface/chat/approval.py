@@ -49,6 +49,7 @@ READ_ENGINES = frozenset({
     "check-write", "list-actions", "list-instances", "list-items", "list-types", "resolve-id", "resolve-interface",
     "resolve-knowledge", "resolve-rules", "resolve-skill", "validate-knowledge", "validate-registry", "validate-skills",
     "validate-structure",
+    "check-interface",  # it may start the interface, which runs already when this is asked
 })
 CLI = "system/engines/cli.py"
 JOINERS = frozenset({"|", "||", "&&", ";"})

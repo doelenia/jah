@@ -44,7 +44,7 @@ Use this vocabulary consistently across Jah. **One term per concept** — do not
 | **Setup** (instance) | `setup/` — the principal's `setup.<id>` instance (type `setup`, `role: container`): the registry and the homes of types, interfaces, workflows, skills, rules, preferences, connectors; also `moved.yaml` and `migrations/` |
 | **Derived field** | A field with `derived: true`: Jah rebuilds the file, nobody edits it, no engine reads it as truth, `validate-structure` checks it is current |
 | **`system_version`** | On `users/<id>/instance.yaml`: the system version that `init_jah.py` or the migration ran with |
-| **Machine folder** | Per-machine state outside the repo, at `env.machine_dir()`: `~/.jah/<principal>-<hash>/` (or under `$JAH_STATE`); holds `daemon.json`. Never synced with the principal |
+| **Machine folder** | Per-machine state outside the repo, at `env.machine_dir()`: `~/.jah/<principal>-<hash>/` (or under `$JAH_STATE`); holds `daemon.json`, `interface.json` (the interface's port and signed-in browsers) and `serve.log`. Never synced with the principal |
 | **Bootstrap** | First-time copy from `system/bootstrap/` into a new principal |
 | **Stable instances** | Long-lived instances (profile, context, workflows, sources) — vs session workspace |
 | **Connector** | Optional principal-specific wiring under `users/<id>/setup/connectors/` — documents access method (MCP or native CLI); see `connectors.md` |

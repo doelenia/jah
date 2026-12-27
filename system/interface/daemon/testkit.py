@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
 import unittest
 from pathlib import Path
 from typing import Any, Callable
@@ -32,6 +33,17 @@ POLL = 0.05
 
 def skip_unless_v1(obj):
     return unittest.skipIf(selected_layout() != "v1", V1_ONLY)(obj)
+
+
+def own_port() -> int:
+    """Give this test's Jah a free port as its kept address, so tests run side by side."""
+    import env
+    from daemon.kept import Kept
+
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    Kept(env.machine_dir() / "interface.json").keep_port(port)
+    return port
 
 
 class DaemonCase(unittest.IsolatedAsyncioTestCase):

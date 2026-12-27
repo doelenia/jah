@@ -14,7 +14,7 @@ import warnings
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from daemon import auth, routes_sessions, routes_world
+from daemon import auth, routes_interface, routes_sessions, routes_world
 from daemon.app import create_app
 from daemon.auth import Credentials, may_act, require
 from daemon.bus import Bus
@@ -118,7 +118,8 @@ class OpenTest(AuthCase):
         self.assertEqual(resp.status, 302)
         self.assertEqual(resp.headers["Location"], "/")
         self.assertEqual(resp.headers["Cache-Control"], "no-store")
-        cookie = resp.cookies[auth.UI_COOKIE]
+        cookie = resp.cookies[f"jah_ui_{self.client.port}"]     # its port, so two Jahs do not sign each other out
+        self.assertGreater(int(cookie["max-age"]), 30 * 86400)   # it lasts longer than the browser's own session
         self.assertTrue(cookie["httponly"])
         self.assertEqual(cookie["samesite"], "Strict")
         self.assertEqual(cookie["path"], "/")
@@ -142,7 +143,7 @@ class OpenTest(AuthCase):
         self.assertEqual(await self.status("GET", f"/open?key={key}"), 403)
 
     async def test_stale_cookie(self) -> None:
-        self.client.session.cookie_jar.update_cookies({auth.UI_COOKIE: "from-an-earlier-run"}, self.client.make_url("/"))
+        self.client.session.cookie_jar.update_cookies({f"jah_ui_{self.client.port}": "from-an-earlier-run"}, self.client.make_url("/"))
         self.assertEqual(await self.status("GET", "/t/any"), 401)
 
 
@@ -287,6 +288,17 @@ class AppTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([e async for e in sub], [])
 
 
+class NotSignedInTest(AuthCase):
+    async def test_a_browser_page_says_how_to_open_jah(self) -> None:
+        resp = await self.client.get("/", headers={"Sec-Fetch-Dest": "document"})
+        self.assertEqual((resp.status, resp.content_type), (401, "text/html"))
+        self.assertIn("check-interface --open", await resp.text())
+
+    async def test_anything_else_gets_json(self) -> None:
+        resp = await self.client.get("/api/current", headers={"Sec-Fetch-Dest": "empty"})
+        self.assertEqual((resp.status, resp.content_type), (401, "application/json"))
+
+
 class ApiContractTest(AuthCase):
     """create_app's routes keep what api.md fixes; while a route is J2's stub it answers 501."""
 
@@ -294,7 +306,7 @@ class ApiContractTest(AuthCase):
         return create_app(agent_token=TOKEN)
 
     def api_routes(self):
-        for method, path, ui_only_route in (*routes_world.ROUTES, *routes_sessions.ROUTES):
+        for method, path, ui_only_route in (*routes_world.ROUTES, *routes_sessions.ROUTES, *routes_interface.ROUTES):
             yield method, path.replace("{id}", "session.x").replace("{request_id}", "r1"), ui_only_route
 
     async def test_every_api_route_refused_without_credential(self) -> None:

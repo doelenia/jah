@@ -4,7 +4,7 @@ A local-first, AI-native personal OS. Jah turns repeated work into stable, prefe
 
 The **system** in `system/` is shared and versioned on GitHub. Your **principal** — `users/<id>/` — stays on your machine and private.
 
-Current system version: **0.8.36** (see [system/release/VERSION](system/release/VERSION)).
+Current system version: **0.8.37** (see [system/release/VERSION](system/release/VERSION)).
 
 ## What you get from GitHub
 
@@ -22,7 +22,11 @@ Current system version: **0.8.36** (see [system/release/VERSION](system/release/
    python3 system/release/scripts/init_jah.py <your-id>
    ```
    Init writes `users/<your-id>/`: `personal/` and `projects/` (your contexts), `items/` (sessions, tasks, pages, sources, issues, knowledge, activity) and `setup/` (registry, types, interfaces, workflows, rules, preferences, connectors). It refuses if the principal already exists.
-3. **Install** Python deps: `pip install -r requirements.txt` in a virtualenv.
+3. **Install** Python deps: `pip install -r requirements.txt` in a virtualenv. For the interface, which is on whenever Jah runs, also (with Node 20.11 or newer):
+   ```bash
+   python3 -m venv system/interface/.venv && system/interface/.venv/bin/pip install -r system/interface/requirements.txt
+   ```
+   Then `python3 system/engines/cli.py check-interface --open` opens it. To connect Claude Code or Codex: [system/interface/README.md](system/interface/README.md).
 4. **Read** [system/agent/protocol.md](system/agent/protocol.md) and [system/bootstrap/SETUP.md](system/bootstrap/SETUP.md).
 
 ## How to use Jah
@@ -49,6 +53,9 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 ## Recent updates
 
 <!-- recent-updates:start -->
+### 0.8.37 (2026-12-27)
+- The interface is always on while Jah runs: checking it, and starting it when it is off, is the first thing Jah does; it keeps one address and stays signed in
+
 ### 0.8.36 (2026-12-26)
 - Claude Code sessions started from the interface ask before they act, whatever the principal's Claude Code settings allow, and a message goes only to the Claude Code window that is in that session.
 
@@ -60,9 +67,6 @@ Full workflow: [system/agent/protocol.md](system/agent/protocol.md) · Session l
 
 ### 0.8.33 (2026-12-26)
 - Interface: the session panel no longer stays on "running" when a short turn ends before the send is answered.
-
-### 0.8.32 (2026-12-26)
-- Interface: Jah gets the exact words the principal selected. A range in a block counts its text as drawn, on both sides, so bold text or a link before a selection no longer shifts it; the prompt note also shows the words selected in a block without an id. The docs describe the daemon as built.
 <!-- recent-updates:end -->
 
 Full history: [system/release/CHANGELOG.md](system/release/CHANGELOG.md).

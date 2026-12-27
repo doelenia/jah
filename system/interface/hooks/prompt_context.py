@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
-"""The prompt hook (`UserPromptSubmit`, Claude Code and Codex): tell the host what the principal did.
+"""The prompt hook (Claude Code and Codex): make sure the interface is on, then tell the host what the principal did.
 
     system/interface/.venv/bin/python system/interface/hooks/prompt_context.py --host claude-code
     system/interface/.venv/bin/python system/interface/hooks/prompt_context.py --host codex [--cap N]
 
-At each prompt the host runs this with the hook's JSON on stdin. It renders
-the note of the acts after `seen[<host>]` (`activity.note.render_note`,
+When a chat opens (`SessionStart`) and at each prompt (`UserPromptSubmit`)
+the host runs this with the hook's JSON on stdin. The interface comes first
+(`interfaces.running.ensure`): when it is off, this starts it. An opening
+chat is always told where the interface is, or why it is off; a prompt only
+when it had to be started or is off.
+
+At a prompt it then renders the note of the acts after `seen[<host>]` (`activity.note.render_note`,
 within the host's cap: Claude Code 10,000 characters, Codex about 2,500
-tokens), prints it as
+tokens), prints both as
 
     {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "<note>"}}
 
 and then moves `seen[<host>]` to the last act the note covers: through
 `POST /api/seen` when `daemon_info()` finds the daemon's `daemon.json` in
 `env.machine_dir()`, otherwise directly (`activity.current.advance_seen`).
-When nothing is new it prints nothing.
+When there is nothing to say it prints nothing.
 
 Both hosts take the same JSON shape (Claude Code: hooks.md; Codex: its
 hooks.md). The hook never blocks a prompt: a usage error or a failure is
@@ -38,6 +43,7 @@ if __package__ in (None, ""):  # run as a script: reach the engines, not this fo
 EVENTS = ("UserPromptSubmit", "SessionStart")
 DEFAULT_EVENT = "UserPromptSubmit"
 SEEN_TIMEOUT = 3.0  # seconds for POST /api/seen; the host waits on this hook
+START_WAIT = {"SessionStart": 20.0, "UserPromptSubmit": 6.0}  # seconds for the interface to come up (it goes on after that)
 
 
 class UsageError(ValueError):
@@ -51,12 +57,25 @@ def hosts() -> tuple[str, ...]:
     return tuple(HOST_CAPS)
 
 
-def note_for(host: str, cap: int | None = None) -> tuple[str, str | None]:
-    """The note for `host` within `cap` (the host's own cap by default), and the last act id it covers."""
+def note_for(host: str, cap: int | None = None, beside: str = "") -> tuple[str, str | None]:
+    """The note for `host` within `cap` (the host's own cap by default), and the last act id it covers.
+
+    `beside` is what goes out with it, and counts toward the cap.
+    """
     from activity.note import HOST_CAPS, render_note
 
     limit = cap if cap is not None else HOST_CAPS[host]
-    return render_note(host, limit)
+    return render_note(host, max(limit - len(beside) - 2, 1) if beside else limit)
+
+
+def interface_line(event: str) -> str:
+    """The first check: the interface is on, started now if it was off. What to tell the host about it, or nothing."""
+    from interfaces.running import ensure, switched_off
+
+    if switched_off():
+        return ""
+    found = ensure(wait=START_WAIT[event])
+    return found.line() if event == "SessionStart" or found.started or not found.on else ""
 
 
 def build_output(note: str, event: str = DEFAULT_EVENT) -> dict:
@@ -96,16 +115,21 @@ def main(argv: list[str] | None = None, stdin: IO[str] | None = None, stdout: IO
         _warn(f"{exc}. Usage: prompt_context.py --host {{{'|'.join(_known_hosts())}}} [--cap N]")
         return 0
     event = _event(_read_input(stdin))
+    line, note, last = "", "", None
     try:
-        note, last = note_for(host, cap)
+        line = interface_line(event)
+        if event == "UserPromptSubmit":
+            note, last = note_for(host, cap, beside=line)
     except Exception as exc:  # noqa: BLE001 - no Jah here, or a broken store: say so, never block
         _warn(f"no note: {type(exc).__name__}: {exc}")
+    said = "\n\n".join(part for part in (line, note if last else "") if part)
+    if not said:
         return 0
-    if not note or not last:
-        return 0
-    stdout.write(json.dumps(build_output(note, event), ensure_ascii=False))
+    stdout.write(json.dumps(build_output(said, event), ensure_ascii=False))
     stdout.write("\n")
     stdout.flush()
+    if not last:
+        return 0
     try:
         advance(host, last)
     except Exception as exc:  # noqa: BLE001 - the note is out; the mark stays, so the next prompt repeats it

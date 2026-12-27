@@ -2,7 +2,7 @@
 
 > **Tested so far** (2026-12-26): on fixture copies, and end to end on a migrated copy of a principal's Jah with a real Codex and a real Claude Code.
 
-The daemon (`jah serve`) is one local process. It watches the principal's declared files, writes acts, keeps `current.yaml`, serves the web app and this API, and drives chat sessions. It holds nothing that is not on disk: kill it at any time and nothing is lost; on start it rebuilds from files. It calls the engines and copies no protocol logic. The protocol itself (addresses, acts, `current.yaml`, suggestions, interfaces) is in `system/agent/interface.md`.
+The daemon (`jah serve`) is one local process, always on while Jah runs (`interface.md`, Always on). It watches the principal's declared files, writes acts, keeps `current.yaml`, serves the web app and this API, and drives chat sessions. It holds nothing that is not on disk: kill it at any time and nothing is lost; on start it rebuilds from files. It calls the engines and copies no protocol logic. The protocol itself (addresses, acts, `current.yaml`, suggestions, interfaces) is in `system/agent/interface.md`.
 
 ## Local only
 
@@ -42,10 +42,11 @@ It can never accept, reject or answer an approval. Nothing else is open to it.
 
 ### UI
 
-- A cookie `jah_ui` (HttpOnly, `SameSite=Strict`), set only by `GET /open?key=<one-time key>`.
-- `serve.py` makes the key at start, opens that link in the principal's browser, and never writes the key to disk. `GET /open` with the key sets the cookie and redirects to `/` (302). The key works once; after it is used, `GET /open` with it answers 403.
+- A cookie `jah_ui_<port>` (HttpOnly, `SameSite=Strict`, 400 days), set only by `GET /open?key=<one-time key>`.
+- The daemon makes the key and opens that link in the principal's browser: at a start by hand, at any start while no browser is signed in, or when `POST /api/interface/open` asks. It never writes the key to disk and never puts it in an answer. `GET /open` with the key sets the cookie and redirects to `/` (302). The key works once; after it is used, `GET /open` with it answers 403.
 - The cookie also covers `<img>` (page images through `GET /api/file`) and `/ws`, where a browser cannot send a header.
-- The cookie's secret lives in the daemon's memory, so a restart ends it. `serve.py` opens a new link on every start.
+- It outlasts a restart: the daemon keeps the SHA-256 of each cookie (the last 20 browsers) and its port in `interface.json`, in the machine folder, mode 0600.
+- A page load without the cookie gets a short page saying how to open Jah; anything else gets 401 in JSON.
 - **Site.** A request with the UI credential that the browser marks as coming from another site (`Sec-Fetch-Site` other than `same-origin` or `none`) answers 403.
 - **Origin.** A request with the UI credential that changes something (any method but `GET`, `HEAD`, `OPTIONS`), and every `/ws?role=ui` connection, must come from the daemon's own origin: its `Origin` header equals `http://<Host>` (the host and port it was sent to), or, with no `Origin`, `Sec-Fetch-Site` is `same-origin`. Otherwise it answers 403.
 - `PRINCIPAL_OPS` (`accept`, `reject`, `answer`), `PUT /api/page`, `POST /api/pages` and the approval route need the UI credential.
@@ -63,6 +64,7 @@ This stops Jah from answering its own requests through the bridge: an agent hold
 | `PUT /api/page`, `POST /api/pages`, `POST /api/files` | no | yes |
 | `POST /api/act` | `AGENT_OPS` | the looking ops, `pin`, `unpin`, `accept`, `reject` |
 | `POST /api/seen`, `POST /api/attribute` | yes | no |
+| `POST /api/interface/open` | yes | yes |
 | `POST /api/sessions`, `…/messages`, `…/stop` | no | yes |
 | `POST /api/sessions/{id}/approvals/{request_id}` | no | yes |
 | `/ws?role=ui` | no | yes |
@@ -153,7 +155,11 @@ InstanceView = {address, id, type, path, fields, content?, interface: {id, rende
 
 **Saving.** Only pages are saved (`PUT /api/page`), and only pages are created (`POST /api/pages`). In v1 a renderer's change to anything else is not saved: documents open read-only in the reader.
 
-**`GET /api/current`** → `current.yaml` as a JSON object (`interface.md` §5), plus `device`: the daemon machine's short name (`serve.py --device`, else `JAH_DEVICE`, else the host name before its first dot, lower case; not stored in `current.yaml`), so the browser can name its device.
+**`GET /api/interface`** → `{version, busy}`: the system version it runs, and whether a turn is running in it. `check-interface` asks this first.
+
+**`POST /api/interface/open`** → 202 `{}`: opens the interface in the principal's own browser with a one-time link good for a minute. 500 when no browser could be opened.
+
+**`GET /api/current`** → `current.yaml` as a JSON object (`interface.md` §5), plus `device`: the daemon machine's short name (`serve.py --device`, else `JAH_DEVICE`, else the host name before its first dot, lower case; not stored in `current.yaml`), so the browser can name its device, and `version`: the system version the daemon runs, so a page left open over a system update can say so.
 
 **`GET /api/activity?since=`** → `[act, …]`: the acts after `since` (an act id, not included), oldest first, each as its record line. Without `since`, today's acts by `env.now()`. **`since` is a position, not a lookup:** it need not exist (`2026-12-21.999999` means "from 2026-12-22 on"), and an unknown `since` never answers 404.
 

@@ -772,8 +772,8 @@ export function createMockDaemon(options: MockDaemonOptions = {}): MockDaemon {
       const hits = searchHits().filter((h) => !needle || h.title.toLowerCase().includes(needle) || h.id.toLowerCase().includes(needle))
       return json(200, hits.slice(0, limit))
     }
-    // `device` is the daemon machine's name; it is not part of `current.yaml`.
-    if (method === 'GET' && path === '/api/current') return json(200, { ...JSON.parse(JSON.stringify(current)), device })
+    // `device` is the daemon machine's name, `version` what it runs; neither is part of `current.yaml`.
+    if (method === 'GET' && path === '/api/current') return json(200, { ...JSON.parse(JSON.stringify(current)), device, version: '1.0.0' })
     if (method === 'GET' && path === '/api/activity') {
       const since = q('since')
       if (!since) return json(200, acts.filter((a) => a.id.startsWith(`${today()}.`)))

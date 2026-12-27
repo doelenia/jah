@@ -17,6 +17,7 @@ from that file alone (not from the daemon's code, which other lanes write):
   `t`, `actor: jah`, never writing the record;
 - `POST /api/seen {host, act_id}` → `{seen}`, never moving a mark back;
 - `POST /api/attribute {path, via, session?}` → 204;
+- `GET /api/interface` → `{version, busy}`, as this checkout's version;
 - `/ws?role=channel&host=claude-code`: a channel; `deliver(...)` sends
   `{"type": "deliver", "host", "session_id", "text"}` to the newest channel
   of that host only. Frames from a client are ignored.
@@ -37,6 +38,7 @@ from typing import Any
 from aiohttp import web
 
 AGENT_OPS = frozenset({"open", "close", "suggest", "message"})
+VERSION = (Path(__file__).resolve().parents[2] / "release" / "VERSION").read_text(encoding="utf-8").strip()
 LOOPBACK = ("127.0.0.1", "localhost", "::1", "[::1]")
 
 
@@ -108,6 +110,7 @@ class FakeDaemon:
         app.router.add_post("/api/act", self._act)
         app.router.add_post("/api/seen", self._seen)
         app.router.add_post("/api/attribute", self._attribute)
+        app.router.add_get("/api/interface", self._interface)
         app.router.add_get("/ws", self._ws)
         self._runner = web.AppRunner(app)
         await self._runner.setup()
@@ -174,6 +177,9 @@ class FakeDaemon:
         if old is None or _key(old) < _key(act_id):
             self.seen[host] = act_id
         return web.json_response({"seen": dict(self.seen)})
+
+    async def _interface(self, request: web.Request) -> web.Response:
+        return web.json_response({"version": VERSION, "busy": False})
 
     async def _attribute(self, request: web.Request) -> web.Response:
         body = request["body"]

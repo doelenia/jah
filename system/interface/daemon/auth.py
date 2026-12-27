@@ -7,9 +7,12 @@
   Hooks and the MCP server use it. It may read, append `AGENT_OPS` through
   `/api/act`, move `seen` and attribute writes. It can never accept, reject
   or answer.
-- **UI:** the cookie `jah_ui` (HttpOnly, SameSite=Strict), set only by
+- **UI:** the cookie `jah_ui_<port>` (HttpOnly, SameSite=Strict), set only by
   `GET /open?key=<one-time key>`. The key lives in memory and is never written
-  to disk. The cookie covers page loads, `<img>` and `/ws`.
+  to disk. The cookie covers page loads, `<img>` and `/ws`, and lasts: the
+  daemon keeps its SHA-256 (`daemon/kept.py`), so a restart does not sign the
+  browser out. (The port is in the name because a browser sends every
+  127.0.0.1 cookie to every port.)
 
 Every request needs one of the two, except `GET /open`. Requests must name a
 loopback host (127.0.0.1, localhost, ::1), which turns away DNS rebinding. A
@@ -40,7 +43,10 @@ from aiohttp import web
 
 from activity.model import AGENT_OPS, LOOKING_OPS, PRINCIPAL_OPS
 
-UI_COOKIE = "jah_ui"
+from daemon.kept import Kept
+
+UI_COOKIE = "jah_ui"  # with the port: cookie_name()
+COOKIE_DAYS = 400     # the longest a browser keeps one
 AUTH_KEY = "auth"  # app["auth"]: the AuthState
 KINDS = ("ui", "agent")
 OPEN_PATH = "/open"
@@ -57,6 +63,20 @@ ACT_OPS: dict[str, frozenset[str]] = {
 
 Handler = Callable[..., Awaitable[web.StreamResponse]]
 
+# What a browser that is not signed in sees at any address.
+NOT_SIGNED_IN = """<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Jah</title>
+<style>
+:root { color-scheme: light dark }
+body { max-width: 34rem; margin: 20vh auto; padding: 0 1.5rem; font: 20px/1.5 Georgia, serif }
+code { display: block; margin-top: 1rem; padding: .6rem .8rem; border: 1px solid; border-radius: 4px; font: 14px/1.5 ui-monospace, monospace; overflow-wrap: anywhere }
+</style>
+<p>This browser is not signed in to Jah.</p>
+<p>Ask Jah to open the interface, or run this in the Jah folder:</p>
+<code>python3 system/engines/cli.py check-interface --open</code>
+</html>
+"""
+
 
 @dataclass(frozen=True)
 class Credentials:
@@ -72,12 +92,12 @@ def _digest(secret: str) -> str:
 
 
 class AuthState:
-    """The daemon's secrets, in memory only: the agent token, one-time keys, UI sessions."""
+    """The daemon's secrets: the agent token and one-time keys, in memory only; signed-in browsers, by digest."""
 
-    def __init__(self, agent_token: str | None = None) -> None:
+    def __init__(self, agent_token: str | None = None, kept: Kept | None = None) -> None:
         self.agent_token = agent_token or secrets.token_urlsafe(32)
         self._open_keys: dict[str, float | None] = {}  # digest -> expiry (monotonic) or None
-        self._ui_sessions: set[str] = set()  # digests
+        self._kept = kept if kept is not None else Kept()
 
     def new_open_key(self, ttl: float | None = None) -> str:
         """A one-time key for `GET /open?key=…`. Optionally expires after `ttl` seconds."""
@@ -96,14 +116,21 @@ class AuthState:
         if expiry is not None and time.monotonic() > expiry:
             return None
         token = secrets.token_urlsafe(32)
-        self._ui_sessions.add(_digest(token))
+        self._kept.sign_in(_digest(token))
         return token
 
     def check_agent(self, token: str) -> bool:
         return bool(token) and hmac.compare_digest(token.encode("utf-8"), self.agent_token.encode("utf-8"))
 
     def check_ui(self, token: str) -> bool:
-        return bool(token) and _digest(token) in self._ui_sessions
+        return bool(token) and _digest(token) in self._kept.signed_in
+
+    def anyone_signed_in(self) -> bool:
+        return bool(self._kept.signed_in)
+
+
+def cookie_name(request: web.Request) -> str:
+    return f"{UI_COOKIE}_{request.url.port}"
 
 
 def _error(exc: type[web.HTTPException], message: str, **headers: str) -> web.HTTPException:
@@ -138,7 +165,7 @@ def _is_websocket(request: web.Request) -> bool:
 
 
 def _ui_credentials(request: web.Request, state: AuthState) -> Credentials | None:
-    token = request.cookies.get(UI_COOKIE, "")
+    token = request.cookies.get(cookie_name(request), "")
     if not state.check_ui(token):
         return None
     site = request.headers.get("Sec-Fetch-Site")
@@ -175,9 +202,12 @@ async def middleware(request: web.Request, handler: Handler) -> web.StreamRespon
         return await handler(request)
     creds = credentials_for(request)
     if creds is None:
+        if request.method == "GET" and request.headers.get("Sec-Fetch-Dest") == "document":
+            return web.Response(status=401, text=NOT_SIGNED_IN, content_type="text/html",
+                                headers={"Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
         raise _error(
             web.HTTPUnauthorized,
-            "no credential: open the link `jah serve` printed, or send the agent token",
+            "no credential: open Jah with `check-interface --open`, or send the agent token",
             **{"WWW-Authenticate": 'Bearer realm="jah"'},
         )
     request[CREDENTIALS_KEY] = creds
@@ -231,18 +261,18 @@ async def open_handler(request: web.Request) -> web.StreamResponse:
     """GET /open?key=…: trade a one-time key for the UI cookie, then go to /."""
     token = _state(request).redeem_open_key(request.query.get("key", ""))
     if token is None:
-        raise _error(web.HTTPForbidden, "this link was already used or is not valid; start jah serve again for a new one")
+        raise _error(web.HTTPForbidden, "this link was already used or is not valid; `check-interface --open` opens a new one")
     response = web.Response(
         status=302,
         headers={"Location": "/", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"},
     )
-    response.set_cookie(UI_COOKIE, token, httponly=True, samesite="Strict", path="/")
+    response.set_cookie(cookie_name(request), token, httponly=True, samesite="Strict", path="/", max_age=COOKIE_DAYS * 86400)
     return response
 
 
-def setup(app: web.Application, agent_token: str | None = None) -> AuthState:
+def setup(app: web.Application, agent_token: str | None = None, kept: Kept | None = None) -> AuthState:
     """Put the credentials on an app: app["auth"], the middleware, and GET /open."""
-    state = AuthState(agent_token)
+    state = AuthState(agent_token, kept)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", web.NotAppKeyWarning)
         app[AUTH_KEY] = state

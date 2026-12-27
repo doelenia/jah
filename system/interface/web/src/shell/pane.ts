@@ -600,7 +600,7 @@ export class Pane {
     this.chips.set([])
     this.el.classList.remove('is-loading')
     this.el.classList.add('is-error')
-    const msg = e instanceof ApiError ? (e.status === 401 ? 'the daemon does not know this browser: open the link serve.py printed' : e.body.error) : String(e)
+    const msg = e instanceof ApiError ? (e.status === 401 ? 'This browser is not signed in to Jah: ask Jah to open the interface' : e.body.error) : String(e)
     this.content.append(el('div', 'pane-error jah-chrome', msg))
     this.altsEl.replaceChildren()
     this.actionsEl.replaceChildren()

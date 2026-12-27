@@ -16,6 +16,22 @@ The interface is where the principal writes and looks, and where chat and Jah me
 
 Protocol logic lives in the engines: `system/engines/activity/`, `addresses/`, `pages/`, `interfaces/`, `permissions/`. Interface code in `system/interface/` (the daemon, the MCP server, the hooks, the chat runners, the web app) calls them and copies none of it (`system/interface/README.md`).
 
+## Always on
+
+The interface is on whenever Jah runs, and that is the first thing Jah checks, before it reads, plans or writes anything. `check-interface` (`engines/interfaces/running.py`) looks for it and starts it when it is off. It runs:
+
+- when a chat opens and at every prompt, through the chat hooks (`SessionStart`, `UserPromptSubmit`);
+- before `new-session` and `compile-context`;
+- by the agent's own hand, as its first step, on a host without hooks.
+
+Then:
+
+- **It stays.** It does not end with the chat that started it. After a crash or a restart of the computer, the next prompt brings it back.
+- **It has one address,** `http://127.0.0.1:5240/` unless another program had that port the first time, and a browser signed in once stays signed in.
+- **It is the version in `system/`.** One left from before a system update is restarted, unless a turn runs in it.
+- **It never holds up the work.** When it cannot be on (the old layout, no Python environment, a sandboxed shell), Jah says why and goes on.
+- **Only the principal signs in.** An agent can have the interface open itself in the principal's browser (`check-interface --open`); it never sees the link.
+
 ## 1. Store
 
 Acts are items of the core type `act`. Their home is `users/<id>/items/activity/`: the `activity` field of the principal's `items` instance, a directory with `content_type: act`. The type's schema holds the common fields (§3); this spec holds the ops and the rules. Engines find the folder through declarations (`layout.store_named("activity")`), never by its name.

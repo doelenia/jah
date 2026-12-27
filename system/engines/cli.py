@@ -37,7 +37,11 @@ COMMANDS: dict[str, tuple[str, str]] = {
     "resolve-skill": ("skills.resolve", "main"),
     "validate-skills": ("skills.validate", "main"),
     "export-skills": ("skills.export", "main"),
+    "check-interface": ("interfaces.running", "main"),
 }
+
+# Where work in Jah begins: the interface is on before they do anything else (agent/interface.md § Always on).
+INTERFACE_FIRST = frozenset({"new-session", "compile-context"})
 
 
 def usage() -> str:
@@ -57,6 +61,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: unknown command: {command}\n", file=sys.stderr)
         print(usage(), end="")
         return 1
+
+    if command in INTERFACE_FIRST:
+        from interfaces.running import ensure, switched_off
+
+        if not switched_off():
+            print(ensure().line(), file=sys.stderr, flush=True)
 
     module_name, attr = spec
     module = importlib.import_module(module_name)

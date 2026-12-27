@@ -1,7 +1,7 @@
 // The client for the daemon API (`system/interface/api.md`): a `RendererApi`
 // for the renderers plus the shell's own routes.
 //
-// - The UI credential is the `jah_ui` cookie, which `GET /open?key=` set. The
+// - The UI credential is the `jah_ui_<port>` cookie, which `GET /open?key=` set. The
 //   browser sends it on every same-origin request and on `/ws`; this client
 //   never sees it and never sends an `Authorization` header.
 // - `/ws?role=ui` opens with the first subscriber, closes with the last, and

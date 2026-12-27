@@ -70,6 +70,8 @@ export type Current = {
    * can name its device. Not in `current.yaml`, so a `current` event lacks it.
    */
   device?: string
+  /** `GET /api/current` only: the system version the daemon runs. */
+  version?: string
 }
 
 /** A frame of `/ws?role=ui`. */

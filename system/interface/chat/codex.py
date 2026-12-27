@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator, Sequence
 
+from chat.find import find_program
 from chat.runner import Event
 
 DEFAULT_COMMAND: tuple[str, ...] = ("codex", "app-server")
@@ -212,7 +213,7 @@ class CodexAppServerRunner:
             env = {**os.environ, **self.env} if self.env else None
             try:
                 proc = await asyncio.create_subprocess_exec(
-                    *self.command,
+                    find_program(self.command[0]) or self.command[0], *self.command[1:],
                     stdin=asyncio.subprocess.PIPE,
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,

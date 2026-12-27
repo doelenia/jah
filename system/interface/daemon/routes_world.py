@@ -54,6 +54,7 @@ ROUTES: tuple[tuple[str, str, bool], ...] = (
 )
 _AGENT_ONLY = frozenset({("POST", "/api/seen"), ("POST", "/api/attribute")})
 
+VERSION = (Path(__file__).resolve().parents[2] / "release" / "VERSION").read_text(encoding="utf-8").strip()  # what runs
 SEARCH_LIMIT_MAX = 200
 UPLOAD_MAX = 64 * 1024 * 1024  # bytes
 _EXT_RE = re.compile(r"\.[a-z0-9]{1,10}")
@@ -449,7 +450,7 @@ def _attribute(world: World, raw: str, via: str, session: str | None) -> None:
 def _current(world: World) -> dict:
     from activity.current import load_current
 
-    return {**load_current(), "device": world.device}
+    return {**load_current(), "device": world.device, "version": VERSION}
 
 
 def _activity(since: str | None) -> list[dict]:

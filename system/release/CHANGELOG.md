@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [0.8.37] - 2026-12-27
+
+### Added
+
+- The interface is always on while Jah runs: checking it, and starting it when it is off, is the first thing Jah does; it keeps one address and stays signed in
+
+
 ## [0.8.36] - 2026-12-26
 
 ### Added

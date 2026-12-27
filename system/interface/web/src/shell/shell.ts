@@ -121,6 +121,7 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
   let main!: Pane
   let side!: Pane
   let disconnected = false
+  let version: string | undefined // the system version this page came from
   let treeTimer: ReturnType<typeof setTimeout> | null = null
 
   const navigator = mountNavigator(navHost, {
@@ -373,7 +374,7 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
       await api.current()
       why = 'connecting to Jah again'
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) why = 'Jah restarted: open the link it printed; what you write waits here'
+      if (e instanceof ApiError && e.status === 401) why = 'This browser is not signed in to Jah: ask Jah to open the interface; what you write waits here'
     }
     if (disconnected) say(why)
   }
@@ -383,6 +384,7 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
       // What was written while Jah was away goes first: a reload then sees it saved, or as a conflict.
       await Promise.all([...savers.values()].map((s) => s.flush()))
       const [t, c] = await Promise.all([api.tree(), api.current()])
+      if (c.version !== version) say('Jah was updated: reload this page when it suits you')
       tree = t
       current = c
       navigator.setTree(t)
@@ -432,8 +434,9 @@ export function mountShell(host: HTMLElement, options: ShellOptions): Shell {
       const [t, c] = await Promise.all([api.tree(), api.current()])
       tree = t
       current = c
+      version = c.version
     } catch (e) {
-      say(e instanceof ApiError && e.status === 401 ? 'the daemon does not know this browser: open the link serve.py printed' : `cannot reach the daemon: ${e instanceof Error ? e.message : String(e)}`)
+      say(e instanceof ApiError && e.status === 401 ? 'This browser is not signed in to Jah: ask Jah to open the interface' : `cannot reach the daemon: ${e instanceof Error ? e.message : String(e)}`)
       throw e
     }
     device ||= deviceFrom(current, storage)

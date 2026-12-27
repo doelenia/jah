@@ -3,6 +3,7 @@
 
     python3 system/interface/daemon/serve.py [--port N] [--no-browser] [--allow-real-jah]
 
+Jah starts it by itself (`check-interface`, engines/interfaces/running.py), with `--background`.
 What it does, in order:
 
 1. Checks the environment: Python with `aiohttp`, `watchdog` and `PyYAML`
@@ -14,17 +15,21 @@ What it does, in order:
    is given. A real principal checkout: `JAH_ROOT` is unset and
    `repo_root()/jah.yaml` names a principal whose folder exists. Tests and
    rehearsals set `JAH_ROOT` to a copy.
-3. Builds `system/interface/web/dist/` when it is missing (`npm ci` if
-   `node_modules/` is missing, then `npm run build`), unless `--no-build`.
-4. Starts the app on 127.0.0.1: rebuilds `current.yaml` from the record
+3. Builds `system/interface/web/dist/` when it is missing or from another
+   system version (`npm ci` if `node_modules/` is missing, then `npm run
+   build`), unless `--no-build`.
+4. Starts the app on 127.0.0.1, on the port it had last time (the first time:
+   5240, or the next free one; `daemon/kept.py`): rebuilds `current.yaml` from the record
    (keeping `seen`), refreshes every context's `items.yaml`, watches the
    declared files.
 5. Writes `daemon.json` (`{port, pid, agent_token, started}`, mode 0600) to
    this machine's state folder, `env.machine_dir()` (`$JAH_STATE/<principal>-<hash>/`
    or `~/.jah/<principal>-<hash>/`), never in the repo or the principal's tree.
 6. Prints the one-time link and opens it in the browser (not with
-   `--no-browser`). The key is never written to disk; a restart needs the
-   new link.
+   `--no-browser`). With `--background` it prints no link, since its output
+   goes to a file and the key is never written to disk, and opens one only
+   while no browser is signed in. A browser signed in once stays signed in
+   after a restart.
 
 Kill it at any time and nothing is lost: every act is on disk before its
 answer, and the next start rebuilds what the daemon keeps from files. A clean
@@ -41,17 +46,17 @@ import asyncio
 import json
 import logging
 import os
-import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
+from typing import IO
 
 INTERFACE_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = INTERFACE_DIR.parents[1]
 VENV_PYTHON = INTERFACE_DIR / ".venv" / "bin" / "python"
 WEB_DIR = INTERFACE_DIR / "web"
+VERSION = REPO_DIR / "system" / "release" / "VERSION"
 REQUIRED = ("aiohttp", "watchdog", "yaml")
 SETUP = (
     "python3 -m venv system/interface/.venv\n"
@@ -60,6 +65,8 @@ SETUP = (
 
 if str(INTERFACE_DIR) not in sys.path:
     sys.path.insert(0, str(INTERFACE_DIR))
+
+from chat.find import find_program  # noqa: E402
 
 log = logging.getLogger("jah.serve")
 
@@ -113,9 +120,14 @@ def real_checkout() -> str | None:
     return str(principal) if (env.repo_root() / "users" / str(principal)).is_dir() else None
 
 
-def check(args: argparse.Namespace) -> None:
-    """Every refusal, before anything is written. Raises Refused."""
+def check(args: argparse.Namespace) -> IO[str]:
+    """Every refusal, before anything of the principal's is written. Raises Refused.
+
+    Returns the daemon's place on this machine (`hold_place`), to keep until it ends.
+    """
     import env
+    from activity.store import daemon_info
+    from interfaces.running import ALREADY, hold_place
 
     found = real_checkout()
     if found and not args.allow_real_jah:
@@ -147,51 +159,37 @@ def check(args: argparse.Namespace) -> None:
     if users == state.resolve() or users in state.resolve().parents:
         raise Refused(f"refused: the machine folder {state} is inside users/; set JAH_STATE elsewhere")
 
-    from activity.store import daemon_info
-
-    info = daemon_info()
-    if info is not None:
-        raise Refused(f"a daemon already runs for this Jah (pid {info.get('pid')}, port {info.get('port')})", code=1)
+    place = hold_place()
+    if place is None:
+        info = daemon_info() or {}
+        raise Refused(f"a daemon already runs for this Jah (pid {info.get('pid')}, port {info.get('port')})", code=ALREADY)
+    return place
 
 
 def build_web(*, quiet: bool = False) -> bool:
-    """Build web/dist when it is missing. False when it could not be built (the API still runs)."""
-    if (WEB_DIR / "dist" / "index.html").is_file():
+    """Build web/dist when it is missing or from another version. False when there is none to serve (the API still runs)."""
+    page, stamp = WEB_DIR / "dist" / "index.html", WEB_DIR / "dist" / ".version"
+    version = VERSION.read_text(encoding="utf-8").strip()
+    if page.is_file() and stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == version:
         return True
-    npm = shutil.which("npm")
+    npm = find_program("npm")
     if npm is None:
-        log.warning("web/dist is missing and npm is not installed: the web app will answer 503")
-        return False
+        log.warning("npm is not installed: %s", "the web app is from before the last update" if page.is_file()
+                    else "web/dist is missing, and the web app will answer 503")
+        return page.is_file()
     steps = ([[npm, "ci"]] if not (WEB_DIR / "node_modules").is_dir() else []) + [[npm, "run", "build"]]
     for step in steps:
         log.info("building the web app: %s", " ".join(step[1:]))
-        done = subprocess.run(step, cwd=WEB_DIR, stdout=subprocess.DEVNULL if quiet else None)
+        path = f"{Path(npm).parent}{os.pathsep}{os.environ.get('PATH', '')}"  # node sits beside npm
+        done = subprocess.run(step, cwd=WEB_DIR, stdout=subprocess.DEVNULL if quiet else None, env={**os.environ, "PATH": path})
         if done.returncode != 0:
-            log.warning("`npm %s` failed (exit %s): the web app will answer 503", " ".join(step[1:]), done.returncode)
-            return False
-    return (WEB_DIR / "dist" / "index.html").is_file()
-
-
-def write_daemon_json(path: Path, info: dict) -> None:
-    """daemon.json, atomically, readable only by the principal's user."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        os.chmod(path.parent, 0o700)
-    except OSError:
-        pass
-    fd, tmp = tempfile.mkstemp(prefix=".daemon.", suffix=".json", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(info, fh, indent=2)
-            fh.write("\n")
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+            log.warning("`npm %s` failed (exit %s): the web app is %s", " ".join(step[1:]), done.returncode,
+                        "from before the last update" if page.is_file() else "missing and will answer 503")
+            return page.is_file()
+    if not page.is_file():
+        return False
+    stamp.write_text(version + "\n", encoding="utf-8")
+    return True
 
 
 def remove_daemon_json(path: Path, pid: int) -> None:
@@ -213,36 +211,30 @@ async def run(args: argparse.Namespace) -> int:
     from aiohttp import web
 
     from daemon.app import create_app
+    from daemon.kept import Kept, write_private
+    from daemon.routes_interface import open_browser
 
+    kept = Kept(env.machine_dir() / "interface.json")
     app = create_app(live=True, device=args.device, debounce=args.debounce, observer=args.watch,
-                     poll_interval=args.poll_interval)
+                     poll_interval=args.poll_interval, kept=kept)
     runner = web.AppRunner(app, access_log=None)
     await runner.setup()  # starts the world: rebuild current.yaml, refresh items.yaml, watch
     try:
-        site = web.TCPSite(runner, "127.0.0.1", args.port)
-        try:
-            await site.start()
-        except OSError as exc:
-            print(f"jah serve: cannot listen on 127.0.0.1:{args.port}: {exc}", file=sys.stderr)
-            return 1
+        ports = kept.ports() if args.port is None else [args.port]
+        for wanted in ports:
+            site = web.TCPSite(runner, "127.0.0.1", wanted)
+            try:
+                await site.start()
+                break
+            except OSError as exc:
+                if site in runner.sites:
+                    await site.stop()
+                if wanted == ports[-1]:
+                    print(f"jah serve: cannot listen on 127.0.0.1:{wanted}: {exc}", file=sys.stderr)
+                    return 2
         port = runner.addresses[0][1]
-        path = daemon_file()
-        pid = os.getpid()
-        write_daemon_json(path, {
-            "port": port,
-            "pid": pid,
-            "agent_token": app["auth"].agent_token,
-            "started": env.now().isoformat(timespec="seconds"),
-        })
-        key = app["auth"].new_open_key()
-        link = f"http://127.0.0.1:{port}/open?key={key}"
-        print(f"jah serve: {env.principal_root()} on http://127.0.0.1:{port}", file=sys.stderr)
-        print(f"jah serve: open {link}", file=sys.stderr, flush=True)
-        if not args.no_browser:
-            import webbrowser
-
-            webbrowser.open(link)
-
+        if args.port is None:
+            kept.keep_port(port)
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
@@ -250,6 +242,26 @@ async def run(args: argparse.Namespace) -> int:
                 loop.add_signal_handler(sig, stop.set)
             except (NotImplementedError, RuntimeError):
                 pass
+        path = daemon_file()
+        pid = os.getpid()
+        write_private(path, {
+            "port": port,
+            "pid": pid,
+            "agent_token": app["auth"].agent_token,
+            "started": env.now().isoformat(timespec="seconds"),
+        })
+        print(f"jah serve: {env.principal_root()} on http://127.0.0.1:{port}", file=sys.stderr, flush=True)
+        if args.background:  # its output is a file: no link goes there
+            if not app["auth"].anyone_signed_in():  # the first time on this machine: show it
+                await open_browser(app["auth"], port)
+        else:
+            link = f"http://127.0.0.1:{port}/open?key={app['auth'].new_open_key()}"
+            print(f"jah serve: open {link}", file=sys.stderr, flush=True)
+            if not args.no_browser:
+                import webbrowser
+
+                webbrowser.open(link)
+
         try:
             await stop.wait()
         finally:
@@ -262,7 +274,8 @@ async def run(args: argparse.Namespace) -> int:
 
 def parse(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="jah serve", description="Run the Jah daemon on the active principal.")
-    parser.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: any free port)")
+    parser.add_argument("--port", type=int, default=None, help="port on 127.0.0.1 (default: the one it had last time)")
+    parser.add_argument("--background", action="store_true", help="started by Jah: print no link, and open one only while no browser is signed in")
     parser.add_argument("--no-browser", action="store_true", help="print the one-time link without opening it")
     parser.add_argument("--allow-real-jah", action="store_true", help="serve a real principal checkout (JAH_ROOT unset)")
     parser.add_argument("--no-build", action="store_true", help="do not build web/dist when it is missing")
@@ -289,16 +302,17 @@ def main(argv: list[str] | None = None) -> int:
     import daemon  # noqa: F401 - puts system/engines on sys.path
 
     try:
-        check(args)
+        place = check(args)
     except Refused as exc:
         print(f"jah serve: {exc}", file=sys.stderr)
         return exc.code
-    if not args.no_build:
-        build_web()
-    try:
-        return asyncio.run(run(args))
-    except KeyboardInterrupt:
-        return 0
+    with place:
+        if not args.no_build:
+            build_web()
+        try:
+            return asyncio.run(run(args))
+        except KeyboardInterrupt:
+            return 0
 
 
 if __name__ == "__main__":

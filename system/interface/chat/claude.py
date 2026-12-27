@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Any, AsyncIterator, Sequence
 
 from chat import approval
+from chat.find import find_program
 from chat.runner import Event, NotSupported
 
 DEFAULT_COMMAND: tuple[str, ...] = ("claude",)
@@ -181,7 +182,7 @@ class ClaudePrintRunner:
     # --- one run ---------------------------------------------------------------------
 
     async def _run(self, thread: str, session: _Session, prompt: str, first: list[str]) -> None:
-        args = [*self.command, "-p", *first, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+        args = [find_program(self.command[0]) or self.command[0], *self.command[1:], "-p", *first, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
         if self.partial_messages:
             args.append("--include-partial-messages")
         args += self.extra_args

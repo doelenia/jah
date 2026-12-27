@@ -1667,6 +1667,8 @@ def compile_operation_preamble(project_path: Path, goal: str) -> str:
 
 ## Operation Checklist (read first — do not skip)
 
+**First:** the interface is on (`check-interface`; `new-session` and `compile-context` run it too). If it is off, tell the principal why.
+
 **Default model:** Orient → Plan → Act → Capture. **No implementation writes until Orient and Plan are complete.**
 
 ### 1. Orient (mandatory before writes)

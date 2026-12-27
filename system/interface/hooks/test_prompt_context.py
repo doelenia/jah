@@ -8,7 +8,9 @@ import os
 import subprocess
 import sys
 import unittest
+from dataclasses import replace
 from pathlib import Path
+from unittest import mock
 
 from fixtures import RootTestCase
 
@@ -16,8 +18,10 @@ from activity import current as cur
 from activity.note import CHARS_PER_TOKEN
 from activity.store import daemon_file
 from hooks import prompt_context
+from interfaces.running import Running
 from mcp_server.fake_daemon import FakeDaemon
 
+ON = Running(True, url="http://127.0.0.1:5240/")
 HOOK = Path(prompt_context.__file__).resolve()
 CAPS = {"claude-code": 10_000, "codex": 10_000}   # Claude Code: 10,000 characters; Codex: about 2,500 tokens
 TOKEN_CAPS = {"codex": 2_500}
@@ -94,10 +98,6 @@ class DaemonOffTest(RootTestCase):
     def test_a_small_cap_is_kept(self) -> None:
         result = run_hook("--host", "codex", "--cap", "600")
         self.assertLessEqual(len(context_of(result.stdout)), 600)
-
-    def test_session_start_is_echoed(self) -> None:
-        result = run_hook("--host", "claude-code", stdin=dict(HOOK_INPUT, hook_event_name="SessionStart"))
-        self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["hookEventName"], "SessionStart")
 
     def test_bad_input_and_usage_never_block_the_prompt(self) -> None:
         mark = cur.load_current()["seen"]
@@ -176,6 +176,40 @@ class DaemonOnTest(RootTestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(context_of(result.stdout))
         self.assertEqual(cur.load_current()["seen"]["claude-code"], "2026-12-22.23")
+
+
+class InterfaceFirstTest(RootTestCase):
+    """The interface is on before anything else; a chat hears where it is when it opens, or when that changes."""
+
+    def said(self, event: str, found: Running, *args: str) -> dict | None:
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"JAH_INTERFACE": ""}), mock.patch("interfaces.running.ensure", return_value=found) as ensure:
+            code = prompt_context.main(["--host", "claude-code", *args], stdout=out,
+                                       stdin=io.StringIO(json.dumps({**HOOK_INPUT, "hook_event_name": event})))
+        self.assertEqual(code, 0)
+        ensure.assert_called_once()
+        self.assertLess(ensure.call_args.kwargs["wait"], 30 if event == "SessionStart" else 10)  # the hook's own timeout
+        return json.loads(out.getvalue())["hookSpecificOutput"] if out.getvalue() else None
+
+    def test_an_opening_chat_is_told_where_it_is(self) -> None:
+        mark = cur.load_current()["seen"]
+        self.assertEqual(self.said("SessionStart", ON), {
+            "hookEventName": "SessionStart", "additionalContext": "Jah's interface is on: http://127.0.0.1:5240/"})
+        self.assertEqual(cur.load_current()["seen"], mark)     # the acts wait for the first prompt
+
+    def test_a_prompt_hears_only_a_change(self) -> None:
+        self.assertTrue(self.said("UserPromptSubmit", ON)["additionalContext"].startswith("# Jah activity"))
+        self.assertIsNone(self.said("UserPromptSubmit", ON))   # on, and nothing new
+        off = self.said("UserPromptSubmit", Running(False, why="it fell over"))
+        self.assertEqual(off["additionalContext"], "Jah's interface is off: it fell over")
+
+    def test_the_line_and_the_note_share_the_cap(self) -> None:
+        add_acts(60)
+        text = self.said("UserPromptSubmit", replace(ON, started=True))["additionalContext"]
+        line, _, note = text.partition("\n\n")
+        self.assertEqual(line, "Jah's interface is on: http://127.0.0.1:5240/ (just started)")
+        self.assertTrue(note.startswith("# Jah activity"))
+        self.assertLessEqual(len(text), CAPS["claude-code"])
 
 
 if __name__ == "__main__":

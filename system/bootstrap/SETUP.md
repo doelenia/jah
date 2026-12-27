@@ -58,9 +58,10 @@ New projects scaffold **baseline fields** from `type.project` `fields` in `type.
 ## Agent protocol on first load
 
 1. Read `system/agent/protocol.md` and this file.
-2. If uninitialized, run `init_jah.py` or ask the user for a principal id.
-3. Read `jah.yaml` → resolve `users/<active_principal>/`.
-4. Read `setup/registry.yaml` before working with any instance type.
+2. Run `python3 system/engines/cli.py check-interface`: once a principal exists, the interface is on before anything else (`system/agent/interface.md`, Always on).
+3. If uninitialized, run `init_jah.py` or ask the user for a principal id.
+4. Read `jah.yaml` → resolve `users/<active_principal>/`.
+5. Read `setup/registry.yaml` before working with any instance type.
 
 ## Growing types after bootstrap
 

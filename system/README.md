@@ -28,7 +28,7 @@ All protocol engines run from a single entry:
 python3 system/engines/cli.py <command> [args...]
 ```
 
-Commands include `compile-context`, `new-session`, `list-items`, `rebuild-links`, `list-instances`, `validate-registry`, `validate-structure`, `validate-knowledge`, `resolve-knowledge`, `migrate-storage`
+Commands include `check-interface` (what Jah runs first), `compile-context`, `new-session`, `list-items`, `rebuild-links`, `list-instances`, `validate-registry`, `validate-structure`, `validate-knowledge`, `resolve-knowledge`, `migrate-storage`
 
 See `engines/README.md` for details.
 

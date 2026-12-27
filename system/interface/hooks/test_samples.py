@@ -33,7 +33,7 @@ class ClaudeSampleTest(RootTestCase):
 
     def test_shape(self) -> None:
         data = json.loads((HOOKS / "claude-settings.sample.json").read_text(encoding="utf-8"))
-        self.assertEqual(set(data["hooks"]), {"UserPromptSubmit", "PostToolUse"})
+        self.assertEqual(set(data["hooks"]), {"SessionStart", "UserPromptSubmit", "PostToolUse"})
         self.assertEqual(data["hooks"]["PostToolUse"][0]["matcher"], "Write|Edit|MultiEdit|NotebookEdit")
         for event in data["hooks"]:
             for hook in commands("claude-settings.sample.json", event):
@@ -48,6 +48,18 @@ class ClaudeSampleTest(RootTestCase):
         note = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
         self.assertLessEqual(len(note), 10_000)
         self.assertEqual(cur.load_current()["seen"]["claude-code"], "2026-12-22.23")
+
+    def test_an_opening_chat_finds_the_interface(self) -> None:
+        daemon = FakeDaemon()
+        self.addCleanup(daemon.close)
+        daemon.write_daemon_json()
+        for sample, cwd in (("claude-settings.sample.json", Path("/")), ("codex-hooks.sample.json", REPO)):
+            with self.subTest(sample=sample):
+                (hook,) = commands(sample, "SessionStart")
+                result = run_shell(hook["command"], {"hook_event_name": "SessionStart", "source": "startup"}, cwd=cwd,
+                                   extra_env={"CLAUDE_PROJECT_DIR": str(REPO), "JAH_INTERFACE": ""})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f"http://127.0.0.1:{daemon.port}/", json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"])
 
     def test_the_write_hook_runs(self) -> None:
         daemon = FakeDaemon()

@@ -108,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if not check_environment():
         return 2
+    os.environ["JAH_INTERFACE"] = "off"  # no test starts a real interface unless it means to
+    os.environ["BROWSER"] = "true %s"     # and none opens the principal's browser
     for path in reversed(ROOTS):
         if str(path) not in sys.path:
             sys.path.insert(0, str(path))

@@ -458,6 +458,7 @@ describe('when Jah goes away and comes back', () => {
     const base = createHttpApi({ fetch: mock.fetch, WebSocket: mock.WebSocket, fileUrl: mock.fileUrl })
     let emit: Parameters<ShellApi['subscribe']>[0] = () => {}
     let away: (() => Error) | null = null
+    let newVersion = ''
     const through = <A extends unknown[], R>(fn: (...args: A) => Promise<R>) => async (...args: A): Promise<R> => {
       if (away) throw away()
       return fn(...args)
@@ -465,7 +466,7 @@ describe('when Jah goes away and comes back', () => {
     const api: ShellApi = {
       ...base,
       savePage: through(base.savePage),
-      current: through(base.current),
+      current: through(async () => ({ ...(await base.current()), ...(newVersion ? { version: newVersion } : {}) })),
       subscribe: (fn) => {
         emit = fn
         return base.subscribe(fn)
@@ -491,7 +492,7 @@ describe('when Jah goes away and comes back', () => {
 
     away = () => new ApiError(401, { error: 'no credential' })
     emit({ type: 'connection', state: 'closed' })
-    await until(() => /open the link it printed/.test(notice.textContent ?? ''))
+    await until(() => /not signed in to Jah/.test(notice.textContent ?? ''))
 
     away = null
     emit({ type: 'connection', state: 'open' })
@@ -499,5 +500,11 @@ describe('when Jah goes away and comes back', () => {
     expect((await base.page(page)).markdown).toContain('trajectory kept')
     expect(notice.hidden).toBe(true)
     expect(host.querySelector('[data-pane="main"] .ProseMirror')!.textContent).toContain('trajectory kept')
+
+    // The next time it is another version: this page is from before the update.
+    emit({ type: 'connection', state: 'closed' })
+    newVersion = '1.0.1'
+    emit({ type: 'connection', state: 'open' })
+    await until(() => /Jah was updated: reload/.test(notice.textContent ?? ''))
   })
 })

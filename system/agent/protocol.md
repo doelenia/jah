@@ -18,9 +18,15 @@ Discover system structure via `system/instance.yaml` — same declared-folder mo
    ```bash
    python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
    ```
+   and make the interface's own environment, so Jah can keep it on (it also needs Node 20.11 or newer):
+   ```bash
+   python3 -m venv system/interface/.venv && system/interface/.venv/bin/pip install -r system/interface/requirements.txt
+   ```
 4. Read `design_logic.md`, `open_structure.md`, `storage_rules.md`, then `jah.yaml` and the active principal's `setup/registry.yaml`.
 
 ## Operation model (default — top priority)
+
+**The interface first.** Before anything else, the interface is on: `check-interface` starts it when it is off (`interface.md`, Always on). Then:
 
 **Orient → Plan → Act → Capture.** No implementation writes until **Orient** and **Plan** are complete.
 
@@ -41,6 +47,7 @@ When instructions conflict, follow `agency.md`: **current intention** → **stan
 
 ## How to work
 
+0. **Check the interface** — `check-interface`, unless a hook already said it is on.
 1. **Create or use a session** for every task.
 2. **Compile context** before execution.
 3. **Orient** — read compiled context; scope expansion; resolve types (`discovery_protocol.md`, `type_system.md`). For any type-system work, run **Type coherence review** before writes.
@@ -91,6 +98,9 @@ See `type_system.md`.
 All protocol engines run from `system/engines/cli.py`:
 
 ```bash
+# First of all: is the interface on? Start it when it is off (--open shows it in the browser)
+python3 system/engines/cli.py check-interface
+
 # Create a session (a context id, a project name, or a project path)
 python3 system/engines/cli.py new-session jah "Your goal here"
 

@@ -746,7 +746,7 @@ class FirstMessageTest(unittest.TestCase):
             self.assertEqual(sessions_mod.host_command("codex"), ["python3", "my fake.py", "rec.json"])
         with unittest.mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("JAH_CHAT_COMMAND_CLAUDE", None)
-            self.assertEqual(sessions_mod.host_command("claude-code"), ["claude"])
+            self.assertEqual(sessions_mod.host_command("claude-code"), ["claude"])   # found by chat/find.py at each start
 
 
 if __name__ == "__main__":

@@ -411,6 +411,10 @@ class SessionManager:
 
     # --- inside -------------------------------------------------------------------------
 
+    def busy(self) -> bool:
+        """Whether a turn runs here now, which a restart would cut short."""
+        return any(session.status == "running" for session in self._sessions.values())
+
     def _runner(self, host: str) -> Any:
         runner = self._runners.get(host)
         if runner is not None:
@@ -679,12 +683,13 @@ def host_command(host: str) -> list[str]:
 def default_runner(host: str) -> Any:
     """`chat.get_runner(host, command=host_command(host))`; HostFailed when the command is not here."""
     from chat import get_runner
+    from chat.find import find_program
 
     command = host_command(host)
     if not command:
         raise HostFailed(f"no command for host {host}")
     program = command[0]
-    if not (shutil.which(program) or (os.sep in program and Path(program).is_file())):
+    if not (find_program(program) or (os.sep in program and Path(program).is_file())):
         setting = HOST_COMMAND_ENV.get(host)
         raise HostFailed(f"{host} is not installed here: {program} not found (set {setting} to use another command)")
     try:

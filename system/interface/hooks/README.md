@@ -6,12 +6,13 @@ Nothing here is installed from this folder. The samples are installed into a hos
 
 | File | Host event | What it does |
 |------|------------|--------------|
-| `prompt_context.py --host claude-code\|codex [--cap N]` | `UserPromptSubmit` (both hosts) | Prints the note of the acts after `seen[<host>]` as `hookSpecificOutput.additionalContext`, within the host's cap (Claude Code 10,000 characters; Codex about 2,500 tokens, counted as 10,000 characters), then moves `seen[<host>]`: through `POST /api/seen` when the daemon runs, otherwise directly. Prints nothing when nothing is new. |
+| `prompt_context.py --host claude-code\|codex [--cap N]` | `SessionStart` (both hosts) | Makes sure the interface is on, starting it when it is off, and tells the chat where it is or why it is off. Waits at most 20 seconds. |
+| the same | `UserPromptSubmit` (both hosts) | Checks the interface the same way (at most 6 seconds; says something only when it had to start it or it is off). Then prints the note of the acts after `seen[<host>]` as `hookSpecificOutput.additionalContext`, within the host's cap (Claude Code 10,000 characters; Codex about 2,500 tokens, counted as 10,000 characters), then moves `seen[<host>]`: through `POST /api/seen` when the daemon runs, otherwise directly. Prints nothing when nothing is new. |
 | `post_tool_use.py --host claude-code\|codex` | `PostToolUse` | Sends `POST /api/attribute` for each file the call wrote (Claude Code `Write`, `Edit`, `MultiEdit`, `NotebookEdit`; Codex `apply_patch`), so the watcher records the change as `actor: jah`. Does nothing while the daemon is off. Adds `session` when `JAH_SESSION` names the Jah session. |
 | `claude-settings.sample.json` | | The `hooks` block for the Jah root's `.claude/settings.json` |
 | `codex-hooks.sample.json` | | The Jah root's `.codex/hooks.json` (Codex runs hooks with the session's folder as the working folder, so the paths are relative to the Jah root; use absolute paths if Codex may start elsewhere). Codex asks to trust each hook (`/hooks`) before it runs. |
 
-Both hooks run with the interface environment's Python (`system/interface/.venv/bin/python`), because the engines need PyYAML. Both always exit 0, so a broken Jah never blocks a prompt (exit 2 would); problems go to stderr.
+A `SessionStart` hook and the first check are what keep the interface always on (`system/agent/interface.md`, Always on). Both hooks run with the interface environment's Python (`system/interface/.venv/bin/python`), because the engines need PyYAML. Both always exit 0, so a broken Jah never blocks a prompt (exit 2 would); problems go to stderr.
 
 ## Tests
 
